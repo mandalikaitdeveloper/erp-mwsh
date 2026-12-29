@@ -25,9 +25,9 @@ import {
     workOrderMonthKey,
 } from "../../internal/purchase-order.shared.js";
 import { linePriority } from "../../internal/purchase-order-priority.shared.js";
-import { assertNoRefusingBlockers, mapRecommendationAllocationConflict, partitionBlockers, poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
+import { assertNoRefusingBlockers, partitionBlockers, poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
 import { supplierChangedNote, signOffIdsByPo, writeSupplierChangedHistory, writeUnitEvents } from "../draft-action/draft-action.history.shared.js";
-import { planJoin, recomputeDraft } from "../draft-action/draft-action.lines.shared.js";
+import { planJoin, recomputeDraft, writeLineJoins } from "../draft-action/draft-action.lines.shared.js";
 import { assertWorkOrderSumsUnchanged, lockDraftActionResources } from "../draft-action/draft-action.locks.shared.js";
 import { poActionRequestKey, runPoAction } from "../draft-action/draft-action.request.shared.js";
 import { assertDraftPaymentTermsMutable, assertNoActivePoLineForItem } from "../po.service.js";
@@ -577,33 +577,7 @@ const moveAndJoinLines = async (tx: Db, moved: readonly DraftLine[], target: Tar
         if (!winner || !other) throw new NotFoundError("Baris Purchase Order tidak ditemukan");
         return { winner, other, plan: planJoin(winner, other) };
     });
-    const deleteAllocationIds = plans.flatMap(({ plan }) => plan.deleteAllocationIds);
-    if (deleteAllocationIds.length > 0) await tx.pOWorkOrderAllocation.deleteMany({ where: { id: { in: deleteAllocationIds } } });
-    const allocationValues = plans.flatMap(({ winner, plan }) => plan.allocationWrites.map((write) =>
-        Prisma.sql`(${write.id}::text, ${write.moveToWinner ? winner.id : null}::text, ${write.allocated_qty.toFixed(2)}::numeric, ${write.cancelled_qty.toFixed(2)}::numeric, ${write.cancelled_line_qty.toFixed(2)}::numeric)`));
-    if (allocationValues.length > 0) {
-        try {
-            await tx.$executeRaw(Prisma.sql`
-                UPDATE po_work_order_allocations AS a
-                SET po_item_id = COALESCE(v.po_item_id, a.po_item_id), allocated_qty = v.allocated_qty, cancelled_qty = v.cancelled_qty,
-                    cancelled_line_qty = v.cancelled_line_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
-                FROM (VALUES ${Prisma.join(allocationValues)}) AS v(id, po_item_id, allocated_qty, cancelled_qty, cancelled_line_qty)
-                WHERE a.id = v.id
-            `);
-        } catch (error) {
-            throw mapRecommendationAllocationConflict(error);
-        }
-    }
-    await tx.purchaseOrderItem.deleteMany({ where: { id: { in: plans.map(({ other }) => other.id) } } });
-    const lineValues = plans.map(({ winner, plan }) =>
-        Prisma.sql`(${winner.id}::text, ${plan.ordered_qty.toFixed()}::numeric, ${plan.cancelled_qty.toFixed()}::numeric, ${plan.manual_qty.toFixed()}::numeric, ${plan.manual_reason}::text, ${plan.manual_priority}::"RMWorkOrderPriority")`);
-    await tx.$executeRaw(Prisma.sql`
-        UPDATE purchase_order_items AS i
-        SET ordered_qty = v.ordered_qty, cancelled_qty = v.cancelled_qty, manual_qty = v.manual_qty, manual_reason = v.manual_reason,
-            manual_priority = v.manual_priority, updated_at = NOW() AT TIME ZONE 'UTC'
-        FROM (VALUES ${Prisma.join(lineValues)}) AS v(id, ordered_qty, cancelled_qty, manual_qty, manual_reason, manual_priority)
-        WHERE i.id = v.id
-    `);
+    await writeLineJoins(tx, plans.map(({ winner, other, plan }) => ({ winnerId: winner.id, otherId: other.id, plan })), actorEmail);
 };
 
 /**

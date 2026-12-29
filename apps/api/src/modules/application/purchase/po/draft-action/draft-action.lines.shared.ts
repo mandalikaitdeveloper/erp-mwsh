@@ -262,15 +262,33 @@ export const moveLine = async (tx: Prisma.TransactionClient, input: { lineId: st
 export const joinLines = async (tx: Prisma.TransactionClient, input: { winnerId: string; otherId: string; actorEmail: string }): Promise<void> => {
     const winner = await loadLine(tx, input.winnerId);
     const other = await loadLine(tx, input.otherId);
-    const plan = planJoin(toPlanLine(winner), toPlanLine(other));
-    // Deletes first: a joined twin row frees the (WO, line) pair before a moved row takes the line.
-    if (plan.deleteAllocationIds.length > 0) await tx.pOWorkOrderAllocation.deleteMany({ where: { id: { in: plan.deleteAllocationIds } } });
-    await updateAllocations(tx, plan.allocationWrites.map((write) => ({ ...write, poItemId: write.moveToWinner ? winner.id : null })), input.actorEmail);
-    await tx.purchaseOrderItem.delete({ where: { id: other.id } });
-    await tx.purchaseOrderItem.update({
-        where: { id: winner.id },
-        data: { ordered_qty: plan.ordered_qty, cancelled_qty: plan.cancelled_qty, manual_qty: plan.manual_qty, manual_reason: plan.manual_reason, manual_priority: plan.manual_priority },
-    });
+    await writeLineJoins(tx, [{ winnerId: winner.id, otherId: other.id, plan: planJoin(toPlanLine(winner), toPlanLine(other)) }], input.actorEmail);
+};
+
+/**
+ * The writes of the join plans of `planJoin`, in one batch per kind (D09, no statement per row): the deletes of joined twin
+ * allocation rows first, so a twin frees the (WO, line) pair before a moved row takes the line; then the allocation updates, the
+ * delete of the other lines, and the quantities of the winner lines. The caller holds the locks and recomputes the totals.
+ */
+export const writeLineJoins = async (
+    tx: Prisma.TransactionClient,
+    joins: ReadonlyArray<{ winnerId: string; otherId: string; plan: JoinPlan }>,
+    actorEmail: string,
+): Promise<void> => {
+    if (joins.length === 0) return;
+    const deleteAllocationIds = joins.flatMap(({ plan }) => plan.deleteAllocationIds);
+    if (deleteAllocationIds.length > 0) await tx.pOWorkOrderAllocation.deleteMany({ where: { id: { in: deleteAllocationIds } } });
+    await updateAllocations(tx, joins.flatMap(({ winnerId, plan }) => plan.allocationWrites.map((write) => ({ ...write, poItemId: write.moveToWinner ? winnerId : null }))), actorEmail);
+    await tx.purchaseOrderItem.deleteMany({ where: { id: { in: joins.map(({ otherId }) => otherId) } } });
+    const lineValues = joins.map(({ winnerId, plan }) =>
+        Prisma.sql`(${winnerId}::text, ${plan.ordered_qty.toFixed()}::numeric, ${plan.cancelled_qty.toFixed()}::numeric, ${plan.manual_qty.toFixed()}::numeric, ${plan.manual_reason}::text, ${plan.manual_priority}::"RMWorkOrderPriority")`);
+    await tx.$executeRaw(Prisma.sql`
+        UPDATE purchase_order_items AS i
+        SET ordered_qty = v.ordered_qty, cancelled_qty = v.cancelled_qty, manual_qty = v.manual_qty, manual_reason = v.manual_reason,
+            manual_priority = v.manual_priority, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(lineValues)}) AS v(id, ordered_qty, cancelled_qty, manual_qty, manual_reason, manual_priority)
+        WHERE i.id = v.id
+    `);
 };
 
 export type DividePartInput = { qty: Prisma.Decimal; poId: string; slug: string };

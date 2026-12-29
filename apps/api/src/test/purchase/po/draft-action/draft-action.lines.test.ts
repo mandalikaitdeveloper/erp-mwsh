@@ -9,6 +9,7 @@ import {
     planDivide,
     planJoin,
     recomputeDraft,
+    writeLineJoins,
     type PlanAllocation,
     type PlanLine,
 } from "../../../../modules/application/purchase/po/draft-action/draft-action.lines.shared.js";
@@ -335,6 +336,41 @@ describe("moveLine (N5)", () => {
 
     test("a line that is not in a draft cannot move, and a missing line answers 404", async () => {
         await expect(inTransaction((tx) => moveLine(tx, { lineId: crypto.randomUUID(), toPoId: crypto.randomUUID() }))).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("writeLineJoins (BR24, D5; one batch for many joins)", () => {
+    test("two joins in one call add the quantities on both winners, move the allocation of a WO line, and delete both other lines", async () => {
+        const { supplier, itemId, unitId, wo } = await setup();
+        const second = await fixture.createItem(`${PREFIX}${crypto.randomUUID().slice(0, 8)}`);
+        const signOffId = await createSignOff();
+        const woId = await wo();
+        const main = await seedDraft(supplier.id, [
+            { itemId, unitId, ordered: 3, manual: 3, reason: "tambahan" },
+            { itemId: second.id, unitId: second.unitId, ordered: 5, manual: 5, reason: "MOQ" },
+        ]);
+        const other = await seedDraft(supplier.id, [
+            { itemId, unitId, ordered: 10, allocations: [{ woId, qty: 10, signOffId, priority: "PRIORITY" }] },
+            { itemId: second.id, unitId: second.unitId, ordered: 2, manual: 2, reason: "stok" },
+        ]);
+        const pairs = await Promise.all(main.lines.map(async (winner, index) => ({
+            winnerId: winner.id, otherId: other.lines[index]!.id, plan: planJoin(await plan(winner.id), await plan(other.lines[index]!.id)),
+        })));
+
+        await inTransaction((tx) => writeLineJoins(tx, pairs, ACTOR));
+
+        const winners = await prisma.purchaseOrderItem.findMany({ where: { id: { in: main.lines.map((row) => row.id) } }, include: { allocations: true } });
+        const byId = new Map(winners.map((row) => [row.id, row] as const));
+        expect(byId.get(main.lines[0]!.id)!.ordered_qty.toFixed(2)).toBe("13.00");
+        expect(byId.get(main.lines[0]!.id)!.manual_qty.toFixed(2)).toBe("3.00");
+        expect(byId.get(main.lines[0]!.id)!.allocations.map((row) => [row.allocated_qty.toFixed(2), row.recommendation_sign_off_id, row.work_order_priority, row.updated_by])).toEqual([["10.00", signOffId, "PRIORITY", ACTOR]]);
+        expect(byId.get(main.lines[1]!.id)!.ordered_qty.toFixed(2)).toBe("7.00");
+        expect(byId.get(main.lines[1]!.id)!.manual_qty.toFixed(2)).toBe("7.00");
+        expect(await prisma.purchaseOrderItem.count({ where: { id: { in: other.lines.map((row) => row.id) } } })).toBe(0);
+    });
+
+    test("an empty list writes nothing", async () => {
+        await expect(inTransaction((tx) => writeLineJoins(tx, [], ACTOR))).resolves.toBeUndefined();
     });
 });
 
