@@ -279,8 +279,13 @@ export const recordAppliedAmend = async (
  * The amend core. A request (`apply` null) classifies and returns `PENDING` without a write, or applies at once with `next`. An
  * apply (the approve, T32) passes its revision ref and applies. It runs under the locks of `lockOrderedPurchaseOrders` and writes
  * the PO, the lines, the allocations, the terms, and the history rows; the caller writes the revision row.
+ * The writes live in the private `writeAmend`; this entry owns no write and runs only in the transaction of its caller (R003).
  */
-export const runAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, next: AmendRevisionRef): Promise<AmendCoreResult> => {
+export const runAmend = (tx: Prisma.TransactionClient, input: AmendCoreInput, next: AmendRevisionRef): Promise<AmendCoreResult> =>
+    writeAmend(tx, input, next);
+
+/** The checks and the writes of the amend core, in the transaction of the caller (see `runAmend`). Private. */
+const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, next: AmendRevisionRef): Promise<AmendCoreResult> => {
     {
         const { po, body, actor, actorEmail } = input;
         const request = input.apply === null;
