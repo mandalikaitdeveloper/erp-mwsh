@@ -38,7 +38,13 @@ interface MergePageProps {
 interface MergeBodyProps {
     po: ResponsePurchaseOrderDTO;
     slugs: readonly string[];
+    /** The selection and the main draft at the page open: the base of the unsaved-changes check (DS-M03). */
+    initial: { drafts: readonly string[]; main: string };
 }
+
+/** True when the selection or the main draft differs from the page open. The order of the drafts does not count. */
+const selectionChanged = (initial: MergeBodyProps["initial"], slugs: readonly string[], main: string): boolean =>
+    main !== initial.main || [...slugs].sort().join("\n") !== [...initial.drafts].sort().join("\n");
 
 /** What the page shows for a refused write: the mapped alert, or the message of any other confirmed refusal (400, 404, 409 key). */
 function refusalOf(error: unknown, category: string): DraftActionAlert {
@@ -46,7 +52,7 @@ function refusalOf(error: unknown, category: string): DraftActionAlert {
         ?? { kind: "message", text: error instanceof ApiClientError ? error.message : "Penggabungan gagal. Coba lagi.", reload: false, blockers: [] };
 }
 
-function MergeBody({ po, slugs }: MergeBodyProps) {
+function MergeBody({ po, slugs, initial }: MergeBodyProps) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const notify = useSetAtom(notificationAtom);
@@ -183,7 +189,7 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
                     </div>
                 )}
                 primary={{ label: "Gabungkan", pendingLabel: "Menggabungkan...", onClick: () => { setRefusal(null); setConfirmOpen(true); }, pending: merge.isSaving }}
-                cancel={{ dirty: reason !== "", uncertain, onLeave: () => void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } }), onDiscardKey: merge.discard, disabled: merge.isSaving }}
+                cancel={{ dirty: reason !== "" || selectionChanged(initial, slugs, mainSlug), uncertain, onLeave: () => void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } }), onDiscardKey: merge.discard, disabled: merge.isSaving }}
             />
             {answer !== undefined && (
                 <MergeConfirmDialog
@@ -207,6 +213,8 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
 
 /** Gabung Draft `/purchase/po/merge`: the main draft decides the category and status checks, the body shows the preview (BR9). */
 export function MergePage({ drafts, main }: MergePageProps) {
+    // `MergeBody` remounts when the main draft changes, so the page keeps the state of the open (DS-M03).
+    const [opened] = useState(() => ({ drafts, main }));
     if (main === null) {
         return (
             <div className="flex w-full flex-col gap-5">
@@ -218,7 +226,7 @@ export function MergePage({ drafts, main }: MergePageProps) {
     }
     return (
         <DraftActionFrame slug={main} title="Gabung Draft">
-            {(po) => <MergeBody key={po.slug} po={po} slugs={drafts} />}
+            {(po) => <MergeBody key={po.slug} po={po} slugs={drafts} initial={{ drafts: opened.drafts, main: opened.main ?? po.slug }} />}
         </DraftActionFrame>
     );
 }

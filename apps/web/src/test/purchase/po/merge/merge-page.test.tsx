@@ -601,6 +601,22 @@ describe("Gabung Draft page: Batal (shared footer)", () => {
         expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } });
     });
 
+    test("changed selection with a blank reason: Batal asks Buang perubahan? (DS-M03)", async () => {
+        const view = renderPage(["po-1", "po-2", "po-3"]);
+        await screen.findByRole("table", { name: "Draft yang digabung" });
+        // The page drops po-3 from the URL selection; the reason stays blank.
+        view.rerender(
+            <Provider store={store}><QueryClientProvider client={client}><MergePage drafts={["po-1", "po-2"]} main="po-1" /></QueryClientProvider></Provider>,
+        );
+        await waitFor(() => expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy());
+
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy();
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
     test("changed: Batal asks Buang perubahan? and Buang leaves", async () => {
         await ready();
         fireEvent.change(screen.getByLabelText("Alasan (opsional)"), { target: { value: "Satu supplier" } });
