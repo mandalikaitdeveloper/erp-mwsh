@@ -82,9 +82,11 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const [compareSlug, setCompareSlug] = useState<string | null>(null);
   const [returnWorkOrdersOpen, setReturnWorkOrdersOpen] = useState(false);
   const pendingRevision = po.pending_revision ?? null;
-  // ui.md → PO detail: the section shows when the PO has an applied revision or a waiting one.
-  const hasRevisions = (po.revision_no ?? 0) >= 1 || pendingRevision !== null;
-  const revisions = useRevisions(po.slug, hasRevisions);
+  // ui.md → PO detail: the section shows when `revision_no` >= 1 or a revision exists. A returned or withdrawn revision leaves
+  // `revision_no` at 0 and no `pending_revision`, so an ordered PO reads the list; a draft or waiting PO cannot hold one (BB43).
+  const revisionNumbered = (po.revision_no ?? 0) >= 1 || pendingRevision !== null;
+  const revisions = useRevisions(po.slug, revisionNumbered || (po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL"));
+  const hasRevisions = revisionNumbered || (revisions.data?.items.length ?? 0) > 0;
   const decisionRead = useRevision(po.slug, pendingRevision?.slug ?? null, pendingRevision?.viewer_can_decide === true);
   const compareRead = useRevision(po.slug, compareSlug, compareSlug !== null);
   const reloadRevision = () => { refreshAfterConflict(po.slug); void decisionRead.refetch(); };
@@ -107,7 +109,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   
   // #110: the server decides (approve key, SoD, Position hierarchy); the key check keeps a stale
   // response from showing controls after the key was removed. UX only: the endpoints decide again.
-  const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true;
+  // The API refuses a decision under act-as (403 ACT_AS_BLOCKED, BB18), so the controls hide there.
+  const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true && !actAs;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   // Anchors only to sections that have content for this PO.

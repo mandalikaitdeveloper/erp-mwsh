@@ -74,7 +74,7 @@ describe("supplier payable across the PO lifecycle", () => {
         const po = await submitted();
         const preview = await previewPurchaseOrderApproval(po.slug, system);
         expect(preview).toMatchObject({ subtotal_amount: 10000, supplier_payable_amount: 11000, third_party_amount: 500, total_amount: 11500 });
-        const approved = await approvePurchaseOrder(po.slug, { expected_version: preview.version, expected_exchange_rate_history_id: preview.exchange_rate_history_id }, system, `${ACTOR}.approver`);
+        const approved = await approvePurchaseOrder(po.slug, { expected_version: preview.version }, system, `${ACTOR}.approver`);
         expect(approved).toMatchObject({ supplier_payable_amount: 11000, total_amount: 11500 });
         expect(approved.payment_terms?.map((term) => term.amount)).toEqual([11000]);
         expect(approved.charge_breakdown).toMatchObject({ third_party: { amount: 500 }, landed_cost: { amount: 10500 }, input_vat: { amount: 1000 } });
@@ -87,7 +87,7 @@ describe("supplier payable across the PO lifecycle", () => {
     async function orderedPo() {
         const po = await submitted();
         const preview = await previewPurchaseOrderApproval(po.slug, system);
-        const approved = await approvePurchaseOrder(po.slug, { expected_version: preview.version, expected_exchange_rate_history_id: preview.exchange_rate_history_id }, system, `${ACTOR}.approver`);
+        const approved = await approvePurchaseOrder(po.slug, { expected_version: preview.version }, system, `${ACTOR}.approver`);
         const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug: po.slug } } });
         const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po: { slug: po.slug } } });
         return { slug: po.slug, version: approved.version, item, term };

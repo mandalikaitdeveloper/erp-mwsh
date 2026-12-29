@@ -76,7 +76,7 @@ async function ordered(lines: unknown[], supplier = supplierS, date = poDate) {
     } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
     const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
-    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, `${ACTOR}.approver`);
     const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_code_snapshot: "asc" } });
     const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true, po_number: true } });
     return { slug: draft.slug, id: row.id, poNumber: row.po_number, version: approved.version, items };

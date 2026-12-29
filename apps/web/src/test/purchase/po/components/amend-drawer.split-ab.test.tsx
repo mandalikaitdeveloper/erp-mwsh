@@ -127,16 +127,24 @@ describe("AmendDrawer split A/B (U8, U20)", () => {
         expect(screen.queryByText("Biaya persentase berlaku untuk tiap PO")).toBeNull();
     });
 
-    test("AC39: Atur termin PO B shows the terms editor and the sum rule", () => {
+    test("AC39: Atur termin PO B shows the terms editor and no sum error while the terms add up", () => {
         open(splitPo());
         typeQty("4000");
         expect(screen.queryByText("Total termin harus sama dengan nilai PO B")).toBeNull();
         expect((screen.getByRole("radio", { name: "Salin pola PO A" }) as HTMLButtonElement).getAttribute("aria-checked")).toBe("true");
         fireEvent.click(screen.getByRole("radio", { name: "Atur termin PO B" }));
-        expect(screen.getByText("Total termin harus sama dengan nilai PO B")).toBeDefined();
+        expect(screen.queryByText("Total termin harus sama dengan nilai PO B")).toBeNull();
         expect(screen.getByLabelText("Nominal termin PO B 1")).toBeDefined();
         fireEvent.click(screen.getByRole("radio", { name: "Salin pola PO A" }));
         expect(screen.queryByText("Total termin harus sama dengan nilai PO B")).toBeNull();
+    });
+
+    test("BB50: Salin pola PO A shows the hint with the percent pattern of PO A, and Atur hides it", () => {
+        open(splitPo());
+        typeQty("4000");
+        expect(screen.getByText("Termin PO B mengikuti pola PO A (100%)")).toBeDefined();
+        fireEvent.click(screen.getByRole("radio", { name: "Atur termin PO B" }));
+        expect(screen.queryByText(/Termin PO B mengikuti pola PO A/)).toBeNull();
     });
 
     test("the split request holds only the split fields", async () => {

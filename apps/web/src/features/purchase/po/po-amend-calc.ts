@@ -110,6 +110,13 @@ export function summarizeAmendTerms(terms: ReadonlyArray<{ amount: number; locke
     return { paidTotal, percentages, error };
 }
 
+/** BB50, ui.md U20: the terms of PO B must add up to its payable. The server compares `round2(sum)` with the payable (split-ab.apply.shared.ts). */
+export const TERMS_B_SUM_RULE = "Total termin harus sama dengan nilai PO B";
+export function termsTotalError(terms: ReadonlyArray<{ amount: number }>, payable: number): string | null {
+    const sum = round2(terms.reduce((total, term) => total + term.amount, 0));
+    return sum === round2(payable) ? null : TERMS_B_SUM_RULE;
+}
+
 // Currency change (only allowed without PAID terms): keep each unlocked term's share of the old
 // total, so nominal amounts never carry over from the previous currency.
 export function rescaleAmendTerms(terms: readonly AmendTermRow[], fromTotal: number, toTotal: number): AmendTermRow[] {

@@ -41,6 +41,7 @@ import { linePriority, prioritySummary } from "../internal/purchase-order-priori
 import { decimalString, diffDraftSnapshots, type DraftSnapshot } from "../internal/purchase-order-history.shared.js";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
+import { loadSignedDocumentNames } from "../internal/purchase-order-signed-document-name.shared.js";
 import { withSplittableQty } from "./revision/split-ab.movable.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -541,7 +542,11 @@ export async function resolveDetail(
         })),
         reject_followups: await loadRejectFollowups(db, po, actor),
         // S12e BR22: an old AMENDED entry reads the SKU and unit snapshots of this PO's own lines (AB7).
-        timeline: mapPurchaseOrderTimeline(po.changes, new Map(detailItems.map((line) => [line.slug, { sku: line.item.sku, unit_name: line.unit.name }]))),
+        timeline: mapPurchaseOrderTimeline(
+            po.changes,
+            new Map(detailItems.map((line) => [line.slug, { sku: line.item.sku, unit_name: line.unit.name }])),
+            await loadSignedDocumentNames(db, po.id),
+        ),
         timeline_legacy_skipped: hasSkippedPurchaseOrderTimeline(po.changes),
         charges: po.charges,
         payment_terms: po.payment_terms.map((term) => ({

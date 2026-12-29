@@ -366,7 +366,7 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
 });
 
 describe("PO cancel dialog, a resend after a lost answer (AC22, AC23, AC34)", () => {
-    test("C2: Kirim Ulang answers 409; the dialog shows the after values read-only; the page keeps the active detail until it closes", async () => {
+    test("C2: Kirim Ulang answers 409; the dialog shows the after values and keeps the line open; the page keeps the active detail until it closes", async () => {
         const first = fixture.cases.C2!.steps.find((step) => step.id === "a")!;
         const resend = fixture.cases.C2!.steps.find((step) => step.id === "b")!;
         expect(resend.resend_of).toBe("a");
@@ -391,6 +391,9 @@ describe("PO cancel dialog, a resend after a lost answer (AC22, AC23, AC34)", ()
         expect(detailReadsOf(po.slug)).toHaveLength(readsBefore + 1);
         expect(cancelCallsOf(po.slug)).toEqual([expectedCall(first), expectedCall(resend)]);
         // T14: the first send stored a request, not a cancel. The PO stays active with open quantity and a waiting revision.
+        // T14: a request takes no open quantity, so the sent line stays open and keeps its Manual input (it is no longer read-only, AC23 of the old cancel).
+        expect(after.items![0]!.open_qty).toBeGreaterThan(0);
+        expect(within(dialog).getAllByLabelText("Manual").length).toBeGreaterThan(0);
         expect(after.status).toBe("ORDERED");
         expect(after.pending_revision?.type).toBe("CANCEL_REMAINDER");
         expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBeDefined();

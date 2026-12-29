@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateAmendTotals, calculateSplitTotals, currencyDecimals, parseAmountInput, rebalanceAmendTerms, rescaleAmendTerms, splitFixedCharge, summarizeAmendTerms, round2 } from "@/features/purchase/po/po-amend-calc";
+import { calculateAmendTotals, calculateSplitTotals, currencyDecimals, parseAmountInput, rebalanceAmendTerms, rescaleAmendTerms, splitFixedCharge, summarizeAmendTerms, termsTotalError, round2 } from "@/features/purchase/po/po-amend-calc";
 
 describe("calculateAmendTotals", () => {
     it("mirrors server rounding: subtotal once, each charge, IDR per part", () => {
@@ -187,5 +187,14 @@ describe("calculateSplitTotals", () => {
         const result = calculateSplitTotals({ lines: [{ effectiveQty: 10, unitPrice: 100, splitQty: 0 }], charges: [], modes: {}, rate: 1, currency: "IDR" });
         expect(result.goodsB).toBe(0);
         expect(result.goodsA).toBe(1000);
+    });
+});
+
+describe("termsTotalError (BB50)", () => {
+    it("is null when the terms add up to the PO B payable after the server rounding", () => {
+        expect(termsTotalError([{ amount: 3_800_000 }, { amount: 1_200_000.004 }], 5_000_000)).toBeNull();
+    });
+    it("names the rule when the totals differ", () => {
+        expect(termsTotalError([{ amount: 4_000_000 }], 5_000_000)).toBe("Total termin harus sama dengan nilai PO B");
     });
 });

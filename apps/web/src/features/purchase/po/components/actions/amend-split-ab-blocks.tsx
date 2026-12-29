@@ -7,12 +7,12 @@ import { formatCurrencyAmount } from "@/lib/utils";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseSplitTermsBModeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 import type { AmendTermRow, SplitChargeMode } from "@/features/purchase/po/po-amend-calc";
+import { formatPercentText } from "@/features/purchase/po/revision/revision-compare-format";
 import { AmendPaymentTerms } from "./amend-payment-terms";
 import type { AmendFormValues, SplitFixedChargeRow } from "./amend-form";
 
 export const SPLIT_READ_ONLY_HINT = "Split diajukan terpisah dari perubahan lain";
 export const PERCENT_CHARGE_HINT = "Biaya persentase berlaku untuk tiap PO";
-export const TERMS_B_SUM_RULE = "Total termin harus sama dengan nilai PO B";
 
 const CHARGE_MODE_OPTIONS: Array<{ value: SplitChargeMode; label: string }> = [
     { value: "KEEP_ON_A", label: "Tetap di PO A" },
@@ -21,6 +21,11 @@ const CHARGE_MODE_OPTIONS: Array<{ value: SplitChargeMode; label: string }> = [
 ];
 const isChargeMode = (value: string): value is SplitChargeMode => CHARGE_MODE_OPTIONS.some((option) => option.value === value);
 
+const termsPatternHint = (percentages: Array<number | null>): string => {
+    const known = percentages.filter((percent): percent is number => percent !== null).map(formatPercentText);
+    return known.length === 0 ? "Termin PO B mengikuti pola PO A" : `Termin PO B mengikuti pola PO A (${known.join(", ")})`;
+};
+
 type AmendSplitAbBlocksProps = {
     currency: SupplierCurrencyDTO;
     fixedCharges: readonly SplitFixedChargeRow[];
@@ -28,6 +33,8 @@ type AmendSplitAbBlocksProps = {
     termsB: { mode: PurchaseSplitTermsBModeDTO; rows: AmendTermRow[] };
     termsBPercentages: Array<number | null>;
     termsBError: string | null;
+    // The percents of the payment terms of PO A: "Salin pola PO A" copies them to PO B (ui.md U20 hint).
+    patternPercentages: Array<number | null>;
     // The result of the split on the client (U20 "Hasil", AC34): the supplier payable of each PO and the lines that move.
     result: { payableA: number; payableB: number; movedLines: number };
     onChargeMode: (slug: string, mode: SplitChargeMode) => void;
@@ -42,7 +49,7 @@ type AmendSplitAbBlocksProps = {
  * The amounts are a client hint; the server computes them at the approve (S10).
  */
 export function AmendSplitAbBlocks({
-    currency, fixedCharges, hasPercentCharge, termsB, termsBPercentages, termsBError, result,
+    currency, fixedCharges, hasPercentCharge, termsB, termsBPercentages, termsBError, patternPercentages, result,
     onChargeMode, onTermsMode, onTermChange, onTermAdd, onTermRemove,
 }: AmendSplitAbBlocksProps) {
     const { control } = useFormContext<AmendFormValues>();
@@ -68,8 +75,8 @@ export function AmendSplitAbBlocks({
                 <div className="flex items-center gap-2"><RadioGroupItem value="COPY_PATTERN" id="amend-terms-b-copy" /><Label htmlFor="amend-terms-b-copy" className="text-xs font-semibold">Salin pola PO A</Label></div>
                 <div className="flex items-center gap-2"><RadioGroupItem value="MANUAL" id="amend-terms-b-manual" /><Label htmlFor="amend-terms-b-manual" className="text-xs font-semibold">Atur termin PO B</Label></div>
             </RadioGroup>
+            {termsB.mode === "COPY_PATTERN" && <p className="text-[11px] text-muted-foreground">{termsPatternHint(patternPercentages)}</p>}
             {termsB.mode === "MANUAL" && <>
-                <p className="text-[11px] text-muted-foreground">{TERMS_B_SUM_RULE}</p>
                 <AmendPaymentTerms terms={termsB.rows} percentages={termsBPercentages} currency={currency} error={termsBError} fieldPrefix="termsB.rows" labelSuffix=" PO B"
                     title="Termin PO B" payableLabel="nilai PO B" onChange={onTermChange} onAdd={onTermAdd} onRemove={onTermRemove} />
             </>}

@@ -51,6 +51,11 @@ export function poBlockerCauseText(blocker: Pick<PoBlocker, "cause" | "details">
     return details.success ? `${base} (${details.data.unit_label})` : base;
 }
 
+/** BR10: the count of submit causes of a draft. IN_APPROVAL is no submit cause. The detail and the editor share it (BB74). */
+export function submitBlockerCount(blockers: ResponsePurchaseOrderDTO["blockers"]): number {
+    return (blockers ?? []).filter((blocker) => blocker.cause !== "IN_APPROVAL").length;
+}
+
 /** The slugs of the draft lines that hold a WO of a unit in revision (BR15). */
 export function recommendationRevisionLineSlugs(blockers: ResponsePurchaseOrderDTO["blockers"]): ReadonlySet<string> {
     return new Set((blockers ?? []).filter((blocker) => blocker.cause === "RECOMMENDATION_IN_REVISION").flatMap((blocker) => blocker.item_slugs));

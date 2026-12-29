@@ -15,7 +15,7 @@ function HistoryEntry({ row }: { row: ResponseRecommendationHistoryRowDTO }) {
     const [showReason, setShowReason] = useState(false);
     const reference = historyReference(row);
     const note = historyNote(row);
-    const draftAction = row.event === "DRAFT_PO_MERGED" || row.event === "DRAFT_PO_SPLIT" || row.event === "DRAFT_PO_SUPPLIER_CHANGED";
+    const draftAction = row.event === "DRAFT_PO_MERGED" || row.event === "DRAFT_PO_SPLIT" || row.event === "DRAFT_PO_SUPPLIER_CHANGED" || row.event === "DRAFT_PO_WO_RETURNED" || row.event === "DRAFT_PO_ADJUSTED";
     const changes = historyChangeLines(row.before, row.after, true);
     return (
         <li className="relative min-w-0 space-y-1 py-3 pl-5 text-xs [overflow-wrap:anywhere]">

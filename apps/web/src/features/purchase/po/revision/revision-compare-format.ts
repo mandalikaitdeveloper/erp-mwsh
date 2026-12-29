@@ -31,3 +31,16 @@ export function formatCompareValue(change: Pick<PurchaseOrderRevisionChangeDTO, 
     if (key.includes("amount") || key.includes("total") || key.includes("payable")) return formatCurrencyAmount(value, currency);
     return formatQuantity(value, 4);
 }
+
+const LINE_FIELD_PREFIXES: readonly string[] = ["Qty batal ", "Satuan ", "Qty ", "Harga "];
+
+/**
+ * ui.md → Perbandingan Revisi: a line row reads "<item> · <field>". The wire label of a LINE row is "<field> <item>" ("Harga Botol 30 ml"),
+ * so the field word moves behind the item name. A label that already has the " · " form stays as it is.
+ */
+export function formatCompareLabel(change: Pick<PurchaseOrderRevisionChangeDTO, "group" | "label">): string {
+    if (change.group !== "LINE" || change.label.includes(" · ")) return change.label;
+    const prefix = LINE_FIELD_PREFIXES.find((candidate) => change.label.startsWith(candidate));
+    if (prefix === undefined) return change.label;
+    return `${change.label.slice(prefix.length)} · ${prefix.trim()}`;
+}

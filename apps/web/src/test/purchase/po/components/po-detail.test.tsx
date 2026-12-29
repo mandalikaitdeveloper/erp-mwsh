@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { getDefaultStore } from "jotai";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { beforeEach, describe, test, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -840,6 +842,18 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
         expect(screen.getByRole("button", { name: "Minta Koreksi" })).toBeDefined();
     });
 
+    // BB18 (AB5, ui.md:123): the API answers 403 ACT_AS_BLOCKED to a decision under act-as, so no decision action shows.
+    test("hides Setujui PO and Minta Koreksi under act-as", () => {
+        getDefaultStore().set(actAsTokenAtom, "act-as-token");
+        try {
+            render(<PurchaseOrderDetail po={{ ...pending, viewer_can_decide: true }} />, { wrapper });
+            expect(screen.queryByRole("button", { name: "Setujui PO" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Minta Koreksi" })).toBeNull();
+        } finally {
+            getDefaultStore().set(actAsTokenAtom, null);
+        }
+    });
+
     test("hides the controls for an approver with the key when the hierarchy refuses", () => {
         render(<PurchaseOrderDetail po={{ ...pending, viewer_can_decide: false }} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Setujui PO" })).toBeNull();
@@ -1345,10 +1359,25 @@ describe("PurchaseOrderDetail revision and WO return mounts (PU3 T76)", () => {
         expect(position(section, document.getElementById("po-history")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    test("without a revision the banner and the section are absent and the list is not read", () => {
+    test("without a revision the banner and the section are absent (the list is read for an ordered PO, and it is empty)", () => {
         render(<PurchaseOrderDetail po={ordered({ revision_no: 0, pending_revision: null })} />, { wrapper });
         expect(screen.queryByText("Revisi menunggu persetujuan")).toBeNull();
         expect(screen.queryByRole("heading", { name: "Revisi PO" })).toBeNull();
+        expect(revisionsMock).toHaveBeenCalledWith("po-a", true);
+    });
+
+    test("BB43: a returned revision keeps the section 'Revisi PO' with 'Dikembalikan' and '–' as Rev", () => {
+        revisionsMock.mockReturnValue(readResult({ items: [listRow({ status: "RETURNED", close_reason: "Harga belum sesuai" })] }));
+        render(<PurchaseOrderDetail po={ordered({ revision_no: 0, pending_revision: null })} />, { wrapper });
+        const section = document.getElementById("po-revisions") as HTMLElement;
+        expect(within(section).getByRole("heading", { name: "Revisi PO" })).toBeDefined();
+        expect(within(section).getByText("Dikembalikan")).toBeDefined();
+        const cells = within(section).getAllByRole("row")[1].querySelectorAll("td");
+        expect(cells[0].textContent).toBe("–");
+    });
+
+    test("a draft PO never reads the revision list", () => {
+        render(<PurchaseOrderDetail po={{ ...po, status: "DRAFT", revision_no: 0, pending_revision: null }} />, { wrapper });
         expect(revisionsMock).toHaveBeenCalledWith("po-a", false);
     });
 

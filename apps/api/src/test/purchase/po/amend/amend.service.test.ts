@@ -83,7 +83,7 @@ async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_dat
     } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
     const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
-    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, `${ACTOR}.approver`);
     const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_code_snapshot: "asc" } });
     const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
     return { slug: draft.slug, version: approved.version, items, terms };
@@ -689,7 +689,7 @@ describe("amendPurchaseOrder — ordered quantity", () => {
         } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
         const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
-        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, `${ACTOR}.approver`);
         const itemSlug = approved.items![0]!.slug;
 
         // 12 → 7 (cut 5): manual 2 → 0, then the newest WO (B) 4 → 1. WO A keeps 6.

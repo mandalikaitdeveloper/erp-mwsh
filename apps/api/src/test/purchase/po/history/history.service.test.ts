@@ -18,6 +18,7 @@ let poId = "";
 let tick = 0;
 
 const cleanup = async (): Promise<void> => {
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { slug: { startsWith: `${PREFIX}-` } } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: `${PREFIX}-` } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: `${PREFIX}-` } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: `${PREFIX}-` } } });
@@ -146,6 +147,22 @@ describe("listHistory", () => {
         expect(byType("DRAFT_MERGED")[0]?.changes.map((change) => change.field)).toEqual(["merged_from", "ordered_qty", "origin_slug"]);
         const splits = byType("DRAFT_SPLIT");
         expect(splits.map((row) => row.changes.map((change) => change.field))).toEqual([[], ["split_from"]]);
+    });
+
+    // QA BB25 (AC37, ui.md → Riwayat): the APPROVED row names the signed document; the web reads the change `signed_document_name`.
+    test("an APPROVED row adds a signed_document_name change with the original name of the document; a missing document adds none", async () => {
+        await prisma.purchaseOrderSignedDocument.create({ data: {
+            slug: `${PREFIX}-doc-1`, po_id: poId, revision_no: 0, source: "APPROVE", file_key: `${PREFIX}/key-1.pdf`, original_name: "po-signed-rev0.pdf",
+            mime_type: "application/pdf", size_bytes: 10, sha256: "a".repeat(64), uploaded_by: ACTOR,
+        } });
+        await addChange("APPROVED", { status: "PENDING_APPROVAL", version: 2 }, { status: "ORDERED", version: 3, po_number: "POL-1", signed_document_slug: `${PREFIX}-doc-1` });
+        await addChange("APPROVED", { status: "PENDING_APPROVAL", version: 2 }, { status: "ORDERED", version: 3, po_number: "POL-1", signed_document_slug: `${PREFIX}-gone` });
+
+        const rows = (await listHistory(localSlug, query(), system)).items;
+
+        const names = rows.map((row) => row.changes.filter((change) => change.field === "signed_document_name").map((change) => change.after));
+        expect(names).toEqual([[], ["po-signed-rev0.pdf"]]);
+        expect(rows[1]!.changes).toContainEqual({ field: "signed_document_name", line_slug: null, before: null, after: "po-signed-rev0.pdf" });
     });
 
     test("an unknown slug answers 404", async () => {

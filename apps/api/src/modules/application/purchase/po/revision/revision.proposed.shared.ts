@@ -136,11 +136,13 @@ export const applyCancelFields = (base: PurchaseOrderView, cancellations: unknow
 
 /** The slug and the name of each charge category by id: a print charge row names its category (T74 follow-up 1). */
 export type CategoryNames = ReadonlyMap<number, { slug: string; name: string }>;
-const categoryNameOf = (names: CategoryNames, categoryId: number): { slug: string; name: string } => {
+/**
+ * An applied split is rebuilt from its before_snapshot. The category of a charge there can be deleted later, once no current charge
+ * uses it (charge-category.service.ts remove). Then the slug and the name are null; treatment and billed_by stay from the snapshot.
+ */
+const categoryNameOf = (names: CategoryNames, categoryId: number): { slug: string | null; name: string | null } => {
     const found = names.get(categoryId);
-    // D07: a charge names a category that exists (the FK restricts a delete); a default would show the wrong category.
-    if (found === undefined) throw new Error(`The print model has no name for charge category ${categoryId}`);
-    return found;
+    return found ?? { slug: null, name: null };
 };
 
 /** The print model of a state: header, lines, charges, payment terms (data.md → Snapshot shape, with numbers as numbers). */

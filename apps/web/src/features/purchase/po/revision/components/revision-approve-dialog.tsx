@@ -35,7 +35,7 @@ function summaryText(po: ResponsePurchaseOrderDTO, revision: Revision): string {
     if (total !== undefined) {
         parts.push(`Total ${formatCompareValue(total, total.before, po.currency)} → ${formatCompareValue(total, total.after, po.currency)}`);
     }
-    return parts.join(" · ");
+    return `Ringkasan perubahan: ${parts.join(" · ")}`;
 }
 
 function DocumentField({ label, children }: { label: string; children: ReactNode }) {
@@ -67,10 +67,12 @@ function ApproveBody({ open, onOpenChange, po, revision, slot: suppliedSlot, onR
     const isSplit = revision.type === "SPLIT";
     const needsDocument = revision.type !== "CANCEL_REMAINDER";
     const done = (response: ResponsePurchaseOrderDTO) => {
+        // A split family lists A first and each child after it; the newest child (-B, then -C, ...) is the last row (BB56).
         const family = response.split?.family ?? [];
-        const [first, second] = family;
-        const text = isSplit && first?.po_number && second?.po_number
-            ? { title: `PO dipisah menjadi ${first.po_number} dan ${second.po_number}`, message: "Kedua PO berlaku dengan dokumen TTD CSCO masing-masing." }
+        const first = family[0];
+        const child = family.length > 1 ? family[family.length - 1] : undefined;
+        const text = isSplit && first?.po_number && child?.po_number
+            ? { title: `PO dipisah menjadi ${first.po_number} dan ${child.po_number}`, message: "Kedua PO berlaku dengan dokumen TTD CSCO masing-masing." }
             : { title: "Revisi disetujui", message: "PO berjalan dengan revisi yang disetujui." };
         notify(text);
     };
