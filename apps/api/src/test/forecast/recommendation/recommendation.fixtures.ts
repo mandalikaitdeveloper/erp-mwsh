@@ -18,6 +18,7 @@ export const KEY = {
   prodevRead: "prodev:read",
   submit: "forecast:rm:submit",
   approve: "forecast:rm:approve",
+  purchaseEstimateRead: "forecast:rm:purchase-estimate:read",
 } as const;
 
 export const tokenWith = (perms: string[]) =>
