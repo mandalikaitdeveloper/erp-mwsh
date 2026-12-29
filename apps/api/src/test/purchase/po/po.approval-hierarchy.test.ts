@@ -183,12 +183,12 @@ describe("routes (AC16)", () => {
             ? { method: "POST", headers: { Authorization: `Bearer ${await tokenOf(key)}` }, body: approveForm(body) }
             : { method: "POST", headers: { Authorization: `Bearer ${await tokenOf(key)}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const mine = await pendingPo("mgr-finance");
-        const approveRes = await send("mgr-finance", "/approve", { expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }, mine);
+        const approveRes = await send("mgr-finance", "/approve", { expected_version: 2, idempotency_key: crypto.randomUUID() }, mine);
         expect(approveRes.status).toBe(403);
         const correctRes = await send("mgr-finance", "/request-correction", { expected_version: 2, reason: "Perlu revisi", idempotency_key: crypto.randomUUID() }, mine);
         expect(correctRes.status).toBe(403);
         await unchanged(mine);
-        const ok = await send("mgr-finance", "/approve", { expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() });
+        const ok = await send("mgr-finance", "/approve", { expected_version: 2, idempotency_key: crypto.randomUUID() });
         expect(ok.status).toBe(200);
     });
 });
