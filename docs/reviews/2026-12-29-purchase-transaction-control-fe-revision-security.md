@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po, apps/web/src/test/purchase/po, range 9
 Skill: frontend-security-review
 Findings: 1 (nit, FD05: two `fetchQuery` calls in `revision.queries.test.ts`)
 Remediation: fixed in `bcb199ba2d` (`queryClient.query`); `verify-greps.ts` has no hit after the fix
-Re-review: the FD05 fix is in `bcb199ba2d`; the scan output is in "Scan output" below (security-quality: PASS (44 changed files, 1 security scope(s)))
+Re-review: the FD05 fix is in `bcb199ba2d`; the CODE review r1 fix `43016ab4f3` adds one UI test and no product code; the scan output is in "Scan output" below (security-quality: PASS (45 changed files, 1 security scope(s)))
 Status: PASS
 
 ## Entry points reviewed: 6
@@ -54,5 +54,5 @@ Status: PASS
 Command: `bun run check:security -- --base 9b05ef0511 --head HEAD`.
 
 ```
-security-quality: PASS (44 changed files, 1 security scope(s))
+security-quality: PASS (45 changed files, 1 security scope(s))
 ```
