@@ -612,19 +612,24 @@ describe("Gabung Draft page: Batal (shared footer)", () => {
         expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } });
     });
 
-    test("uncertain: Batal asks Tutup tanpa memastikan status? and Batal of that dialog keeps the key", async () => {
+    test("uncertain: Tutup of the confirmation dialog asks Tutup tanpa memastikan status? and Batal keeps the key", async () => {
         mergeMock.mockRejectedValueOnce(lost());
         await ready();
         fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
         const confirmDialog = await screen.findByRole("dialog");
         fireEvent.click(within(confirmDialog).getByRole("button", { name: "Gabungkan" }));
         await within(confirmDialog).findByText("Status penyimpanan belum pasti");
-        fireEvent.click(screen.getByRole("button", { name: "Batal", hidden: true }));
-        const dialogs = await screen.findAllByRole("dialog");
-        const asking = dialogs.find((dialog) => within(dialog).queryByText("Tutup tanpa memastikan status?") !== null);
-        expect(asking).toBeTruthy();
+        expect(within(confirmDialog).queryByRole("button", { name: "Batal" })).toBeNull();
+        fireEvent.click(within(confirmDialog).getByRole("button", { name: "Tutup" }));
+        const asking = (await screen.findByText("Tutup tanpa memastikan status?")).closest("[role='alertdialog'], [role='dialog']") as HTMLElement;
         expect(navigateMock).not.toHaveBeenCalled();
-        fireEvent.click(within(asking!).getByRole("button", { name: "Batal" }));
-        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(asking).getByRole("button", { name: "Batal" }));
+        await waitFor(() => expect(screen.queryByText("Tutup tanpa memastikan status?")).toBeNull());
+        // The key is kept: the lost attempt still shows, and Kirim Ulang resends the same request.
+        expect(within(confirmDialog).getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        mergeMock.mockRejectedValueOnce(lost());
+        fireEvent.click(within(confirmDialog).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(mergeMock).toHaveBeenCalledTimes(2));
+        expect(mergeMock.mock.calls[1]![0]).toEqual(mergeMock.mock.calls[0]![0]);
     });
 });
