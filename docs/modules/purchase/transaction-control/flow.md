@@ -166,11 +166,10 @@ builds `changes[]` for both (the field keys and labels of BR20), so the dialog a
 
 ## Split
 
-Movable quantity of a line (BR24, README D19): `ordered − cancelled − blocked`, where `blocked` = max(Σ shipment item
-quantity of the line over every shipment row, `supplier_received + legacy_missing + active_incoming + uncounted_received`).
-The coverage terms come from `loadSupplierCoverageForItems` (`lib/purchase-coverage/coverage.ts`); the shipment sum reads
-`purchase_tracking_shipment_items` of the line with or without `shipped_on`. The shipment form creates the QC incoming, so
-the larger value counts goods once; a planned shipment without `shipped_on` still holds its quantity.
+Movable quantity of a line (BR24, README D19): `ordered − cancelled − blocked`, where `blocked` = `supplier_received +
+legacy_missing + active_incoming + uncounted_received` from `loadSupplierCoverageForItems` (`lib/purchase-coverage/coverage.ts`)
+plus the shipment item quantity of the line over the shipments that have no QC incoming row (`qc_incomings.tracking_shipment_id`),
+with or without `shipped_on`. The shipment form creates the QC incoming, and `active_incoming` holds it, so each good counts once.
 
 At the approve (under the family locks):
 
