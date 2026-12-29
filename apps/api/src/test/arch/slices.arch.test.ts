@@ -52,6 +52,11 @@ test("S1 segments: one per backend track, and every edge id is unique and well f
         "pu2-be-split",
         "pu2-be-read",
         "pu2-be-mark",
+        "pu3-be-approval-doc",
+        "pu3-be-revision",
+        "pu3-be-return-revise",
+        "pu3-be-integration",
+        "pu3-be-basis",
     ]);
     const ids = [...S1_BASE_EDGES, ...S1_EDGE_SEGMENTS.flatMap((segment) => segment.edges)].map(edgeId);
     for (const id of ids) expect(id).toMatch(/^E\d+$/);
