@@ -39,3 +39,9 @@ Reuse the existing horizontal handler for Shift, trackpads, and the bottom rail.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| implementation | T1 | codex:gpt-6 | ed7306cd54 → 400bfed9f7 | bun run --cwd apps/web test:ui po-item-view-table.test.tsx src/test/forecast/rm/components/index.test.tsx data-table-grid.test.tsx data-table-persistence.test.tsx --maxWorkers=2 | 0 | Four checks failed before the fix. All 126 targeted tests passed after it. |
+| self-review FE | T1 | codex:gpt-6 | 400bfed9f7 | Local Chromium at 1440 × 760 with sample rows | 0 | Reproduced the center and header issue before the change. Verified both axes on PO items, FFO, FP Import, FP Local, and Tester. Checked page scrolling at both ends on PO and FFO. Checked PO drag and keyboard controls. |
+| security | T2 | codex:gpt-6 | 400bfed9f7 → 1e8c0a5160 | bun run check:security | 0 | [Security review](../reviews/2026-12-31-purchase-table-scroll-fe-security.md). security-quality: PASS (6 changed files, 1 security scope(s)) |
+| verify | T2 | codex:gpt-6 | 400bfed9f7 | NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate | 0 | Conventions passed with three unrelated warnings. Typecheck and 13 architecture tests passed. Logic tests passed 8,265 with six existing skips. |
+| verify | T2 | codex:gpt-6 | 400bfed9f7 | bun run --cwd apps/web test:ui --maxWorkers=3 | 0 | All 8,038 tests across 533 files passed. No routes, dependencies or configuration changed. |
+| self-review FE | T2 | codex:gpt-6 | 1e8c0a5160 | verify-greps --include-ui, strict parity, workflow, positions, plan and golden checks | 0 | No new UI violations. Only the shared scroll hook changed in production code. Ready for local hand-off. |
