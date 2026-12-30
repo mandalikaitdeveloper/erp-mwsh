@@ -56,3 +56,15 @@ Status: PASS
   The other coverage entries above still apply.
 
 Re-review: d58e0112f adds a focus target to the results heading. It changes no data, permission or command path.
+
+## T7a — tracking summary pin
+
+Scope: apps/web/src/features/purchase/po/components/po-detail-navigation.tsx, apps/web/src/features/purchase/tracking/components/tracking-detail.tsx, apps/web/src/test/purchase/tracking
+Skill: frontend-security-review
+Findings: none
+Remediation: none needed
+Re-review: Checked 30066fc6b. The pin uses component state and the same permitted detail quantities. No new storage, service, log or mutation.
+Status: PASS
+
+The route still validates the PO and category. Section targets come from the existing list of anchors.
+The prior coverage applies. The controls only change display, scroll position and focus within the app.

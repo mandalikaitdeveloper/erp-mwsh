@@ -148,3 +148,21 @@ Keep pin state local to the current detail. Preserve separate units, read-only a
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T7a | fe | FE | Header | Tracking detail, PO navigation and tests | sap-fiori, frontend-design, frontend-ui, frontend-testing | Verify scroll, pin, unpin, collapse, resize, keyboard, anchors, Delivery and ordinary PO detail. DS-F03, FU04, FU05. | T7 |
+
+### T7a verification
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| baseline | T7a | codex:gpt-6 | 181e5b9af | tracking-detail.test | 1 | The header had no summary. The new pin test failed. |
+| implementation | T7a | codex:gpt-6 | 181e5b9af → 30066fc6b | bun run --cwd apps/web test:ui src/test/purchase/tracking/ src/test/purchase/po/ --maxWorkers=5 | 0 | All 2,171 UI tests passed before the final section alignment correction. |
+| correction | T7a | codex:gpt-6 | 30066fc6b | bun run --cwd apps/web test:ui tracking-detail.test po-detail.test po-form-page po-detail-page-editor --maxWorkers=3 | 0 | All 284 relevant tests passed. The browser keeps the app shell still when zoom changes. |
+| verification | T7a | codex:gpt-6 | 30066fc6b | check, check:conventions, typecheck, verify-greps --include-ui | 0 | 13 architecture tests passed. Final type check passed. Four existing warnings. No hits in 3,943 added lines. |
+| self-review FE | T7a | codex:gpt-6 | 30066fc6b | Local Chromium and sap-fiori inspector | 0 | Matched six before and after pairs. Verified scrolling at ten widths. No inspector findings on the rendered header snapshot at four widths. |
+
+The PO had 18 items and five status badges. Pinned quantities remained visible through section jumps and tablet rotation.
+Browser scroll anchoring originally closed the manually expanded summary. The tracking layout now prevents that adjustment.
+The ETA section remained 16 px below the header at 1440, 1024, 768 and 390 px.
+The pin follows the ERP tablet breakpoint at 768 px. Short windows and non-scrolling details omit it.
+The phone keeps the summary toggle. Shrinking the viewport moves focus from the pin to that toggle.
+Touch emulation, keyboard, 150% CSS zoom and section selection passed. No purchase writes ran.
+The local comparison is in .design-board/po-tracking-pin.html. No screenshot belongs in the repository.
