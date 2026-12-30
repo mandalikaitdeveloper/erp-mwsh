@@ -1,8 +1,7 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponsePurchaseTrackingRowDTO, ResponsePurchaseTrackingTotalDTO } from "@erp/shared/purchase/tracking/tracking.schema";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { formatNumber } from "@/lib/utils";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingNumericDate, formatTrackingQuantity } from "../tracking-format";
@@ -82,10 +81,10 @@ function filterLabel(search: TrackingListSearch): string | undefined {
     return undefined;
 }
 
-export type TrackingOpenListProps = { search: TrackingListSearch; onSelectCard: TrackingOpenCardsProps["onSelect"] };
+export type TrackingOpenListProps = { controls: ReactNode; search: TrackingListSearch; onSelectCard: TrackingOpenCardsProps["onSelect"] };
 
 /** Tab `PO Terbuka` of PO Tracking: seven cards as filters, then one row per open PO, loaded page by page (BR24, BR28). */
-export function TrackingOpenList({ search, onSelectCard }: TrackingOpenListProps) {
+export function TrackingOpenList({ search, onSelectCard, controls }: TrackingOpenListProps) {
     const feed = useTrackingOpenFeed(trackingOpenQuery(search));
     const rows = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
     const total = feed.data?.pages[0]?.total ?? 0;
@@ -126,36 +125,33 @@ export function TrackingOpenList({ search, onSelectCard }: TrackingOpenListProps
 
     const label = filterLabel(search);
     return (
-        <div className="flex flex-col gap-4">
+        <div className="min-w-0">
             {showCards && <TrackingOpenCards cards={cards} search={search} onSelect={onSelectCard} />}
-            <Card className="gap-0 py-0 shadow-none">
-                <CardHeader className="flex flex-col gap-2 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <h2 className="text-sm font-bold text-foreground">{label ? `PO Terbuka · ${label}` : "PO Terbuka"}</h2>
-                    {feed.data !== undefined && !feed.isError && !terminal && (
-                        <span className="w-fit rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground" aria-live="polite">
-                            {formatNumber(total)} hasil
-                        </span>
+            <div className="mb-3 flex flex-wrap items-center gap-2 bg-card px-3 py-2.5">
+                <h2 className="mr-auto text-sm font-bold max-sm:order-last" aria-live="polite">
+                    {label ? `PO Terbuka · ${label}` : "PO Terbuka"}{" "}
+                    {feed.data !== undefined && !feed.isError && (
+                        <span className="font-medium text-muted-foreground">{formatNumber(total)} hasil</span>
                     )}
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 p-4">
-                    <TrackingFeedState
-                        feed={feed}
-                        rowCount={rows.length}
-                        loadingLabel="Memuat daftar PO"
-                        failedText="Daftar PO gagal dimuat"
-                        unavailableText="Daftar PO tidak tersedia: akses dicabut atau sesi berakhir"
-                        emptyText={emptyText(search)}
-                    >
-                        <TrackingDataTable
-                            tableId="purchase-tracking-open"
-                            columns={columns}
-                            data={rows}
-                            getRowId={(row) => row.slug}
-                            loadMore={{ total, hasNextPage: feed.hasNextPage, isFetchingNextPage: feed.isFetchingNextPage, onLoadMore: () => void feed.fetchNextPage() }}
-                        />
-                    </TrackingFeedState>
-                </CardContent>
-            </Card>
+                </h2>
+                {controls}
+            </div>
+            <TrackingFeedState
+                feed={feed}
+                rowCount={rows.length}
+                loadingLabel="Memuat daftar PO"
+                failedText="Daftar PO gagal dimuat"
+                unavailableText="Daftar PO tidak tersedia: akses dicabut atau sesi berakhir"
+                emptyText={emptyText(search)}
+            >
+                <TrackingDataTable
+                    tableId="purchase-tracking-open"
+                    columns={columns}
+                    data={rows}
+                    getRowId={(row) => row.slug}
+                    loadMore={{ total, hasNextPage: feed.hasNextPage, isFetchingNextPage: feed.isFetchingNextPage, onLoadMore: () => void feed.fetchNextPage() }}
+                />
+            </TrackingFeedState>
         </div>
     );
 }
