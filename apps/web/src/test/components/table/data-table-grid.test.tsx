@@ -63,7 +63,7 @@ describe("DataTable grid borders", () => {
         expect(scrollBox?.className).not.toMatch(/(^|\s)max-h-\[600px\](\s|$)/);
     });
 
-    test("pinned grid accepts trackpad and Shift-wheel input across the rail and cells without trapping vertical scroll or zoom", async () => {
+    test("pinned grid accepts trackpad and Shift-wheel input across the rail and cells without trapping vertical scroll or zoom", () => {
         const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
         const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
         try {
@@ -86,10 +86,9 @@ describe("DataTable grid borders", () => {
             const cell = screen.getByRole("cell", { name: "RM" });
             expect(wheel(cell, { deltaX: 110, deltaY: 3 })).toBe(false);
             expect(box.scrollLeft).toBe(155);
-            expect(wheel(cell, { deltaX: 0, deltaY: 110 })).toBe(false);
-            await waitFor(() => expect(box.scrollLeft).toBe(265));
-            expect(wheel(cell, { deltaY: -110 })).toBe(false);
-            await waitFor(() => expect(box.scrollLeft).toBe(155));
+            expect(wheel(cell, { deltaY: 110 })).toBe(true);
+            expect(wheel(cell, { deltaY: -110 })).toBe(true);
+            expect(box.scrollLeft).toBe(155);
             wheel(screen.getByRole("columnheader", { name: "Nama" }), { deltaX: -170 });
             expect(box.scrollLeft).toBe(0);
             wheel(cell, { deltaX: 1250 });
@@ -106,51 +105,39 @@ describe("DataTable grid borders", () => {
         }
     });
 
-    test("eases wheel steps, accumulates distance and yields to direct manipulation and reduced motion", () => {
+    test("applies Shift-wheel immediately in both directions and respects line and page units", () => {
         const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
         const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
-        vi.useFakeTimers();
         try {
-            render(<DataTable tableId="wheel-motion" columns={columns} data={[{ code: "001", name: "RM" }]}
+            render(<DataTable tableId="wheel-units" columns={columns} data={[{ code: "001", name: "RM" }]}
                 centerPins={{ left: ["code"], right: [] }}
                 page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
             const box = screen.getByRole("table").parentElement!;
             const cell = screen.getByRole("cell", { name: "RM" });
-            const wheel = (deltaY: number, deltaX = 0) => fireEvent.wheel(cell, { cancelable: true, deltaY, deltaX });
+            const wheel = (deltaY: number, deltaMode: number = WheelEvent.DOM_DELTA_PIXEL) =>
+                fireEvent.wheel(cell, { cancelable: true, shiftKey: true, deltaY, deltaMode });
             wheel(120);
-            wheel(-120);
-            vi.advanceTimersByTime(300);
-            expect(box.scrollLeft).toBe(0);
             wheel(120);
-            vi.advanceTimersByTime(32);
-            expect(box.scrollLeft).toBeGreaterThan(0);
-            expect(box.scrollLeft).toBeLessThan(120);
-            wheel(120);
-            vi.advanceTimersByTime(300);
             expect(box.scrollLeft).toBe(240);
-            wheel(120);
-            vi.advanceTimersByTime(32);
-            const midway = box.scrollLeft;
             wheel(-80);
-            vi.advanceTimersByTime(300);
-            expect(box.scrollLeft).toBe(midway - 80);
-            wheel(120);
-            const rail = screen.getByRole("scrollbar");
-            fireEvent.keyDown(rail, { key: "Home" });
-            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(160);
+            wheel(-2, WheelEvent.DOM_DELTA_LINE);
+            expect(box.scrollLeft).toBe(128);
+            wheel(1, WheelEvent.DOM_DELTA_PAGE);
+            expect(box.scrollLeft).toBe(800);
+            fireEvent.keyDown(screen.getByRole("scrollbar"), { key: "Home" });
             expect(box.scrollLeft).toBe(0);
             vi.stubGlobal("matchMedia", () => ({ matches: true }));
             wheel(120);
             expect(box.scrollLeft).toBe(120);
         } finally {
             vi.unstubAllGlobals();
-            vi.useRealTimers();
             width.mockRestore();
             content.mockRestore();
         }
     });
 
-    test("small diagonal fluctuations keep the gesture direction until the other axis clearly dominates", () => {
+    test("a horizontal gesture never captures the next vertical gesture", () => {
         const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
         const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
         try {
@@ -160,19 +147,21 @@ describe("DataTable grid borders", () => {
             const box = screen.getByRole("table").parentElement!;
             const cell = screen.getByRole("cell", { name: "RM" });
             const wheel = (deltaX: number, deltaY: number) => fireEvent.wheel(cell, { cancelable: true, deltaX, deltaY });
-            wheel(0, 15);
-            wheel(-9, 8);
-            expect(box.scrollLeft).toBe(23);
-            wheel(-10, 1);
-            wheel(-8, 9);
-            expect(box.scrollLeft).toBe(5);
+            expect(wheel(0, 15)).toBe(true);
+            expect(wheel(90, 8)).toBe(false);
+            expect(box.scrollLeft).toBe(90);
+            expect(wheel(-8, 9)).toBe(true);
+            expect(wheel(0, -30)).toBe(true);
+            expect(box.scrollLeft).toBe(90);
+            expect(wheel(-10, 1)).toBe(false);
+            expect(box.scrollLeft).toBe(80);
         } finally {
             width.mockRestore();
             content.mockRestore();
         }
     });
 
-    test("only center cells and headers turn vertical wheel input sideways until the corresponding edge", async () => {
+    test("center and pinned cells and headers allow vertical scrolling at every horizontal offset", () => {
         const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
         const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
         try {
@@ -189,22 +178,20 @@ describe("DataTable grid borders", () => {
             const heading = screen.getByRole("columnheader", { name: "Needs Buy" });
             const wheel = (target: Element, deltaY: number, init: WheelEventInit = {}) =>
                 fireEvent.wheel(target, { cancelable: true, deltaY, ...init });
-            expect(wheel(number, -80)).toBe(true);
-            expect(wheel(number, 120, { deltaX: 2 })).toBe(false);
-            await waitFor(() => expect(box.scrollLeft).toBe(120));
-            for (const pinned of ["SKU", "001", "Detail", "Buka"]) {
-                expect(wheel(screen.getByText(pinned), 80)).toBe(true);
+            const targets = [number, heading, ...["SKU", "001", "Detail", "Buka"].map(text => screen.getByText(text))];
+            for (const offset of [0, 120, 800]) {
+                box.scrollLeft = offset;
+                for (const target of targets) {
+                    expect(wheel(target, 120, { deltaX: 2 })).toBe(true);
+                    expect(wheel(target, -80)).toBe(true);
+                    expect(box.scrollLeft).toBe(offset);
+                }
             }
-            expect(wheel(number, 80, { ctrlKey: true })).toBe(true);
-            expect(wheel(number, 80, { cancelable: false })).toBe(true);
-            expect(box.scrollLeft).toBe(120);
-            expect(wheel(heading, -45)).toBe(false);
-            await waitFor(() => expect(box.scrollLeft).toBe(75));
-            expect(wheel(number, 850)).toBe(false);
-            await waitFor(() => expect(box.scrollLeft).toBe(800));
-            expect(wheel(number, 90)).toBe(true);
-            expect(wheel(number, -100)).toBe(false);
-            await waitFor(() => expect(box.scrollLeft).toBe(700));
+            expect(wheel(number, -80, { shiftKey: true, ctrlKey: true })).toBe(true);
+            expect(wheel(number, -80, { shiftKey: true, cancelable: false })).toBe(true);
+            expect(box.scrollLeft).toBe(800);
+            expect(wheel(heading, -45, { shiftKey: true, deltaX: 2 })).toBe(false);
+            expect(box.scrollLeft).toBe(755);
         } finally {
             width.mockRestore();
             content.mockRestore();

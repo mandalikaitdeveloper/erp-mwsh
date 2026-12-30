@@ -56,6 +56,31 @@ describe("PurchaseOrderItemViewTable", () => {
     beforeEach(() => { canRead = true; });
     afterEach(() => { vi.unstubAllGlobals(); });
 
+    test("leaves vertical scrolling to the browser and uses Shift-wheel for columns across the entire table", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1100);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(2100);
+        try {
+            renderTable([line(poA, "a1", "Alcohol")]);
+            const rail = screen.getByRole("scrollbar", { name: "Gulir kolom tengah" });
+            const box = document.getElementById(rail.getAttribute("aria-controls")!)!;
+            const wheel = (target: Element, input: WheelEventInit) =>
+                fireEvent.wheel(target, { cancelable: true, ...input });
+            const item = screen.getByText("Alcohol");
+            box.scrollLeft = 200;
+            for (const target of [item, screen.getByText("SKU-a1"), screen.getByRole("link", { name: "Lihat detail PO-A" }), rail]) {
+                expect(wheel(target, { deltaY: 120 })).toBe(true);
+                expect(box.scrollLeft).toBe(200);
+                expect(wheel(target, { deltaY: 120, shiftKey: true })).toBe(false);
+                expect(box.scrollLeft).toBe(320);
+                expect(wheel(target, { deltaX: -120, shiftKey: true })).toBe(false);
+                expect(box.scrollLeft).toBe(200);
+            }
+        } finally {
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
     test("shows PO details only on the first row of each group and notes a continuing group", () => {
         renderTable([
             line(poA, "a1", "Alcohol"),
