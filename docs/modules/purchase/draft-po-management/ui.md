@@ -192,24 +192,32 @@ Messages. A refused save keeps every typed value (BR8). 400 maps to the field (`
 
 ### PO detail `/purchase/po/$slug`
 
-Floorplan: object page in display mode (existing). A `DRAFT` keeps the existing detail layout of every status; it does not
-copy the five form sections (user decision 2026-12-28, live QA). Each blocker action is a link to its field on the form page.
+Use a display object page. Keep the existing editor for draft changes. Show the PO number, status, supplier and total in the header.
+On phones, place secondary facts under "Informasi PO". Replace the anchor row with a section menu.
+The header collapses on scroll. At tablet and desktop widths, users can pin the summary.
 
 ```wireframe
-Kembali | PO-260001 | Draf @muted | Work Order @muted | Priority @warning | Ajukan Persetujuan @primary | Ubah | Hapus Draft | Cetak PDF
-Alert: ETA belum diisi. Pemilik: Staff Purchase. Aksi: Isi ETA (link to the field). @warning
-Baris PO | Biaya dan Termin | Riwayat (existing sections of every status)
-Table @table
-Riwayat: Dibuat otomatis dari Rekomendasi | Draft diubah (Harga: Rp1.500 → Rp1.450) @muted
+Kembali | PO-260001 | Draf @muted | Ubah Draf @primary | Ajukan Persetujuan (disabled) | Lainnya
+Supplier | Tanggal PO | Sumber | Prioritas | Pembayaran | Total PO
+Item PO (1) | Biaya dan Termin | Dokumen | Persetujuan | Riwayat
+Alert: 2 persyaratan belum terpenuhi | Rincian persyaratan | Lengkapi Draf @warning
+Item PO (1) | Lihat Rincian
+Item | Estimasi Tiba | Jumlah Pesan | Harga Satuan | Subtotal
+Biaya dan Termin | Atur Termin
+Rincian Biaya | Pembayaran dan Pengiriman
+Rincian Akuntansi
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Header badges | `status`, source badge (`source`), Priority badge (`priority_summary`) | read → `GET /api/app/purchase/po/:slug` | read key | AC3, AC5, AC23, AC24 |
-| Blocker strip | `blockers[]`: `cause`, `owners[]`, `action`, `item_slugs[]` (lines of a line cause). `PENDING_APPROVAL` shows the cause "PO sedang dalam proses Approval", owner "Approver PO", action "Lihat persetujuan" (scrolls to "Persetujuan"). On a `DRAFT` the action of a field cause is a link to `/purchase/po/$slug/edit?focus=<field>&line=<item slug>`; the form page focuses the field and clears the parameters. "Ganti supplier" stays text | read → same endpoint; link → form page | read key (link: `:write`) | AC12, AC13 |
-| Ajukan Persetujuan (primary, `DRAFT`) | disabled while `blockers` holds a submit cause; the reason "<n> persyaratan belum terpenuhi" shows beside it | → existing submit dialog → `POST /api/app/purchase/po/:slug/submit` | `:order`; hidden under act-as | AC12 |
-| Ubah (outline, `DRAFT`) | disabled on `PENDING_APPROVAL` with the strip cause (BR11); hidden for other statuses | → `/purchase/po/$slug/edit` (`replace: true`) | `:write` | AC13 |
-| Hapus Draft (existing) | – | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | AC36 |
+| Header | `status`, supplier, date, `source`, `priority_summary`, payment status and totals | read → `GET /api/app/purchase/po/:slug` | read key | AC3, AC5, AC23, AC24 |
+| Requirements | Show the cause, owners and action for each blocker. Group missing shipping and terms under "Rincian persyaratan" for editors. | Field links open `/purchase/po/$slug/edit?focus=<field>&line=<item slug>`. The editor focuses the field and clears the parameters. "Ganti supplier" stays text. | read key (link: `:write`) | AC12, AC13 |
+| Lengkapi Draf / Atur Termin | Missing shipping and terms / missing terms | Focus shipping / focus terms. Existing terms use "Ubah Termin". | `:write` in draft | AC12 |
+| Ajukan Persetujuan | Primary when ready. A submit blocker disables the action and shows the count in the warning. | → existing submit dialog → `POST /api/app/purchase/po/:slug/submit` | `:order` outside act-as | AC12 |
+| Ubah Draf | Primary when blocked or when the order action is absent. Pending approval disables "Ubah". | → `/purchase/po/$slug/edit` | `:write` | AC13 |
+| PO menunggu persetujuan | Locked draft and approval owner | "Lihat persetujuan" targets decision history when available. Otherwise, it targets progress. | read key | AC13 |
+| Item PO | Five columns at 768 px and above. Stack labeled values on phones. | "Lihat Rincian" opens the full line table. | read key | AC5, AC22, AC24 |
+| Hapus Draf (existing) | – | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | AC36 |
 | Cetak PDF (existing) | saved values | print host, no request | read key | – |
 | Line table | existing line fields; per line `line_details.priority` and its origin ("Work Order" or "Manual"), the marker "Manual" on every line without allocation (fully manual lines included) and "Manual <manual_qty>" on a WO line with manual quantity (README BR3), and the warning "Qty melebihi kebutuhan WO" when `line_details.above_allocation` | read → same endpoint | read key | AC5, AC22, AC24, AC28 |
 | Column "Sumber" (View Source, implemented) | per `recommendation_lines[slug].source_units[]` one row "<label> · WO <id>, <id>", then the Priority; "Manual" for a line without allocation. No WO link: the contract has no unit key (user decision 2026-12-28) | read → same endpoint | read key | AC17 |

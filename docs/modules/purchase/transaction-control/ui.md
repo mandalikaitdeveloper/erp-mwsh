@@ -24,7 +24,7 @@ this file lists only what PU3 adds or changes.
 | U8 | Split entry | The existing sheet "Ubah PO" gains the column "Qty ke PO B" per line (user D6). Any "Qty ke PO B" above 0 makes the request a split: the other edit fields turn read-only with the hint "Split diajukan terpisah dari perubahan lain", and two split blocks show (U20) | A new split page | README BR24, BR28, D6, D9. Known deviation row DS-F04 below |
 | U9 | Outcome hint in "Ubah PO" | A line above the footer tells the outcome before the save: "Perubahan ini langsung berlaku sebagai Rev <n>" or "Perubahan ini menunggu persetujuan Approver PO". The server decides; the hint uses the same field list ([api.md](api.md#revision-classification)) | No hint | README BR20; S10 (the server classifies, the hint is only a hint) |
 | U10 | Return of WOs | A `Dialog` "Kembalikan WO ke PPIC" from the detail menu "Lainnya" of a `DRAFT`: a checklist of the WOs of the draft, the impact preview, and the reason. No quantity entry | An object page as the PU2 actions | DS-F04 (a decision with a reason; the list is a fixed checklist, no line edit); README BR9, BR10 |
-| U11 | Approval progress | A section "Progres Persetujuan" on the detail of every status, above "Persetujuan": a vertical step list, each step with status, actor, and time | A stepper in the header | README BR7; DS-F03 (key facts stay at most 5) |
+| U11 | Approval progress | A section "Progres Persetujuan" on the detail of every status, above "Persetujuan": steps with status, actor and time, stacked on phones | A stepper in the header | README BR7; DS-F03 (key facts stay at most 5) |
 | U12 | Document card | A section "Dokumen PO TTD CSCO": status pill "Ada" or "Belum ada", the active document (name, Rev, uploader, time), "Lihat" (presigned URL in a new tab), and "Riwayat Dokumen" (a read-only side panel with every document) | A column in the lines table | README BR4, BR8 |
 | U13 | Rev label | The detail header shows "Rev <n>" beside the PO number when `revision_no` ≥ 1. The summary fact "Versi" is renamed "Versi Data" and keeps `version` (the lock counter), so the two numbers never share one label | Hide `version` | README BR19, BR18 of the README ("version is not a revision number"); D4 |
 | U14 | Print | A PO without a number prints "Menunggu Persetujuan" in the "PO Number" cell. A PO with `revision_no` ≥ 1 prints "<number> Rev <n>". The proposed state of a pending revision prints from "Perbandingan Revisi" → "Cetak Usulan": "Menunggu Persetujuan" in the number cell and "Usulan Rev <n>" under it; a split prints PO A and PO B as two documents | Print the number before the approve | README BR5, D4, D7; BR21 and BR25 need a document to sign (U14 is how the CSCO gets one) |
@@ -145,9 +145,10 @@ Batal | Terbitkan PO @primary
 
 ### PO detail `/purchase/po/$slug` (delta)
 
-Floorplan: object page in display mode (existing). Section order after PU3: header, revision banner, blocker strip,
-summary, "Dokumen PO TTD CSCO", lines, receiving, charges and terms, "Progres Persetujuan", "Persetujuan" (existing),
-"Revisi PO", history.
+Use a display object page. The header contains the summary, actions and section navigation.
+Show revision and requirement messages above the items. Place "Biaya dan Termin" after "Item PO".
+Show "Penerimaan" for published orders. Follow with "Dokumen", "Persetujuan", decision history, revisions and "Riwayat".
+Hide anchors for absent decisions and revisions. Cancelled orders retain their limited summary.
 
 ```wireframe
 Kembali | POL20270110001 Rev 2 | Ordered @success | Work Order @muted | Setujui Revisi @success | Kembalikan Revisi | Ubah PO | Cetak PDF | Lainnya
