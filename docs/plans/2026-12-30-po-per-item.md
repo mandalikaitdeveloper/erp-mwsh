@@ -1,6 +1,6 @@
 # Plan: Purchase order item view
 
-Date: 2026-12-30 · Branch: `refactor/po-approval-table` · Tier: Fast · Job: refactor
+Date: 2026-12-30 · Branch: `refactor/po-per-item` · Tier: Fast · Job: refactor
 Modules: [Purchase](../modules/purchase/README.md)
 
 ## Brief
@@ -30,10 +30,10 @@ Below 1024 px, align tablet quantities and stack phone facts by PO and item. Use
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-30 (inline frontend, no new GitHub issue)
 - Execution mode: 1
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
