@@ -29,6 +29,17 @@ Keep Forecast totals aligned with period and currency. Preserve month selection,
 | T1 | fe | FE | UI · DS-F02, DS-G01, DS-W01 | `apps/web/src/features/purchase/payment/components/payment-{page,filters,cards}.tsx` and `payment-{tabs,cards}.test.tsx` | `sap-fiori`, `frontend-design`, `frontend-ui`, `frontend-testing` | Run `bun run --cwd apps/web test:ui payment-tabs payment-cards`. Check four tabs, long currency amounts, zeroes, scope, shortcuts, URL filters, reset and keyboard access. | – |
 | T2 | fe | FE | UI · DS-G02–G06, DS-B01 | `payment-terms-tab.tsx`, shared list components inside the payment folder and `payment-terms-tab.test.tsx` | `sap-fiori`, `frontend-design`, `frontend-ui`, `frontend-testing` | Run `bun run --cwd apps/web test:ui purchase/payment`. Check repeated PO numbers, unscheduled terms, balances, due labels, payment eligibility, fallback loading and resize. | T1 |
 | T3 | fe | FE | UI · DS-G02–G06, DS-T02 | `payment-{history,invoices,forecast}-tab.tsx`, related payment UI tests and security evidence | `sap-fiori`, `frontend-design`, `frontend-ui`, `frontend-testing`, `frontend-security-review`, `frontend-verify` | Run `bun run --cwd apps/web test:ui purchase/payment`. Verify read-only history, invoice grants and period links. Compare all views at 320, 390, 768, 1440 and 1920 px without writes. Run web gate, UI, parity and security. Hand off locally before push. | T2 |
+| T4 | fe | FE | UI · DS-G01, DS-G04, DS-W01 | `payment-filters.tsx`, `payment-terms-tab.tsx`, payment filter UI tests, ui.md and FE evidence | `sap-fiori`, `frontend-design`, `frontend-ui`, `frontend-testing`, `frontend-security-review`, `frontend-verify` | Test Apply, Cancel, Reset, chips, tab scope, responsive transitions and centered payment actions. Check payment UI, web gate, UI and security. Hand off locally. | T3 |
+
+## Approved filter refinement
+
+The user approved the filter proposal for all four tabs and requested centered payment buttons on 2026-12-30.
+This supersedes the immediate secondary filter changes in T1. Search and the visible PO set still apply immediately.
+Use a collapsible panel under the toolbar with a draft, active count and removable chips. Apply one patch on Terapkan.
+Keep the same panel across sizes as requested. Stack fields on phones and align them in columns on wider screens.
+Retain the URL as the applied state. Discard the draft on cancellation or a tab change. Preserve Forecast drill-down.
+Center Catat Pembayaran in its desktop action cell. Keep card actions full width.
+Reuse the existing screen, grants, server queries, executor and local hand-off. Keep the prior screenshots as the baseline.
 
 ## Execution Context
 
