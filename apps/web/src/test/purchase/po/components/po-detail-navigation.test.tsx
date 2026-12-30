@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PoDetailNavigation } from "@/features/purchase/po/components/po-detail-navigation";
@@ -49,4 +49,40 @@ test("pointer focus keeps the button under the pointer and keyboard focus still 
     add.blur();
     add.focus();
     expect(scroll).toHaveBeenCalledOnce();
+});
+
+test("a detail hash uses the compact header height on the first scroll", async () => {
+    const { container } = render(
+        <main>
+            <div>
+                <PoDetailNavigation sections={[{ id: "po-charges", label: "Biaya" }]} identity="PO" facts={() => "Supplier"} />
+                <section role="region" id="po-charges" aria-label="Biaya" />
+            </div>
+        </main>,
+    );
+    const header = container.querySelector("header")!;
+    Object.defineProperty(header, "offsetHeight", { get: () => header.dataset.compact === "true" ? 106 : 190 });
+    const target = screen.getByRole("region");
+    const offsets: string[] = [];
+    target.scrollIntoView = () => { offsets.push(header.parentElement!.style.getPropertyValue("--object-page-header-h")); };
+    const originalUrl = window.location.href;
+    try {
+        window.history.replaceState(null, "", "#po-charges");
+        fireEvent(window, new HashChangeEvent("hashchange"));
+        await waitFor(() => expect(offsets).toEqual(["106px"]));
+    } finally {
+        window.history.replaceState(null, "", originalUrl);
+    }
+});
+
+test("touch compatibility mouse events can focus a button after pointerup", () => {
+    const { scroll } = editor();
+    const add = screen.getByRole("button", { name: "Tambah Item" });
+    vi.spyOn(add, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -4, 100, 40));
+    fireEvent.pointerDown(add, { pointerType: "touch" });
+    fireEvent.pointerUp(add, { pointerType: "touch" });
+    fireEvent.mouseDown(add);
+    add.focus();
+    fireEvent.mouseUp(add);
+    expect(scroll).not.toHaveBeenCalled();
 });

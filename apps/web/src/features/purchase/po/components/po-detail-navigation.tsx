@@ -17,6 +17,10 @@ type Props = {
     facts?: (more: boolean) => ReactNode;
 };
 
+function publishHeight(header: HTMLElement) {
+    header.parentElement?.style.setProperty("--object-page-header-h", `${header.offsetHeight}px`);
+}
+
 export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagian PO", actions, total, facts, editing = false, initialSection }: Props) {
     const hasFacts = !!facts;
     const ref = useRef<HTMLElement>(null);
@@ -28,6 +32,11 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
     // Near the end, several anchors can share one scroll position. Keep the selected link until the user scrolls.
     const selectedTop = useRef<number | null>(null);
     const frame = useRef<number | undefined>(undefined);
+
+    // Hash navigation runs in the next animation frame, before ResizeObserver can publish the compact height.
+    useLayoutEffect(() => {
+        if (ref.current) publishHeight(ref.current);
+    }, [compact]);
 
     useLayoutEffect(() => {
         const header = ref.current;
@@ -54,16 +63,12 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
                 main.scrollBy({ top: bounds.top - top - Math.max(0, (bottom - top - bounds.height) / 2) });
             }
         };
-        const resize = () => {
-            root.style.setProperty("--object-page-header-h", `${header.offsetHeight}px`);
-        };
-        resize();
         const targets = [...sections].reverse().map(({ id }) => document.getElementById(id)).filter((el) => el !== null);
         // A compact header changes height during manual scroll. Only a viewport resize should reveal the field again.
         let width = main?.clientWidth;
         let height = main?.clientHeight;
         const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
-            resize();
+            publishHeight(header);
             if (main && (width !== main.clientWidth || height !== main.clientHeight)) {
                 width = main.clientWidth;
                 height = main.clientHeight;
@@ -74,6 +79,9 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
         if (editing && main) {
             observer?.observe(main);
             root.addEventListener("pointerdown", press, true);
+            // Touch browsers can send a compatibility mousedown and focus after pointerup.
+            root.addEventListener("mousedown", press, true);
+            window.addEventListener("mouseup", release, true);
             window.addEventListener("pointerup", release, true);
             window.addEventListener("pointercancel", release, true);
             window.addEventListener("blur", release);
@@ -106,6 +114,8 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
             main?.removeEventListener("scroll", sync);
             observer?.disconnect();
             root.removeEventListener("pointerdown", press, true);
+            root.removeEventListener("mousedown", press, true);
+            window.removeEventListener("mouseup", release, true);
             window.removeEventListener("pointerup", release, true);
             window.removeEventListener("pointercancel", release, true);
             window.removeEventListener("blur", release);
