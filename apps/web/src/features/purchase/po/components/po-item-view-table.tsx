@@ -4,6 +4,9 @@ import { Link } from "@tanstack/react-router";
 import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Badge } from "@/components/ui/badge";
 import { PurchaseOrderListDetailLink } from "./po-list-detail-link";
 import { PO_LIST_TABLE_CLASS } from "./po-list-table-style";
@@ -229,21 +232,33 @@ export function PurchaseOrderItemViewTable({
                                             ))}
                                         </dl>
                                     </div>
-                                    <details>
-                                        <summary className="cursor-pointer py-3.5 font-semibold text-info">Rincian item</summary>
-                                        <dl className="grid gap-2 pb-3 sm:grid-cols-2 sm:gap-x-6">
-                                            {details.map(({ id, header, value }) => (
-                                                <div key={id} className="flex justify-between gap-2">
-                                                    <dt className="text-muted-foreground">{header}</dt>
-                                                    <dd className="text-right tabular-nums">{value(item)}</dd>
+                                    <Collapsible>
+                                        <CollapsibleTrigger asChild>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                className="group -ml-2 h-11 gap-1 px-2 text-xs font-semibold text-info"
+                                                aria-label={`Rincian item ${lineSku(item.line)}`}
+                                            >
+                                                <ChevronDown aria-hidden className="size-4 group-data-[state=open]:rotate-180" />
+                                                Rincian item
+                                            </Button>
+                                        </CollapsibleTrigger>
+                                        <CollapsibleContent>
+                                            <dl className="grid gap-2 pb-3 sm:grid-cols-2 sm:gap-x-6">
+                                                {details.map(({ id, header, value }) => (
+                                                    <div key={id} className="flex justify-between gap-2">
+                                                        <dt className="text-muted-foreground">{header}</dt>
+                                                        <dd className="text-right tabular-nums">{value(item)}</dd>
+                                                    </div>
+                                                ))}
+                                                <div className="sm:col-span-2">
+                                                    <dt className="text-muted-foreground">Catatan</dt>
+                                                    <dd>{item.line.notes || "—"}</dd>
                                                 </div>
-                                            ))}
-                                            <div className="sm:col-span-2">
-                                                <dt className="text-muted-foreground">Catatan</dt>
-                                                <dd>{item.line.notes || "—"}</dd>
-                                            </div>
-                                        </dl>
-                                    </details>
+                                            </dl>
+                                        </CollapsibleContent>
+                                    </Collapsible>
                                 </div>
                             ))}
                         </article>

@@ -133,7 +133,10 @@ describe("PurchaseOrderItemViewTable", () => {
         const card = within(screen.getAllByRole("article")[0]);
         expect(card.getByRole("link", { name: "Lihat detail PO-A" }).getAttribute("href")).toBe("po-a");
         expect(card.getByText("SKU-a2")).toBeTruthy();
-        fireEvent.click(card.getAllByText("Rincian item")[0]);
+        const trigger = card.getByRole("button", { name: "Rincian item SKU-a1" });
+        expect(trigger.getAttribute("aria-expanded")).toBe("false");
+        fireEvent.click(trigger);
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
         for (const value of ["1.200,5", "13", "930", first.line.notes]) expect(card.getByText(value)).toBeTruthy();
     });
 
