@@ -82,3 +82,18 @@ The buyer approved the local history mockup for direct implementation in this se
 - T3. Check local Chromium, frontend gates and security. Block business writes and simulate longer histories at the browser boundary.
 
 Preserve the existing draft history read and issued timeline. Keep the legacy notice, special transaction labels and supplier controls.
+
+### History verification
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| red | T1–T2 | codex:gpt-6 | 9dc0bc92e → working tree | test:ui po-history-section po-number-history po-timeline | 1 | Four new tests failed. The original view appended rows and showed every field. |
+| red | T2 | codex:gpt-6 | 9dc0bc92e → working tree | test:ui po-history-section and test:logic use.po-unsaved-guard | 1 | Back left the PO. The dirty guard blocked a return to the same URL. |
+| green | T1–T2 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | test:ui po-history-section po-number-history po-timeline po-detail and test:logic use.po-unsaved-guard | 0 | 170 UI and four guard tests passed. Includes denied access, retries and cache reuse. |
+| browser | T2 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | Local Chromium, read-only PO routes | 0 | The real draft showed two activities. The browser simulated 23 for pagination. Eleven widths from 320 to 1920 px passed. |
+| browser | T2 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | Keyboard, resize, Back, Forward and unsaved editor | 0 | The sheet preserved the expansion through resize. Closing restored focus. Back kept the unsaved note and scroll position. |
+| browser | T3 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | Issued orders | 0 | Ordered and partially received POs had empty timelines. A received PO showed a cancellation event. Cancelled POs kept their separate summary. |
+| verify | T3 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | bun run --cwd apps/web gate | 0 | Four pre-existing warnings. Architecture 13 passed. Typecheck passed. Logic 8,261 passed and six skipped. |
+| security | T3 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | bun run check:security | 0 | [PASS](../reviews/2026-12-30-po-history-fe-security.md), 99 files, one scope. No route, config, contract or dependency changes. |
+| verify | T3 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | bun run --cwd apps/web test:ui --maxWorkers=7 | 0 | 7,974 tests passed in 529 files. Initial load averages 3.52, 2.67 and 2.40 on 14 cores. |
+| verify | T3 | codex:gpt-6 | 9dc0bc92e → 81ad19a50 | check:bun, check:workflow, verify-greps --include-ui and git diff --check | 0 | Bun 1.4.5. No workflow errors, new grep hits, route tree changes or whitespace errors. Local handoff only. |

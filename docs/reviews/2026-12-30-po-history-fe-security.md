@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po, apps/web/src/components/ui/sheet.tsx, 
 Skill: frontend-security-review
 Findings: None.
 Remediation: None needed.
-Re-review: The denied-page test hides cached records. Chromium kept the unsaved draft on Back and still requested confirmation on cancel.
+Re-review: The denied-page test hides cached records. Chromium kept the unsaved draft on Back and still requested confirmation on cancel. security-quality: PASS (99 changed files, 1 security scope(s))
 Status: PASS
 
 ## Entry points
