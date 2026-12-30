@@ -71,7 +71,11 @@ export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable, onOp
                             />
                         ))}
                     </div>
-                    <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
+                    {totalPages > 1 && (
+                        <div className="border-t px-3 py-2 sm:px-5 [&_button]:size-11">
+                            <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
+                        </div>
+                    )}
                 </>
             )}
         </TrackingSectionCard>

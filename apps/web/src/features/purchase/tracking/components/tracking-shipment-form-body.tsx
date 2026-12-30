@@ -81,6 +81,7 @@ export type TrackingShipmentFormBodyProps = {
 
 export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug, slot, otherAttemptPending, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: TrackingShipmentFormBodyProps) {
     const { create, update } = useFormTrackingShipment({ poSlug, shipmentSlug, slot, onRefreshResult });
+    const opener = useRef<HTMLElement | null>(null);
     const submitting = useRef(false);
     // Set when the user chose to leave: after a successful save, or through the discard confirmation.
     const allowClose = useRef(false);
@@ -310,10 +311,20 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
 
     return (
         <Sheet open={open} onOpenChange={requestOpenChange}>
-            <SheetContent className={cn(
-                "w-full gap-0 overflow-hidden bg-card p-0 sm:max-w-3xl [&>button]:right-1 [&>button]:top-1 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center",
-                import.meta.env.DEV && "[&_[data-slot=sheet-footer]]:pr-16",
-            )}>
+            <SheetContent
+                onOpenAutoFocus={() => {
+                    opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+                }}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    const target = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-tracking-focus-fallback]");
+                    target?.focus();
+                }}
+                className={cn(
+                    "w-full gap-0 overflow-clip bg-card p-0 sm:max-w-3xl [&>button]:right-1 [&>button]:top-1 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center",
+                    import.meta.env.DEV && "[&_[data-slot=sheet-footer]]:pr-16",
+                )}
+            >
                 <SheetHeader className="gap-1 border-b px-4 py-3 pr-12 sm:pl-5">
                     <SheetTitle className="text-base font-semibold text-foreground [overflow-wrap:anywhere] sm:text-lg">{readOnly ? "Lihat Pengiriman" : isNew ? "Tambah Pengiriman" : "Ubah Pengiriman"} · {detail.po_number ?? detail.slug}</SheetTitle>
                     <SheetDescription className="text-xs">{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan catatan koreksi." : "Ubah data pengiriman."}</SheetDescription>
@@ -331,7 +342,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                 </>
             ) : (
                 <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 [overflow-wrap:anywhere] sm:px-5">
+                    <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-4 [overflow-wrap:anywhere] sm:px-5">
                     {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
                     {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
                     {isStale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}

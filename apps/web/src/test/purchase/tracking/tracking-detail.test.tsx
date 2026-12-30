@@ -583,6 +583,19 @@ async function saveNewShipment(store: ReturnType<typeof signInWith>) {
 }
 
 describe("shipment save hand-off between the page and the real sheet", () => {
+    test("Escape returns focus to the item's Kirim button without saving", async () => {
+        realSheetMode.enabled = true;
+        const store = signInWith(QC_WRITER_PERMISSIONS);
+        renderWithStore(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+        const opener = screen.getByRole("button", { name: "Kirim Bahan A" });
+        opener.focus();
+        fireEvent.click(opener);
+        await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        fireEvent.keyDown(document, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(document.activeElement === opener).toBe(true));
+    });
+
     test("a save with a fresh refresh shows one success toast, no error, and closes the sheet", async () => {
         realSheetMode.enabled = true;
         commitRefreshFresh = true;
