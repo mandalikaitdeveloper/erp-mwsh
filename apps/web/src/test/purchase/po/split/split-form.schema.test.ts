@@ -80,7 +80,8 @@ describe("SplitFormSchema precision (BR11)", () => {
         }
     });
     test("a negative quantity is refused", () => {
-        expect(SplitFormSchema.safeParse(values([line("a", { parts: [-500] })])).success).toBe(false);
+        const bad = SplitFormSchema.safeParse(values([line("a", { parts: [-500] })]));
+        expect(bad.error?.issues.map((issue) => issue.message)).toEqual(["Jumlah tidak boleh negatif"]);
     });
     test("a line whose columns do not add up to Awal is refused", () => {
         expect(SplitFormSchema.safeParse(values([line("a", { keep: 6000, parts: [3000] })])).success).toBe(false);

@@ -29,9 +29,9 @@ const SplitFormLineSchema = z.object({
 });
 export type SplitFormLine = z.infer<typeof SplitFormLineSchema>;
 
-/** The precision of the item unit (BR11): whole for FG, 2 decimals for RM, never below 0. */
-const isUnitQuantity = (line: Pick<SplitFormLine, "whole">, value: number): boolean =>
-    value >= 0 && (line.whole ? Number.isInteger(value) : hasMaxCents(value));
+/** The precision of the item unit (BR11): whole for FG, 2 decimals for RM. */
+const hasUnitPrecision = (line: Pick<SplitFormLine, "whole">, value: number): boolean => (line.whole ? Number.isInteger(value) : hasMaxCents(value));
+const isUnitQuantity = (line: Pick<SplitFormLine, "whole">, value: number): boolean => value >= 0 && hasUnitPrecision(line, value);
 
 /**
  * The Pisah Draft form (L397): the shared base without the wire `parts`, `keep`, and key, plus the table the user edits.
@@ -43,9 +43,9 @@ export const SplitFormSchema = RequestSplitFieldsSchema.omit({ parts: true, keep
 }).superRefine((form, ctx) => {
     const message = (whole: boolean) => (whole ? "Hanya bilangan bulat" : "Maksimal 2 angka desimal");
     form.lines.forEach((line, index) => {
-        if (!isUnitQuantity(line, line.keep)) ctx.addIssue({ code: "custom", path: ["lines", index, "keep"], message: message(line.whole) });
+        if (!hasUnitPrecision(line, line.keep)) ctx.addIssue({ code: "custom", path: ["lines", index, "keep"], message: message(line.whole) });
         line.parts.forEach((value, partIndex) => {
-            if (!isUnitQuantity(line, value)) ctx.addIssue({ code: "custom", path: ["lines", index, "parts", partIndex], message: message(line.whole) });
+            if (!hasUnitPrecision(line, value)) ctx.addIssue({ code: "custom", path: ["lines", index, "parts", partIndex], message: message(line.whole) });
         });
         // `balanceLine` keeps the sum; this guard stops a line that still differs before the server does (BR11).
         if ([line.keep, ...line.parts].every((value) => isUnitQuantity(line, value)) && sumCents([line.keep, ...line.parts]) !== toCents(line.original)) {
