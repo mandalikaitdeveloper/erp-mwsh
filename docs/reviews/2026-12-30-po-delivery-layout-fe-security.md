@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/tracking/components, apps/web/src/test/pur
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the changes from 001cadf91 to b5ebe7e80. All 651 tracking UI tests passed.
+Re-review: Checked the changes from 001cadf91 to b5ebe7e80. All 651 tracking UI tests passed. security-quality: PASS (136 changed files, 1 security scope(s))
 Status: PASS
 
 ## Coverage
@@ -28,3 +28,7 @@ Status: PASS
   The page adds no request per item. Focus restoration sends no request.
 
 The local browser checks did not submit a shipment or upload a document.
+
+The follow-up at 84e5392d3 changes the visible shipment action labels and icon.
+The existing canWrite check, shipment slug and click handler remain in place.
+The reader and writer assertions passed with the full tracking suite.
