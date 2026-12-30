@@ -37,7 +37,7 @@ Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/READ
 - be executor: claude:claude-opus-5-6
 - Code reviewer: codex:gpt-6-luna high
 - Review cap: 5
-- Finish: stop before push
+- Finish: push + PR to `staging` when the gates pass (user, 2026-12-30)
 - Team mode: team
 - Positions: SA=n/a; ARC=n/a; BE=Kujangga; FE=Kujangga; QA=Kujangga
 
@@ -51,6 +51,8 @@ Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/READ
 | build | T1 | claude:claude-opus-5-6 | `519b7a9529` → `46e08b61d1` | `test:logic src/test/purchase/po`; `test:ui` split, draft-action, merge, supplier-change | 0 | RED 10 and 3 fail; GREEN 1,403 pass and 122 pass |
 | security, self-review BE, FE | T3 | claude:claude-opus-5-6 | `46e08b61d1` | `check:security` | 0 | PASS (16 files, 2 scopes); `docs/reviews/2026-12-30-po-draft-split-{be,fe}-security.md` |
 | review CODE r1 | T3 | codex:gpt-6-luna high | `225589a488` | `codex exec -s read-only`, 2 slices | APPROVED | `docs/reviews/2026-12-30-po-draft-split-code-branch-r1.md` |
+| verify | T3 | claude:claude-opus-5-6 | `46e08b61d1` | API build; `typecheck:heap` api, web; `check:conventions` api, web; `check:arch` api, web; parity | 0 | arch api 130 pass, arch web 13 pass; conventions 0 error |
+| skipped | T1, T3 | – | – | visual check in the browser; full API suite; full `test:ui`; web build | – | Not run on this 8 GB machine; the full suites run in CI |
 
 ## Record
 
