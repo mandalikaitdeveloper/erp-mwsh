@@ -378,6 +378,11 @@ describe("Responsive production items", () => {
         fireEvent(window, new Event("resize"));
         expect(screen.getByRole("table")).toBeTruthy();
         expect(screen.getByRole("dialog").getAttribute("data-item")).toBe("item-a");
+        // The card opener has unmounted. The dialog restores focus to this heading on close.
+        const fallback = screen.getByRole("heading", { name: /Item Outstanding/ });
+        expect(fallback.hasAttribute("data-tracking-focus-fallback")).toBe(true);
+        fallback.focus();
+        expect(document.activeElement).toBe(fallback);
     });
     test("a reader sees no production action on a phone", () => {
         vi.stubGlobal("innerWidth", 390);

@@ -60,7 +60,7 @@ export function TrackingResults<T>({ feed, data, getRowId, columns, centerPins, 
                 renderToolbar={(settings) => (
                     <>
                         <div className="flex flex-wrap items-center gap-2 bg-card px-3 py-2.5">
-                            <h2 className="mr-auto text-sm font-bold max-sm:order-last" aria-live="polite">
+                            <h2 tabIndex={-1} data-tracking-focus-fallback className="mr-auto scroll-mt-4 text-sm font-bold max-sm:order-last" aria-live="polite">
                                 {title}{" "}
                                 {total !== undefined && !feed.isError && (
                                     <span className="font-medium text-muted-foreground">({formatNumber(total)})</span>
