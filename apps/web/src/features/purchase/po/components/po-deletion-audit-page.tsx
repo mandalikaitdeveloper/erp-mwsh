@@ -1,4 +1,5 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -103,11 +104,6 @@ function AuditCard({ audit }: { audit: Audit }) {
     );
 }
 
-function subscribeToViewport(notify: () => void) {
-    window.addEventListener("resize", notify);
-    return () => window.removeEventListener("resize", notify);
-}
-
 const fixedColumns = { left: ["po"], right: ["actions"] };
 
 export function PurchaseOrderDeletionAuditPage({ search }: { search: QueryPurchaseOrderDeletionAuditDTO }) {
@@ -122,7 +118,7 @@ export function PurchaseOrderDeletionAuditPage({ search }: { search: QueryPurcha
         const code = value.trim() || undefined;
         if (code !== search.search) patch({ search: code, page: 1 });
     });
-    const narrow = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 1024, () => false);
+    const narrow = useNarrowViewport();
     const categories = PurchaseOrderCategory.filter((category) => has(poPermission(category, "read")));
     const filtered = Boolean(search.search || search.category);
     const data = query.isError ? undefined : query.data;

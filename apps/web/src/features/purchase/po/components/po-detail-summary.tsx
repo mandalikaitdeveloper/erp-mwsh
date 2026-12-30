@@ -48,7 +48,7 @@ export function PurchaseOrderDetailSummary({ po, more, draftPreview }: { po: Res
             <dl hidden={!more} className="mt-3 grid grid-cols-2 gap-3 border-t pt-3 text-xs md:grid-cols-5">
                 <Fact label="Open Qty">{formatQuantity(po.open_qty)}</Fact>
                 <Fact label="Currency">{CURRENCY_SYMBOL[po.currency]}</Fact>
-                <Fact label="Kurs ke IDR">{po.currency === "IDR" ? "1" : `Rp${Number(po.exchange_rate).toLocaleString("id-ID", { maximumFractionDigits: 2 })}`}</Fact>
+                <Fact label="Kurs ke IDR">{po.currency === "IDR" ? "1" : `Rp${formatQuantity(Number(po.exchange_rate))}`}</Fact>
                 <Fact label="Tanggal Kurs">{po.exchange_rate_date ? date(po.exchange_rate_date) : "-"}</Fact>
                 <Fact label="Versi Data">{po.version}</Fact>
             </dl>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderListTable } from "@/features/purchase/po/components/po-list-table";
@@ -45,6 +45,19 @@ describe("PO list columns: Sumber and Priority (BR3, BR4, L525)", () => {
         expect(cells[1].dataset.pinSide).toBe("left");
         expect(cells[cells.length - 1].dataset.pinSide).toBe("right");
         expect(cells[cells.length - 1].querySelector("a")?.getAttribute("data-to")).toBe("/purchase/po/$slug");
+    });
+
+    test("reset restores all four hidden draft columns to their default visibility", async () => {
+        localStorage.setItem("purchase-po-drafts-visibility", "{}");
+        const rows = [po("a", { status: "DRAFT", po_number: null })];
+        const view = renderTable(rows, true);
+        const defaults = ["Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Detail"];
+        expect(headers().slice(1)).toHaveLength(defaults.length + 4);
+        fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Reset ke Default" }));
+        view.unmount();
+        renderTable(rows, true);
+        expect(headers().slice(1)).toEqual(defaults);
     });
 
     // AC3, AC22 (badge), AC4

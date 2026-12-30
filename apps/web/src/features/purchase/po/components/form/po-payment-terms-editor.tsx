@@ -3,7 +3,7 @@ import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
-import { formatCurrencyAmount } from "@/lib/utils";
+import { formatCurrencyAmount, formatPercent } from "@/lib/utils";
 import { defaultPaymentTerm } from "./po-editor-defaults";
 import type { PoFinancialsFormValues } from "./po.form.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
@@ -16,12 +16,12 @@ export function POPaymentTermsEditor({ payableTotal, currency }: { payableTotal:
     const { fields, append, remove } = useFieldArray({ control, name: "payment_terms" });
     const terms = useWatch({ control, name: "payment_terms" }) ?? [];
     const totalBps = terms.reduce((sum, term) => sum + Math.round(numeric(term.percent_of_total) * 100), 0);
-    const percentage = (totalBps / 100).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const percentage = formatPercent(totalBps / 100);
     return (
         <section className="@container/terms flex min-w-0 flex-col gap-3 border-t pt-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h3 className="text-sm font-semibold">Termin Pembayaran</h3>
-                <span aria-label="Total persentase termin" className="text-xs text-muted-foreground tabular-nums">Total {percentage}%</span>
+                <span aria-label="Total persentase termin" className="text-xs text-muted-foreground tabular-nums">Total {percentage}</span>
                 <Button type="button" variant="ghost" size="sm" className="ml-auto h-10 px-1 text-primary" onClick={() => append(defaultPaymentTerm())}>
                     <Plus aria-hidden /> Tambah Termin
                 </Button>

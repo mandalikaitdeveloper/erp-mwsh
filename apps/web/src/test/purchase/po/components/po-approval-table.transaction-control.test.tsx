@@ -103,7 +103,7 @@ describe("revision row (BR21)", () => {
         renderTable([revisionRow("REVISION")]);
 
         expect(screen.getByText("Staff A")).toBeTruthy();
-        expect(screen.getByText(new Date("2027-01-10T03:00:00.000Z").toLocaleString("id-ID"))).toBeTruthy();
+        expect(screen.getByText("10 Jan 2027, 10.00 WIB")).toBeTruthy();
     });
 
     it("falls back to the requester email when the name is null", () => {

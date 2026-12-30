@@ -1,14 +1,10 @@
-import { type ReactNode, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useRef } from "react";
+import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/ui/table/data";
 import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
 import { formatNumber } from "@/lib/utils";
-
-function subscribeToViewport(notify: () => void) {
-    window.addEventListener("resize", notify);
-    return () => window.removeEventListener("resize", notify);
-}
 
 function CardList({ children, loaded, loadMore }: { children: ReactNode; loaded: number; loadMore: LoadMoreState }) {
     const sentinelRef = useRef<HTMLDivElement>(null);
@@ -44,7 +40,7 @@ export function PaymentDataTable<TData>({ title, tableId, columns, data, getRowI
     getRowId: (row: TData) => string;
     loadMore: LoadMoreState;
 }) {
-    const narrow = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 1024, () => false);
+    const narrow = useNarrowViewport();
     const cards = narrow ? (
         <CardList loaded={data.length} loadMore={loadMore}>
             {data.map((row) => (

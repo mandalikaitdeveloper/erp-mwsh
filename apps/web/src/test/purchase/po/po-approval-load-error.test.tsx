@@ -117,6 +117,14 @@ describe("PO approval inbox", () => {
         expect(screen.getByRole("button", { name: "Kolom" })).toBeTruthy();
     });
 
+    it.each([{}, { search: "abc" }])("distinguishes an expired page from an empty approval inbox for %j", async (query) => {
+        listApprovals.mockResolvedValue({ ...pageOf(3, ""), items: [] });
+        renderPage({ page: 3, take: 25, ...query });
+        expect(await screen.findByText("Tidak ada catatan di halaman ini.")).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Menunggu keputusan Anda (50)" })).toBeTruthy();
+        expect(screen.queryByText(/PO yang Anda ajukan sendiri/)).toBeNull();
+    });
+
     it.each([
         [{}, "Tidak ada PO yang menunggu keputusan Anda."],
         [{ search: "abc" }, "Tidak ada PO yang cocok dengan pencarian atau filter ini."],

@@ -1,4 +1,5 @@
-import { type ReactNode, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useRef } from "react";
+import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
@@ -9,11 +10,6 @@ import type { TrackingListSearch } from "../tracking-search";
 import { TrackingDataTable, type TrackingDataTableProps } from "./tracking-data-table";
 import { TrackingFeedState, type TrackingFeedStateProps } from "./tracking-feed-state";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
-
-function subscribeToViewport(notify: () => void) {
-    window.addEventListener("resize", notify);
-    return () => window.removeEventListener("resize", notify);
-}
 
 type TrackingResultsProps<T> = Pick<TrackingDataTableProps<T>, "tableId" | "columns" | "data" | "getRowId" | "centerPins">
     & Omit<TrackingFeedStateProps, "children" | "rowCount" | "feed"> & {
@@ -30,7 +26,7 @@ type TrackingResultsProps<T> = Pick<TrackingDataTableProps<T>, "tableId" | "colu
     };
 
 export function TrackingResults<T>({ feed, data, getRowId, columns, centerPins, tableId, title, total, summary, controls, renderCard, ...messages }: TrackingResultsProps<T>) {
-    const narrow = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 1024, () => false);
+    const narrow = useNarrowViewport();
     const terminal = feed.isError && isTerminalTrackingError(feed.error);
     const unavailable = terminal || data.length === 0;
     const loadMore = { total: total ?? 0, hasNextPage: feed.hasNextPage, isFetchingNextPage: feed.isFetchingNextPage, onLoadMore: () => void feed.fetchNextPage() };

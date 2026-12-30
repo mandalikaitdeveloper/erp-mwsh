@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronsUpDown, ListFilter, Search, X } from "lucide-react";
 import { PurchaseOrderCategory, SupplierCurrency } from "@erp/shared/enums";
 import { PurchasePaymentTermStatus } from "@erp/shared/purchase/payment/payment-term-status";
@@ -161,9 +161,12 @@ export function PaymentFilters({ search, onChange, onReset }: PaymentFiltersProp
     const categories = PurchaseOrderCategory.filter((category) => has(poPermission(category, "read"))).map((value) => ({ value, label: PURCHASE_ORDER_CATEGORY_LABELS[value] }));
 
     // Back, Forward, tab switches and summary shortcuts can replace the applied filters.
-    useEffect(() => {
+    const applied = JSON.stringify([search.tab, filterValues(search)]);
+    const [previousApplied, setPreviousApplied] = useState(applied);
+    if (previousApplied !== applied) {
+        setPreviousApplied(applied);
         setDraft(null);
-    }, [search.tab, search.category, search.currency, search.supplier_slug, search.status, search.invoice, search.due_from, search.due_to]);
+    }
 
     const close = () => {
         setDraft(null);

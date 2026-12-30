@@ -1,10 +1,11 @@
-import { type ReactNode, useMemo, useSyncExternalStore } from "react";
+import { type ReactNode, useMemo } from "react";
+import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
-import { formatCalendarDate, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCalendarDate, formatCurrencyAmount, formatIdr, formatWib } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
@@ -32,11 +33,6 @@ function requesterOf(row: Row): { name: string; at: Date | null } {
 }
 
 const FIXED_COLUMNS = { left: ["po_number"], right: ["actions"] };
-
-function subscribeToViewport(notify: () => void) {
-    window.addEventListener("resize", notify);
-    return () => window.removeEventListener("resize", notify);
-}
 
 function approvalTotal(po: Row) {
     return po.currency === "IDR"
@@ -87,7 +83,7 @@ function ApprovalCard({ po, canRead }: { po: Row; canRead: boolean }) {
                 <dd>{requester.name}</dd>
                 {requester.at && <>
                     <dt>Waktu pengajuan</dt>
-                    <dd>{requester.at.toLocaleString("id-ID")}</dd>
+                    <dd>{formatWib(requester.at)}</dd>
                 </>}
             </dl>
         </article>
@@ -120,7 +116,7 @@ export function PurchaseOrderApprovalTable({
     onPageSizeChange: (size: number) => void;
 }) {
     const { has } = usePermissions();
-    const narrow = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 1024, () => false);
+    const narrow = useNarrowViewport();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
         {
             id: "po_number",
@@ -167,7 +163,7 @@ export function PurchaseOrderApprovalTable({
                 return (
                     <div className="flex max-w-64 flex-col whitespace-normal [overflow-wrap:anywhere]">
                         <span>{requester.name}</span>
-                        {requester.at && <span className="text-[11px] text-muted-foreground">{requester.at.toLocaleString("id-ID")}</span>}
+                        {requester.at && <span className="text-[11px] text-muted-foreground">{formatWib(requester.at)}</span>}
                     </div>
                 );
             },
@@ -196,7 +192,7 @@ export function PurchaseOrderApprovalTable({
     } else if (data.length === 0) {
         listState = (
             <p role="status" className="rounded border bg-card p-8 text-center text-sm text-muted-foreground">
-                {filtered ? "Tidak ada PO yang cocok dengan pencarian atau filter ini." : (
+                {total > 0 ? "Tidak ada catatan di halaman ini." : filtered ? "Tidak ada PO yang cocok dengan pencarian atau filter ini." : (
                     <>
                         <span className="block font-semibold text-balance text-foreground">Tidak ada PO yang menunggu keputusan Anda.</span>
                         <span className="mt-1 block text-balance">PO yang Anda ajukan sendiri dapat dipantau melalui tab Waiting Approval.</span>
