@@ -54,3 +54,5 @@ Status: PASS
 - Resource use and error handling. One active list uses one page observer. Opening a progress dialog reads one PO.
   Denied feeds hide cached results and totals. Temporary list failures retain retry and cached rows.
   The other coverage entries above still apply.
+
+Re-review: d58e0112f adds a focus target to the results heading. It changes no data, permission or command path.

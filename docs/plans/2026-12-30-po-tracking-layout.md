@@ -112,3 +112,27 @@ Keep ETA, shipment and QC, notes and changes reachable. Preserve the originating
 | T7 | fe | FE | Detail | Tracking detail header, totals, items, section presentation and tests | sap-fiori, frontend-ui, frontend-testing | Check responsive layouts, focus, unit groups, batches, read-only access, return and PO Delivery compatibility. IP-AC9, DS-F03. | T5 |
 
 Approved on 2026-12-30 for local implementation of T4–T7 by the same FE executor. Verify T7 with T6 before hand-off.
+
+## Follow-up ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| baseline | T4 | codex:gpt-6 | 6ebd25b04 | bun run --cwd apps/web test:ui src/test/purchase/tracking/ --maxWorkers=4 | 0 | 636 existing tests passed. Six new list assertions failed before implementation. |
+| implementation | T4, T5 | codex:gpt-6 | 6ebd25b04 → c2a30ab44 | bun run --cwd apps/web test:ui tracking-list.test tracking-production-list tracking-open-list tracking-history-list | 0 | 112 passed. Confirmed signed quantities, grants, remarks, column access, resize and one load trigger. |
+| implementation | T7 | codex:gpt-6 | c2a30ab44 → 3832e846a | bun run --cwd apps/web test:ui src/test/purchase/tracking/ --maxWorkers=2 | 0 | The active anchor test failed first. All 639 passed after the detail and QC updates. |
+| self-review FE | T6, T7 | codex:gpt-6 | 3832e846a | Local Chromium | 0 | Checked 18 matched screenshot pairs, sticky columns, anchors, delivery navigation and filtered return. |
+| verification | T6 | codex:gpt-6 | c2a30ab44 + detail changes | bun run --cwd apps/web gate | 0 | 13 architecture checks and 8,262 logic tests passed. Six existing skips. Four unrelated convention warnings. |
+| verification | T6 | codex:gpt-6 | c2a30ab44 + detail changes | bun run --cwd apps/web test:ui --maxWorkers=7 | 0 | All 7,985 tests in 529 files passed before the final focus fix. Host load near launch was 3.43, 4.21 and 4.78. |
+| security | T6 | codex:gpt-6 | 3832e846a → a63a967a8 | bun run check:security | 0 | security-quality: PASS (118 changed files, 1 security scope(s)) |
+| correction | T5 | codex:gpt-6 | a63a967a8 → d58e0112f | bun run --cwd apps/web test:ui src/test/purchase/tracking/ --maxWorkers=2 | 0 | Chromium and one test reproduced focus loss after resize. All 639 tests passed. Escape restored heading focus at 390 px. |
+| verification | T6 | codex:gpt-6 | d58e0112f | check:conventions, typecheck, verify-greps --include-ui | 0 | Four existing warnings in untouched files. No grep hits across 3,846 added lines. |
+
+The shared results component follows the existing open list. Production and History render cards below 1024 px.
+The tracking detail uses the purchase section navigation. It preserves one item card per line and the original Delivery layout.
+At 1440 × 900, the first item height fell from 298 to 136 px. All four sample items fit.
+Local Chromium checked list widths from 320 to 1440 px and detail widths from 320 to 1920 px.
+The main area had no horizontal overflow. The QC table scrolls independently and keeps its first column visible.
+The route tree remains tracked and clean. Strict parity passed. This extension changed no route, build configuration, dependency or wire contract.
+Keep screenshots local. No GitHub issue, push or PR update.
+
+Lessons: none — the existing dialog focus fallback also covers a responsive list.
