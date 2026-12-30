@@ -47,8 +47,19 @@ Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/READ
 |---|---|---|---|---|---|---|
 | repro | T1 | claude:claude-opus-5-6 | `c1a997f0fd` (scratch) | vitest probe of `SplitFormSchema` | 1 | "Draft asal" 30,000 of 19,500 passes the schema |
 | repro | T2 | claude:claude-opus-5-6 | `c1a997f0fd` (scratch) | `bun run test:serial … -t PROBE` | 0 | Old Work Order line: refused, the named slug has 0 rows, preview `blockers: []`. Recommendation line: the split works |
+| build | T2 | claude:claude-opus-5-6 | `c2744d2159` → `519b7a9529` | `bun run --cwd apps/api test:serial src/test/purchase/po/split` | 0 | RED 3 fail; GREEN 39 pass |
+| build | T1 | claude:claude-opus-5-6 | `519b7a9529` → `46e08b61d1` | `test:logic src/test/purchase/po`; `test:ui` split, draft-action, merge, supplier-change | 0 | RED 10 and 3 fail; GREEN 1,403 pass and 122 pass |
+| security, self-review BE, FE | T3 | claude:claude-opus-5-6 | `46e08b61d1` | `check:security` | 0 | PASS (16 files, 2 scopes); `docs/reviews/2026-12-30-po-draft-split-{be,fe}-security.md` |
 
 ## Record
+
+Bug: the split page accepts more than "Awal", and a refused split names a PO that does not exist.
+Root cause: `split-form.schema.ts` had no upper bound. `split.service.ts` ran the one-active-PO rule after it created the new draft, so the rule found that draft and the rollback removed it.
+Fix: `balanceLine` fills the rest and caps the value (`46e08b61d1`); `dividedItemRefusal` refuses in the plan, in the preview and in the write (`519b7a9529`).
+Test: `split.service.test.ts` "an old Work Order line divided over two drafts …" and `split-form.schema.test.ts` "balanceLine …" failed before and pass after.
+Security: none — checked: permission and scope, integrity, response data, client trust, request body.
+Review: PENDING
+Related risks: the preview does not show a conflict with another real PO; the write refuses it and names that PO, as before.
 
 QA report: PENDING
 
