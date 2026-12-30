@@ -55,6 +55,7 @@ Use ERP tokens and shared UI components. Keep all changes local.
 | Security | T1–T3 | codex:gpt-6 | b5ebe7e80 → 023667c8e | check:security, verify-greps --include-ui, check-parity.ts --strict | 0 | Passed. See the [security record](../reviews/2026-12-30-po-delivery-layout-fe-security.md). |
 | Follow-up | T2 | codex:gpt-6 | 023667c8e → 84e5392d3 | bun run --cwd apps/web test:ui purchase/tracking | 0 | 651 passed. The user requested a clearer edit action. Confirmed full labels, icons, touch size and the existing shipment target. |
 | Self-review FE | T1–T3 | codex:gpt-6 | 84e5392d3 | verify-greps --include-ui and check-parity.ts --strict | 0 | No new control, color or module violations. Local Chromium confirmed the shipment action at four widths. |
+| Mobile follow-up | T2 | codex:gpt-6 | 07a70569a → 863c5de14 | web check and test:ui purchase/tracking --maxWorkers=2 | 0 | Two new assertions failed before the change. All 654 Tracking UI tests passed afterward. |
 
 ## Record
 
@@ -83,3 +84,16 @@ The comparison stays outside version control.
 QA report: n/a — Fast presentation change. No QA sign-off required for local hand-off.
 
 Lessons: none — existing focus restoration and development toolbar spacing patterns covered the findings.
+
+## T2 mobile follow-up
+
+The user requested a more visible blue action on the shipment card.
+Below 640 px, the edit button sits beside the reference and keeps the full accessible name.
+One editable shipment uses the primary button. Multiple shipments use a light blue background, including on a partial last page.
+Read-only access keeps the outlined view action. The shipment query and panel remain unchanged.
+The reference block shrank from 139 to 87 px at 390 px. The touch target stayed 44 px high.
+Local Chromium tested one shipment at 320, 390, 452, 639, 640, 768 and 1440 px.
+It also checked two shipments at 320, 390, 768 and 1440 px. Focus returned to the second button after Escape.
+The comparison at .design-board/po-delivery-mobile-comparison.html includes five matching pairs.
+The browser did not save a shipment. No physical devices were tested.
+The web check passed with four existing warnings. Strict parity passed.

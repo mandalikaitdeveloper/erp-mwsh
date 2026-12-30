@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/tracking/components, apps/web/src/test/pur
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the changes from 001cadf91 to b5ebe7e80. All 651 tracking UI tests passed. security-quality: PASS (136 changed files, 1 security scope(s))
+Re-review: Checked the T2 follow-up at 863c5de14. All 654 Tracking UI tests passed.
 Status: PASS
 
 ## Coverage
@@ -32,3 +32,8 @@ The local browser checks did not submit a shipment or upload a document.
 The follow-up at 84e5392d3 changes the visible shipment action labels and icon.
 The existing canWrite check, shipment slug and click handler remain in place.
 The reader and writer assertions passed with the full tracking suite.
+
+The shipment count controls visual emphasis only. The edit button still depends on canWrite.
+The view action, document link permissions and shipment target remain unchanged.
+The role tests cover a single record, repeated actions and read-only access.
+Browser checks opened the first and second shipment panels on separate orders without saving.
