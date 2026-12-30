@@ -29,7 +29,7 @@ The slices P1 to P4, P8, and the rework record each production day in ERP. This 
 - **Who has it.** Admin Produksi and the SA, who follow each day. The manager, who reads the totals. Purchasing, who needs the damage from vendors.
 - **Outcome.** Each reader opens one page and sees the output, the damage, and the oil of a day, a week, or a month.
 - **Success signal.** In the rehearsal of the go-live, the report shows the same output, rework, and rejects per item as the copy of the sheet. Each difference has a cause (Go-live BR10).
-- **Go-live rule (user, Q1).** These reports are live on the first day. The stock recap per Warehouse and a daily print come later, in a slice of their own (Q8).
+- **Go-live rule (user, Q1).** These reports are live on the first day. The stock recap per Warehouse comes later, in a document of its own (`docs/modules/warehouse/stock-recap/README.md`, on `feature/stock-recap`).
 - **Affected modules and data.** `production` (reads requests and results, a new list of kinds), `rbac` (new keys), and P3 (a new entry). No stock changes.
 
 ## Codebase findings
@@ -128,7 +128,8 @@ In scope:
 - The lists "Jenis Kerusakan" and "Bagian", and their use in the result form (a change to P3).
 
 Out of scope:
-- **The stock recap per Warehouse and flow, and a daily print of one page.** They are part two of P9, after the go-live (Q8).
+- **The stock recap per Warehouse and flow.** It is part two of P9, after the go-live (Q8), in `docs/modules/warehouse/stock-recap/README.md`, on `feature/stock-recap`.
+- **Another print of one day.** This page prints the results of "Hari Ini", and that is enough (user 2026-12-30).
 - **A report per vendor, and claims.** The result does not know the PO of a broken piece (W8). They belong to P10.
 - **A KPI per person.** It is a slice of its own after the go-live (Q13). No name of an operator is recorded here.
 - **Costs in rupiah.** No recipe or result has a cost.
@@ -298,7 +299,7 @@ Assumptions. The user agreed with A1 to A6 on 2026-12-29:
 ## Open questions
 
 - **OQ1 (production team, new no. 49).** Which kinds does the first list have, and which Bagian does each propose? Is there a Bagian for mixing, for preparing, and for lost finished pieces (W14)? What do "step" (18 shrink wraps) and "rusak prepare" mean? The proposal comes from the notes and from "LAPORAN PRODUKSI (D)". — blocks: the rehearsal of the go-live, not the design
-- **OQ2 (production team, no. 37).** Which tab does the team open each day or send to its manager? — blocks: part two of P9 only
+- **OQ2 (production team, no. 37).** Which tab does the team open each day or send to its manager? — blocks: nothing. The stock recap has the same question
 - **OQ3 (user).** Which accounts get the read key as "manager"? The names stay outside the repo. — blocks: nothing before the "go"
 
 ## Changes to other slices
@@ -310,7 +311,7 @@ The user agreed on 2026-12-29, and each change stands on its branch since that d
 - **Rework, AC21 and `ui.md`.** The result form of a rework has the same lines. "Gagal" pieces have no Bagian, because they are products and not materials.
 - **Go-live, the release and G6.** This slice belongs to the go-live release, so it needs its own QA report with PASS (Go-live G7). The two lists are filled before the rehearsal.
 - **Go-live, the tab map.** It names the tabs of this file. It no longer says that the column "Masuk" of Ringkasan is the output of a month.
-- **Part two of P9, and a KPI per person.** Two new rows in `docs/prd/README.md` with the status `idea`.
+- **A KPI per person.** A new row in `docs/prd/README.md` with the status `idea`. The row of part two of P9 stands on `feature/stock-recap`.
 
 ## For `ARC`
 
@@ -325,6 +326,8 @@ The user agreed on 2026-12-29, and each change stands on its branch since that d
 ## Ready
 
 Ready: 2026-12-29, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7).
+
+Change after the Ready (2026-12-30, approved by the user): part two of P9 has a document of its own, and no other daily print follows. No rule or example changed.
 
 SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 29 rules, 36 examples, and 7 abuse cases. Each user answer (Q1–Q18) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The user agreed with A1 to A6, saw A7, and did not change it. The repo check scripts did not run, because Bun is not installed here.
