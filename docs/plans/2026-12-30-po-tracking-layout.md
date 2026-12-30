@@ -155,3 +155,19 @@ The user approved the local responsive mockup for both Tracking sections on 2026
 The full suites started before the focus correction. The final Tracking and web checks cover that correction.
 The browser used the Developer role and discarded a temporary edit. Reader permissions and save outcomes used component tests.
 No new endpoint, route, dependency, build configuration or PO Delivery change. The screenshots stay local.
+
+### T7 refinement — Tracking change history
+
+The user extended the same local presentation work to the change journal on 2026-12-30.
+- Reuse the PO activity list in Tracking. Show three entries first and preserve the ten-entry server page.
+- Check structured comparisons, the actor and delegated user, reasons, page filters, paging, empty states and permission loss.
+- Keep Delivery presentation intact. Verify the browser at desktop, tablet and phone widths. Repeat the affected T6 checks.
+
+| Phase | Task | Executor | Revision | Check | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| implementation | T7 | codex:gpt-6 | 4698880a5 + journal | Tracking logic and affected UI suites | 0 | The new comparison, preview and keyboard tests failed first. All 481 Tracking logic tests and 2,178 PO and Tracking UI tests passed. |
+| self-review FE | T7 | codex:gpt-6 | Journal refinement | Local Chromium | 0 | Two local entries and twelve simulated entries. Tested widths from 320 to 1440 px, comparisons, page filters, paging, keyboard, touch and resizing. |
+| verification | T6 | codex:gpt-6 | Journal refinement | Web check and canonical greps | 0 | Typecheck and 13 architecture checks passed. Four existing warnings outside the diff. No grep hits. |
+
+The follow-up uses the preceding full-suite results for untouched features under the bounded verification policy.
+No changes to the route tree, contracts, dependencies or build configuration. Browser checks performed no business writes.

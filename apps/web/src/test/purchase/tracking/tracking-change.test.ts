@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ResponsePurchaseTrackingChangeSchema } from "@erp/shared/purchase/tracking/tracking.schema";
-import { describeTrackingChange, type TrackingChangeLabels } from "@/features/purchase/tracking/tracking-change";
+import { trackingChangeDetails, describeTrackingChange, type TrackingChangeLabels } from "@/features/purchase/tracking/tracking-change";
 import { change } from "./fixtures";
 
 const parse = (overrides: Record<string, unknown>) => ResponsePurchaseTrackingChangeSchema.parse(change(overrides));
@@ -235,5 +235,20 @@ describe("production batch history (production batches plan)", () => {
     it("the quantity change of a batch is listed with its label", () => {
         const result = describeTrackingChange(parse({ target: "PRODUCTION_BATCH", operation: "SET", before: { po_item_slug: "item-a", batch_no: 1, quantity: 600 }, after: { po_item_slug: "item-a", batch_no: 1, quantity: 500 } }), LABELS);
         expect(result.lines.join(" ")).toContain("Kuantitas");
+    });
+});
+
+describe("trackingChangeDetails", () => {
+    it("keeps separators inside text and individual shipment quantities in their original units", () => {
+        const details = trackingChangeDetails(parse({
+            target: "SHIPMENT", operation: "UPDATE",
+            before: { reference: "A: B → C", items: [{ po_item_slug: "item-b", quantity: 1.5 }] },
+            after: { reference: "X → Y", items: [{ po_item_slug: "item-a", quantity: 2 }] },
+        }), LABELS);
+        expect(details.fields).toEqual([
+            { label: "Referensi", before: "A: B → C", after: "X → Y" },
+            { label: "Bahan A (RM-A)", before: "—", after: "2 KG" },
+            { label: "Bahan B (RM-B)", before: "1,5 L", after: "—" },
+        ]);
     });
 });

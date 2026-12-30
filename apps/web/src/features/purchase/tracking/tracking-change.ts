@@ -62,6 +62,8 @@ export type TrackingChangeLabels = {
 
 export type TrackingChangeDescription = { title: string; subject: string | null; lines: string[] };
 
+type ChangeField = { label: string; before: string; after: string };
+
 type Snapshot = Record<string, unknown> | null;
 
 function slugOf(snapshot: Snapshot, key: string): string | null {
@@ -107,20 +109,21 @@ function allocationsOf(value: unknown): Map<string, number> {
 }
 
 /** One line per item whose quantity changed, with the unit of that item. Quantities of different units never add up. */
-function allocationLines(before: unknown, after: unknown, firstSave: boolean, labels: TrackingChangeLabels | undefined): string[] {
+function allocationFields(before: unknown, after: unknown, firstSave: boolean, labels: TrackingChangeLabels | undefined): ChangeField[] {
     const previous = allocationsOf(before);
     const next = allocationsOf(after);
     const slugs = [...next.keys(), ...[...previous.keys()].filter((slug) => !next.has(slug))];
-    const lines: string[] = [];
+    const fields: ChangeField[] = [];
     for (const slug of slugs) {
         const item = labels?.items[slug];
         const show = (quantity: number | undefined): string =>
             quantity === undefined ? EMPTY : `${formatQuantity(quantity)}${item?.unit ? ` ${item.unit}` : ""}`;
         const label = item?.label ?? slug;
-        if (firstSave) lines.push(`${label}: ${show(next.get(slug))}`);
-        else if (previous.get(slug) !== next.get(slug)) lines.push(`${label}: ${show(previous.get(slug))} → ${show(next.get(slug))}`);
+        if (firstSave || previous.get(slug) !== next.get(slug)) {
+            fields.push({ label, before: show(previous.get(slug)), after: show(next.get(slug)) });
+        }
     }
-    return lines;
+    return fields;
 }
 
 /**
@@ -137,24 +140,27 @@ function titleOf(change: ResponsePurchaseTrackingChangeDTO): string {
     return TITLES[change.target][change.operation];
 }
 
-/** One readable line per field that changed. A first save lists the values that were set. */
-export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO, labels?: TrackingChangeLabels): TrackingChangeDescription {
+/** Keep display fields separate. A note or shipment reference may itself contain an arrow or a colon. */
+export function trackingChangeDetails(change: ResponsePurchaseTrackingChangeDTO, labels?: TrackingChangeLabels) {
     const before = change.before;
-    const lines: string[] = [];
+    const fields: ChangeField[] = [];
     for (const [field, next] of Object.entries(change.after)) {
         if (SUBJECT_KEYS.has(field) || field === "revision") continue;
         if (field === "items") {
-            lines.push(...allocationLines(before?.items, next, before === null, labels));
+            fields.push(...allocationFields(before?.items, next, before === null, labels));
             continue;
         }
         const label = (change.target === "PO_ETA" ? PO_ETA_FIELD_LABELS[field] : undefined) ?? FIELD_LABELS[field] ?? field;
-        if (before === null) {
-            if (next !== null && next !== undefined) lines.push(`${label}: ${formatValue(field, next, labels)}`);
-            continue;
-        }
-        const previous = before[field];
-        if (JSON.stringify(previous) === JSON.stringify(next)) continue;
-        lines.push(`${label}: ${formatValue(field, previous, labels)} → ${formatValue(field, next, labels)}`);
+        const previous = before?.[field];
+        if (before === null ? next == null : JSON.stringify(previous) === JSON.stringify(next)) continue;
+        fields.push({ label, before: formatValue(field, previous, labels), after: formatValue(field, next, labels) });
     }
-    return { title: titleOf(change), subject: subjectOf(change, labels), lines };
+    return { title: titleOf(change), subject: subjectOf(change, labels), fields };
+}
+
+/** PO Delivery keeps the existing single-line format, including initial values without a previous value. */
+export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO, labels?: TrackingChangeLabels): TrackingChangeDescription {
+    const { title, subject, fields } = trackingChangeDetails(change, labels);
+    const lines = fields.map(({ label, before, after }) => label + ": " + (change.before === null ? after : before + " → " + after));
+    return { title, subject, lines };
 }

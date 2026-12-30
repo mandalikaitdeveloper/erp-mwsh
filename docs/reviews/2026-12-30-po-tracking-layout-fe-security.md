@@ -68,3 +68,14 @@ Re-review: d58e0112f adds a focus target to the results heading. It changes no d
   Net totals and QC quantities remain server values. Local state stores only the group, expanded rows and help visibility.
 - Chromium used a local Developer session. No business write ran. Component tests cover the read-only role.
   No new access, injection, replay or exposure finding. The remaining coverage entries above still apply.
+
+### T7 re-review — Tracking change journal
+
+- The list keeps the scoped changes query, existing route and category checks, and the server tracking read permission.
+  The API still receives only the PO slug and page window. Each page contains at most ten entries.
+- The summary and comparison use the same fields as the existing journal. React renders text from the snapshots.
+  It keeps the actor, delegated identity and reason separate from the compared values.
+- Local disclosure and filtering introduce no write, storage, external link or query parameters.
+  A terminal denial hides cached rows, counts and filter choices. A temporary failure retains the retry action.
+- Component tests cover cached access loss and retry. Browser checks used a local Developer session and a simulated long read.
+  No new security finding. The remaining coverage entries above still apply.
