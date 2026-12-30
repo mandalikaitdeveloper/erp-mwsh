@@ -18,6 +18,7 @@ export function SupplierChangeTargetSection({ targets, value, disabled, onChange
     return (
         <section aria-labelledby="supplier-change-target" className="flex flex-col gap-3">
             <h2 id="supplier-change-target" className="text-sm font-semibold">Tujuan</h2>
+            <p className="text-sm text-muted-foreground">Item yang dipilih akan pindah ke draft PO lain. Item lainnya tetap di PO ini.</p>
             <RadioGroup
                 value={value}
                 disabled={disabled}

@@ -758,3 +758,4 @@ Lesson ids on staging differ from main for these lessons:
 | L694 | 2026-12-30 | tooling | Wait on a process by its PID, never with pgrep -f on a string of the same command. | pgrep, wait, loop, background, self-match, bash | active |
 | L695 | 2026-12-30 | backend | Refuse a conflict inside one request before the write; never name a row that the rollback removes. | split, rollback, transaction, slug, message, phantom, draft, refusal | active |
 | L696 | 2026-12-30 | tooling | Before you run tsc or check:conventions in parallel, read hw.memsize; on 8 GB run them one after the other. | tsc, check:conventions, memory, swap, parallel, slow, 8GB, typecheck | active |
+| L697 | 2026-12-30 | frontend | When you add a table-fixed column, set every column width; check in a browser that no amount wraps. | table-fixed, column, width, amount, wrap, overflow-wrap, responsive, browser | active |
