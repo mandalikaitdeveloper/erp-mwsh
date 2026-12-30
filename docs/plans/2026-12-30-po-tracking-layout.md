@@ -143,3 +143,15 @@ The user approved the local responsive mockup for both Tracking sections on 2026
 - Show the latest ETA first. Collapse history and retain its order, paging, retry and permissions. Verify partial pages and missing dates.
 - Show net orders by unit. Group shipment and QC columns, switch groups at medium widths and expand phone rows.
 - Verify values, unavailable states, keyboard focus, viewport transitions, ETA editing and PO Delivery isolation. Repeat T6 locally.
+
+| Phase | Task | Executor | Revision | Check | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| implementation | T7 | codex:gpt-6 | 0827d0902 → 38e9d98bd | Tracking UI tests | 0 | Nine initial failures. Mixed units and editor focus also failed before their fixes. The final run passed 643 tests. |
+| self-review FE | T7 | codex:gpt-6 | 38e9d98bd | Local Chromium | 0 | Fourteen widths from 320 to 1920 px. All 190 quantities matched. Verified partial layouts, touch, keyboard, draft retention and focus after discard. |
+| verification | T6 | codex:gpt-6 | T7 working tree | Web gate and full UI | 0 | 8,262 logic tests passed with six existing skips. All 7,989 UI tests passed with seven workers. Launch load averages were 4.10, 3.42 and 3.11. |
+| verification | T6 | codex:gpt-6 | 38e9d98bd | Web check after focus recovery | 0 | Conventions had four unrelated warnings. All 13 architecture tests and typecheck passed. No grep hits. Strict parity passed. |
+| security | T6 | codex:gpt-6 | 38e9d98bd | check:security | 0 | security-quality: PASS (122 changed files, 1 security scope(s)) |
+
+The full suites started before the focus correction. The final Tracking and web checks cover that correction.
+The browser used the Developer role and discarded a temporary edit. Reader permissions and save outcomes used component tests.
+No new endpoint, route, dependency, build configuration or PO Delivery change. The screenshots stay local.
