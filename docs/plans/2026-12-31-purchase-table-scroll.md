@@ -1,31 +1,31 @@
-# Plan: Purchase table scrolling
+# Plan: Purchase and Forecast RM table scrolling
 
 Date: 2026-12-31 · Branch: `feature/purchase-table-scroll` · Tier: Fast · Job: feature
-Modules: [Purchase](../modules/purchase/README.md)
+Modules: [Purchase](../modules/purchase/README.md), [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 
 ## Brief
 
 - Goal: Let users scroll rows without moving the pointer to a pinned column.
 - Expected result: Scroll vertically by default. Use Shift and the wheel or a horizontal trackpad gesture to scroll columns.
-- Non-goals: Keep the layout, pinning, data, API, and Forecast RM interaction unchanged.
+- Non-goals: Keep the layout, pinning, data, and API unchanged.
 
 ## Design
 
 The center wheel handler in `apps/web/src/components/ui/table/use-center-scroll.ts` converts vertical movement to horizontal movement.
-Allow [Purchase tables](../modules/purchase/ui.md) to keep native vertical scrolling across pinned and center cells, including headers.
-Apply this behavior to PO lists, items, approvals, deletion logs, tracking, deliveries, and payments.
+Let all pinned grids keep native vertical scrolling across pinned and center cells, including headers.
+Apply this behavior to PO lists, items, approvals, deletion logs, tracking, deliveries, payments, and Forecast RM.
 Reuse the existing horizontal handler for Shift, trackpads, and the bottom rail. Preserve mouse drag, touch, and browser zoom.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | UI | `apps/web/src/components/ui/table/`, `apps/web/src/features/purchase/`, table tests | frontend-dev-flow, frontend-ui, frontend-testing | Fail the wheel regression first. Test both axes, pins, headers, rail, zoom, and unchanged defaults. Verify with Chromium. | – |
+| T1 | fe | FE | UI | `apps/web/src/components/ui/table/`, table tests, Forecast RM flow | frontend-dev-flow, frontend-ui, frontend-testing | Fail the wheel regression first. Test both axes, pins, headers, rail, zoom, and Forecast RM. Verify with Chromium. | – |
 | T2 | fe | FE | Verification | Web checks and security evidence | frontend-security-review, frontend-verify | Run the frontend gate, UI tests and security scan. Hand off the local branch. | T1 |
 
 ## Execution Context
 
-- Plan approved: user, 2026-12-31 (Plan stop, flow §5)
+- Plan approved: user, 2026-12-31 (Plan stop, flow §5). The user then requested the same behavior for Forecast RM.
 - Execution mode: 1
 - Transport: inline
 - Main executor: codex:gpt-6
