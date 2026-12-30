@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po, apps/web/src/test/purchase/po
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the action matrix, focused links, document access and cancellation refresh at d4f63b148.
+Re-review: Checked the action matrix, focused links, document access and cancellation refresh at d4f63b148. security-quality: PASS (60 changed files, 1 security scope(s))
 Status: PASS
 
 The detail and edit routes require a purchase order capability. The detail page checks the supplier category.
