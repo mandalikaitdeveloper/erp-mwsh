@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po, apps/web/src/app/(application)/purchas
 Skill: frontend-security-review
 Findings: 1. po-form-page.tsx:59 retained cached draft fields after a refused read (FS01). 2. po-wizard-search.ts:34 could retain unvalidated parent search values (FS04).
 Remediation: Hide the form after 401, 403 or 404. Replace raw edit, focus and line keys with validated values, including undefined.
-Re-review: Refused reads and invalid query tests passed after both fixes. Chromium confirmed that an invalid edit section opens detail.
+Re-review: Refused reads and invalid query tests passed after both fixes. Chromium confirmed that an invalid edit section opens detail. security-quality: PASS (88 changed files, 1 security scope(s))
 Status: PASS
 
 ## Entry points

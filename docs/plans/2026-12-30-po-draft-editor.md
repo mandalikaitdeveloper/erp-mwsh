@@ -75,3 +75,21 @@ Continue the same frontend assignment and execution mode. Exclude all simulation
 - T1. Use the current detail route for draft corrections. Verify field focus, return after saving, cancellation and direct edit compatibility.
 - T2. Share the header and rearrange the existing form. Verify empty create, supplier-only save, item editing, terms and live totals.
 - T3. Verify with frontend tests, security checks and local browser interactions. Exercise writes only with simulated responses.
+
+### Follow-up evidence
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| task | T1–T2 | codex:gpt-6 | cbe5c0168 → bd792ee94 | Chromium and component tests | 0 | Detail corrections open in place. No mode selector. Creation starts with zero items. |
+| self-review FE | T3 | codex:gpt-6 | cbe5c0168 → bd792ee94 | Chromium, local ERP | 0 | Verified field shortcuts, simulated save, return, discard, read-only records, old edit links and invalid search. |
+| verify | T3 | codex:gpt-6 | cbe5c0168 → bd792ee94 | Web gate and UI suite | 0 | 13 architecture tests, 8,258 logic tests and 7,968 UI tests passed. Six existing logic skips. Four warnings outside PO. |
+| verify | T3 final scope | codex:gpt-6 | cbe5c0168 → bd792ee94 | Web check, typecheck, build, PO tests, verify-greps | 0 | 1,404 logic tests passed with six skips. 172 targeted UI tests passed. No route tree change or grep hit. |
+| security | T3 | codex:gpt-6 | cbe5c0168 → bd792ee94 | bun run check:security | 0 | [PASS](../reviews/2026-12-30-po-draft-navigation-fe-security.md), 88 files, one scope. |
+
+The first UI run included three new refused-read tests before the fix and one stale item fixture. The full rerun passed.
+Two additional search tests first reproduced an invalid raw edit key and a lost field target. Both passed in the final PO scope.
+The browser confirmed that unknown edit values now open detail. A saved correction returns to the expected section after one simulated request.
+The success notification temporarily covered the edit button. The browser waited for dismissal before reopening the same section.
+At 320, 390, 768, 1024 and 1440 px, a focused term kept its value with no page overflow.
+The local profile endpoint returned HTTP 502. The PO views remained usable. The browser blocked live purchase writes.
+No backend, contract, dependency or deployment change. The work stays local.
