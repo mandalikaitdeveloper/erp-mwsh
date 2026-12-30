@@ -180,7 +180,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         <PurchaseOrderCorrectionsTable po={po} />
         {pendingApproval && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
 
-        <PoDetailItems key={po.slug} po={po} corrected={corrected} />
+        <PoDetailItems key={po.slug} po={po} corrected={corrected} canEdit={canEdit} />
       </PoDetailSection>
 
       <PoDetailSection id="po-charges" label="Biaya dan Termin">

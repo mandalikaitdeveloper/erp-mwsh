@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { ChevronDown, Package } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeftRight, ChevronDown, Package } from "lucide-react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,8 @@ import { PurchaseOrderProdevNote } from "./po-prodev-note";
 type Props = {
     po: ResponsePurchaseOrderDTO;
     corrected: { lineSlugs: string[]; chargeIndexes: number[] };
+    /** The account may edit a draft of this category. UX only: the backend checks the key and the status. */
+    canEdit: boolean;
 };
 
 const labels = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
@@ -28,8 +31,10 @@ function Value({ column, children }: { column: 1 | 2 | 3 | 4; children: ReactNod
     </TableCell>;
 }
 
-function Summary({ po, corrected }: Props) {
+function Summary({ po, corrected, canEdit }: Props) {
     const items = po.items ?? [];
+    // Only a DRAFT may change its supplier; the server refuses every other status.
+    const canChangeSupplier = canEdit && po.status === "DRAFT";
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
     return <Table aria-label="Item PO" className="max-md:block md:table-fixed">
@@ -37,7 +42,9 @@ function Summary({ po, corrected }: Props) {
             <TableRow>{labels.map((label, index) => (
                 <TableHead key={label} scope="col" className={cn("h-11 px-3 text-xs font-semibold tracking-normal whitespace-normal normal-case xl:px-5 xl:text-[13px]",
                     index === 0 ? "w-[28%] xl:w-[34%]" : index === 1 ? "text-center" : "text-right")}>{label}</TableHead>
-            ))}</TableRow>
+            ))}
+                {canChangeSupplier && <TableHead scope="col" className="h-11 w-[16%] px-3 text-right text-xs font-semibold tracking-normal normal-case xl:px-5 xl:text-[13px]">Aksi</TableHead>}
+            </TableRow>
         </TableHeader>
         <TableBody className="max-md:block">
             {items.map((line) => {
@@ -79,13 +86,23 @@ function Summary({ po, corrected }: Props) {
                         {formatCurrencyAmount(line.line_total, po.currency)}
                         {po.currency !== "IDR" && <span className="block text-xs font-normal text-muted-foreground">{formatIdr(line.line_total_idr)}</span>}
                     </Value>
+                    {canChangeSupplier && (
+                        <TableCell className="flex justify-end px-0 pt-3 pb-0 whitespace-normal md:table-cell md:px-3 md:py-4 md:text-right xl:px-5">
+                            <Button asChild variant="outline" size="sm" className="h-auto min-h-9 whitespace-normal max-md:w-full">
+                                <Link to="/purchase/po/$slug/supplier" params={{ slug: po.slug }} search={{ lines: line.slug }}>
+                                    <ArrowLeftRight aria-hidden className="size-4 md:max-xl:hidden" />
+                                    <span>Ganti Supplier <span className="sr-only">{lineItemName(line)}</span></span>
+                                </Link>
+                            </Button>
+                        </TableCell>
+                    )}
                 </TableRow>;
             })}
         </TableBody>
     </Table>;
 }
 
-export function PoDetailItems({ po, corrected }: Props) {
+export function PoDetailItems({ po, corrected, canEdit }: Props) {
     const [expanded, setExpanded] = useState(false);
     const items = po.items ?? [];
     return <Card className="gap-0 py-0 shadow-none">
@@ -101,7 +118,7 @@ export function PoDetailItems({ po, corrected }: Props) {
             {!items.length ? <p className="p-5 text-sm text-muted-foreground">Belum ada item PO.</p> : expanded ?
                 <PurchaseOrderLinesTable items={items} currency={po.currency} totals={po} charges={po.charges} corrected={corrected}
                     itemExtras={po.item_extras} recommendationLines={po.recommendation_lines} lineDetails={po.line_details}
-                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <Summary po={po} corrected={corrected} />}
+                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <Summary po={po} corrected={corrected} canEdit={canEdit} />}
         </div>
     </Card>;
 }
