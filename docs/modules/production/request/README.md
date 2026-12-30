@@ -95,6 +95,7 @@ Read on 2026-12-22 and 2026-12-23 at `staging` = `6330c09eb`. The output per day
 - A save of a recipe replaces all its lines (recipe BR9). So a request needs its own copy of the lines.
 
 - "Forecast Discontinue" plans the use-up of the materials of an FG with the status Discontinue ([discontinue-items](../../forecast/discontinue-items/README.md)). So production can still make such an FG.
+- A product before its launch has the status New Launching. Only a Projection of Prodev can hold its recipe ([prodev/items](../../prodev/items/README.md) BR7). The reading of a recipe in `production` refuses this status today (`recipe-write.shared.ts:34`).
 - The item release makes one item of each SKU that FG and RM share ([release](../../item/release/README.md) Q34). It is not in production yet (`origin/main` still has the old FG and RM modules, 2026-12-23).
 
 ### Not found
@@ -199,7 +200,7 @@ Out of scope:
 - **The leftover mix: its ml, its source, and the tab "Sisa Racikan".** P4, in the document of P3 (P3 BR48 to BR59).
 - **The goods that a rework repairs, their test, and half-made goods.** The rework part of P12, in the rework file.
 - **A capacity that refuses a request, a capacity per line or per person, and the remaining minutes of a day.** The user left them out (Q22, Q23, Q25).
-- **A forecast that creates requests.** The user types each request.
+- **A page that says what to make.** It is P7, on `feature/production-need`, in `docs/modules/production/need/README.md`. It comes later and creates requests by the rules of this file. Until then, the user types each request.
 - **Import of the old tabs.** The first day starts with new requests.
 
 ## Business rules
@@ -210,7 +211,7 @@ Out of scope:
 | BR2 | The same FG can stand in several requests of one day | workbook (17, 18, and 21 December) | service | planned |
 | BR3 | The quantity is a whole number of 1 or more | workbook; `item-unit-quantity.ts` (FG is whole) | contract, DB constraint | planned |
 | BR4 | A new or changed production date is today or later (WIB) | user 2026-12-23 (A4) | service, form | planned |
-| BR5 | The FG is live and has Others off. It has a recipe without a line "tidak valid". An FG with the status Discontinue is allowed, and the form shows this status | recipe BR11; Forecast Discontinue; user 2026-12-23 (A9) | service, form | planned |
+| BR5 | The FG is live and has Others off. It has a recipe without a line "tidak valid". An FG with the status New Launching or Discontinue is allowed, and the form shows this status | recipe BR11; prodev/items BR7; Forecast Discontinue; user 2026-12-23 (A9) and 2026-12-30 (Q28) | service, form | planned |
 | BR6 | GP is a live STANDARD Warehouse in the scope of the maker | item-stock BR51; user 2026-12-23 (A1) | service, form | planned |
 | BR7 | The Jenis decides which recipe lines count (table in Terms). A Rework has at least one ticked line. Its source pieces do not count as one (Rework BR5) | user 2026-12-23 (Q6); workbook (3 of 3 rework); user 2026-12-23 (A5, A6) | service, form | planned |
 | BR8 | A request has an optional note. Each reader sees it in the list and in the request | workbook (employee perfume, stress test) | contract, page | planned |
@@ -314,7 +315,7 @@ Recipes per piece ("size" means that "Hitung per ukuran" is on):
 | AC3 | BR2 | Given a request of `V2E-GOR` 1,000 on 22 December, when S1 saves a second one of `V2E-GOR` 2 on that day, then both exist | request form | service test + QA black box |
 | AC4 | BR3 | Given the quantity 0, −1, or 1.5, when S1 saves, then it is refused at the quantity. 1 is accepted | request form | contract test |
 | AC5 | BR4 | Given the date 21 December, when S1 saves, then it is refused at the date. 22 December is accepted | request form | service test |
-| AC6 | BR5 | Given an FG in Trash, with Others on, without a recipe, or with a recipe line "tidak valid", when S1 saves a request for it, then it is refused with the reason. For the line, the message names the item. An FG with the status Discontinue is saved, and the form shows "Discontinue" | request form | service test + QA black box |
+| AC6 | BR5 | Given an FG in Trash, with Others on, without a recipe, or with a recipe line "tidak valid". When S1 saves a request for it, then it is refused with the reason. For the line, the message names the item. An FG with the status Discontinue is saved, and the form shows "Discontinue". An FG with the status New Launching and a recipe from its Projection is saved too, and the form shows "New Launching" | request form | service test + QA black box |
 | AC7 | BR6 | Given S1 opens the choice of GP, then Gudang QC, "Dalam Perjalanan", and outlets are not in it. A direct request with Gudang QC is refused | request form | route test |
 | AC8 | BR7, BR10 | Given `PP120E-ONL-D` 1,000 as Produksi biasa, then the need is `FO-ONL` 36,600 ml, `FO-ALK` 85,400 ml, and 1,000 of each other item | request form | service test + QA black box |
 | AC9 | BR7 | Given `DP120E-ONL-T-D` 81 as Sisa racik, then the need is `SPRY-G120` 81 and `DP-MB120V1-BL-D` 81. `FO-ONL` (2,964.6 ml) and `FO-ALK` (6,917.4 ml) are not counted | request form | service test + QA black box |
@@ -469,6 +470,10 @@ Settled in P0b and used here: the merged recipe list, one option per piece and p
 - Q26: Which numbers are the first? → A: 800, and 300 for Saturday, after the user saw the real output (user) → BR56. This replaces the 480 of Q11
 - Q27: Does the capacity come after the go-live? → A: no, it is part of P1 (user) → Scope
 
+### Session 2026-12-30 (P7, a product before its launch)
+
+- Q28: Can production start before a product is released? → A: yes. Its recipe comes from its Projection in Prodev (user) → BR5
+
 Confirmed by the user on 2026-12-23 (they were assumptions before the Ready stop):
 - A1: the maker chooses GP in the request, because no mark for a production Warehouse exists. The form fills it in when the user has one Warehouse only.
 - A4: a production date is never in the past. A leftover request that is added after the mixing gets the date of that day.
@@ -535,8 +540,12 @@ Change after the Ready (2026-12-30, approved by the user): the capacity of a day
 - Changed: BR49, AC54, W7, one row of the actors, and two lines of the scope. The mark compares with the capacity of the day in place of 480.
 - **Corrected:** BR20. By its old text, each finished request had "Bahan kurang" and its full need as Kekurangan, because the finish releases the reservation (P3 BR23).
 
+Change after the Ready (2026-12-30, approved by the user with the Ready of P7): a product before its launch.
+- Changed: BR5, AC6, and one line of "Out of scope". New: Q28. No number in an example changed.
+- In `ui.md`, "Produk" also lists these products, with a pill.
+
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
-- **Self-review SA:** pass, repeated after the changes of Q17 to Q27. 59 rules, 77 examples, and 12 abuse cases. Each user answer (Q1–Q27) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
+- **Self-review SA:** pass, repeated after the changes of Q17 to Q28. 59 rules, 77 examples, and 12 abuse cases. Each user answer (Q1–Q28) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
 - **What is new for ERP:** a reservation that moves from one document to another (BR30), and a partial reservation (BR29). The reservation of a request can also shrink after an opname (BR42). The three need one decision record. The stock of a daily-return item also belongs to a production date (BR54), which the stock balance does not know.
 - **Risk 1, the go-live:** P1 alone locks stock, because only P3 uses up a reservation (W4). It goes live only together with P2, P3, P4, and the rework part of P12.
 - **Risk 2, the empty atomizer:** without an own SKU, the need of six 10 ml products has no atomizer (W10, OQ4). The choice must come before the item release.
@@ -557,6 +566,7 @@ These do not stop the design. OQ1 (print) and OQ2 (time for rework) are answered
 For `ARC`:
 - **Release order.** Merge P0b first: BR10, BR13, BR14, and BR17 need it. Do not release P1 without P2, P3, and P4 (W4).
 - **The SKU of the empty atomizer** (OQ4). Change the `PAIR` rows of the mapping file before the release. A later split must also divide the stock.
+- **A product before its launch** (BR5). `requireFgRecipeTarget` refuses the status New Launching, so a request needs another reading of the recipe. Prodev can change this recipe while its Projection is open. BR27 and BR28 already cover a change before the acceptance.
 - **The partial reservation of BR29** differs from ADR 0025, which reserves all or nothing. It needs a decision record.
 - **How BR30 holds.** Stock at GP changes through many flows (transfer, BA, opname, cancel, and the start, finish, and reopening of P3), and at midnight a request can become "Lewat jadwal". Decide if each of them moves the reservations, or if the share of each request is calculated from the order when someone reads it. AC34, AC38, AC45, AC47, AC59 to AC61, and AC64 to AC70 must hold in both cases.
 - **Oil per date (BR54).** The stock balance has no production date. The receipts and returns of P2 and the use of P3 give the oil per date. BR54 reads the mark of P2 BR29, so it needs that part of P2 in the build.

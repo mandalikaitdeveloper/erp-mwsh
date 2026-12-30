@@ -152,7 +152,7 @@ Batal @muted | Buat Permintaan @primary
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| "Produk" | Combobox with server search: SKU and name of live FG items with a recipe. An FG with the status Discontinue has the pill "Discontinue" | pick; lookup (ARC) | `…:write` | AC1, AC2, AC6 |
+| "Produk" | Combobox with server search: SKU and name of live FG items with a recipe. An FG with the status New Launching or Discontinue has a pill with this status | pick; lookup (ARC) | `…:write` | AC1, AC2, AC6 |
 | "Jenis" | Radio group with a short text per type: "Semua bahan resep", "Tanpa minyak dan alkohol", "Hanya bahan yang Anda centang". A Rework also asks for the "Asal" (rework file) | pick | `…:write` | AC2, AC8, AC9, AC10 |
 | "Jumlah" | Whole number with the unit of the FG | type | `…:write` | AC2, AC3, AC4 |
 | "Tanggal Produksi" | Production date. Default today (WIB). The calendar disables past days | pick | `…:write` | AC2, AC5 |
