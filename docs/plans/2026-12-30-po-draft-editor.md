@@ -48,3 +48,21 @@ QA report: n/a — Fast tier
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | codex:gpt-6 | 59fa3fbe7 → fd394c081 | PO form tests and Chromium | 0 | Navigation, read-only supplier, back guard, requirements and compact actions. L018. |
+| task | T2 | codex:gpt-6 | 59fa3fbe7 → fd394c081 | PO editor and payment tests | 0 | Create and edit share one form. The tests cover quantities, price changes, locked fields, terms and existing writes. |
+| task | T3 | codex:gpt-6 | fd394c081 → 91b24e5de | Chromium resize probe | 0 | Reproduced a hidden percentage input at 390 × 515. Verified the focused value across five sizes after the fix. |
+| self-review FE | T1–T3 | codex:gpt-6 | 91b24e5de → cd2574b62 | Compare form behavior and local screenshots | 0 | Updated [the UI notes](../modules/purchase/draft-po-management/ui.md). Form sections now scroll inside the shell. |
+| security | T3 | codex:gpt-6 | cd2574b62 → 5f06af162 | bun run check:security | 0 | [PASS](../reviews/2026-12-30-po-draft-editor-fe-security.md), 75 files, one scope. |
+| verify | T3 full run | codex:gpt-6 | fd394c081 → 91b24e5de | Web gate and test:ui --maxWorkers=7 | 0 | 8,257 logic tests passed with six existing skips. All 7,963 UI tests passed across 529 files. The runs started before the resize fix. |
+| verify | T3 final scope | codex:gpt-6 | 91b24e5de → 5f06af162 | Web check, focused UI, verify-greps and Chromium | 0 | 407 tests passed in 22 files. Types, 13 architecture tests and greps passed. Four existing warnings outside PO. L033. |
+| cleanup | T3 | codex:gpt-6 | 5f06af162 → 5f06af162 | Remove the isolated QA services and copy | 0 | The three local PO routes returned HTTP 200. No business command ran. |
+
+## Verification notes
+
+The original focused checks failed on the item heading and saved supplier. The updated tests check a static supplier and the new section navigation.
+A later run found three stale add-button names and partial save fixtures without supplier data. The final scope passed after both fixes.
+The browser exposed shell movement during section jumps. Section navigation now scrolls the main pane.
+A 390 × 515 viewport reproduced an off-screen focused field. The corrected input occupied pixels 305 to 349 in the visible area from 196 to 454.
+Chromium covered widths from 320 to 1920 px, field links, draft notes, adding and removing items, terms, keyboard navigation and discard.
+A resized browser simulated keyboard space. No physical device or live save was used. The comparison remains local.
+Create and edit keep their existing URLs. The detail and form share the navigation component. A full-form side panel would violate DS-F04.
