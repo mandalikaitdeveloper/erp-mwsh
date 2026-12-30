@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { useSetAtom } from "jotai";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -13,7 +13,8 @@ import { PurchaseOrderCapabilityGuard } from "../po-capability-guard";
 import type { DraftReturnSection } from "../po-wizard-search";
 import type { PurchaseOrderCategory } from "../po-permissions";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
-import { usePurchaseOrderDetail } from "../use.po";
+import { SubmitDialog } from "./actions/submit-dialog";
+import { usePurchaseApprovalPolicy, usePurchaseOrderDetail } from "../use.po";
 import { useUnsavedChangesGuard } from "../use.po-unsaved-guard";
 import { PurchaseOrderEditor } from "./form/po-editor";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
@@ -108,8 +109,15 @@ function FormBody({ initial, category, focus, onFocusHandled, returnSection }: F
     // The draft as last saved: the header follows it after the first save of create mode.
     const [saved, setSaved] = useState(initial);
     const setError = useSetAtom(errorAtom);
-    const guard = useUnsavedChangesGuard(dirty);
+    const [busy, setBusy] = useState(false);
+    const [publication, setPublication] = useState<ResponsePurchaseOrderDTO>();
+    const policy = usePurchaseApprovalPolicy(!publication);
+    const guard = useUnsavedChangesGuard(dirty || busy);
     const decided = useRef(false);
+    // Discard cannot recall a write already sent to the server.
+    useEffect(() => {
+        if (busy && guard.blocked) guard.stay();
+    }, [busy, guard.blocked, guard.stay]);
 
     // Detail corrections finish in place. Direct edit links and new drafts allow repeated saves.
     const returnToDetail = (slug: string) => navigate({
@@ -131,7 +139,7 @@ function FormBody({ initial, category, focus, onFocusHandled, returnSection }: F
                 initialSection={focus ? undefined : returnSection === "po-lines" ? "po-form-items" : returnSection === "po-charges" ? "po-form-costs" : undefined}
                 facts={saved ? (more) => <PurchaseOrderDetailSummary po={saved} more={more} draftPreview={preview} /> : undefined}
                 identity={<>
-                <Button type="button" variant="ghost" size="icon" className="size-10 text-primary" onClick={requestLeave}
+                <Button type="button" variant="ghost" size="icon" className="size-10 text-primary" disabled={busy} onClick={requestLeave}
                     aria-label={saved ? "Kembali ke detail PO" : "Kembali ke daftar draf"}>
                     <ArrowLeft aria-hidden />
                 </Button>
@@ -147,6 +155,10 @@ function FormBody({ initial, category, focus, onFocusHandled, returnSection }: F
                     {saved ? <span className="inline-flex items-center gap-1.5 text-primary"><Pencil className="size-4" aria-hidden />Sedang mengedit</span> : <PoSourceBadge source="MANUAL" />}
                 </div>
             } />
+            {policy.isError && <p role="alert" className="text-sm text-destructive">
+                Pengaturan persetujuan PO belum dimuat.
+                <Button type="button" variant="link" disabled={busy || policy.isFetching} onClick={() => void policy.refetch()}>Coba lagi</Button>
+            </p>}
             <PurchaseOrderEditor
                 initial={initial}
                 initialFocus={focus}
@@ -156,6 +168,9 @@ function FormBody({ initial, category, focus, onFocusHandled, returnSection }: F
                 previewTotal={preview?.total}
                 continuous={!returnSection}
                 onDirtyChange={setDirty}
+                onBusyChange={setBusy}
+                onPublish={setPublication}
+                approvalPolicy={policy}
                 onCancel={requestLeave}
                 onPreview={(values, context) => {
                     // BR15: the values on the page print as a draft, saved or not; nothing is written. The print opens in the click task.
@@ -180,8 +195,13 @@ function FormBody({ initial, category, focus, onFocusHandled, returnSection }: F
                     void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug }, ...(returnSection && { replace: true }) });
                 }}
             />
+            {publication && <SubmitDialog open po={publication} onOpenChange={(open) => {
+                if (open) return;
+                guard.allowLeave();
+                void returnToDetail(publication.slug);
+            }} />}
             <ConfirmDialog
-                open={guard.blocked || leaveAsked}
+                open={!busy && (guard.blocked || leaveAsked)}
                 onOpenChange={(open) => {
                     if (open) return;
                     // Confirming also closes the dialog; only a real cancel keeps the buyer on the form.

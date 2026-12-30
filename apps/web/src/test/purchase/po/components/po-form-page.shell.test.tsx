@@ -16,6 +16,7 @@ let detailState: { error?: ApiClientError; data?: ResponsePurchaseOrderDTO; isLo
 let editorProps: {
     initial?: ResponsePurchaseOrderDTO;
     category?: string;
+    onBusyChange: (busy: boolean) => void;
     onDirtyChange?: (dirty: boolean) => void;
     onCancel: () => void;
     onSaved: (po: unknown, created: boolean) => void;
@@ -27,7 +28,7 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => navigateMock,
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
-vi.mock("@/features/purchase/po/use.po", () => ({ usePurchaseOrderDetail: () => ({ ...detailState, refetch: refetchMock }) }));
+vi.mock("@/features/purchase/po/use.po", () => ({ usePurchaseApprovalPolicy: () => ({ isReady: true }), usePurchaseOrderDetail: () => ({ ...detailState, refetch: refetchMock }) }));
 vi.mock("@/features/purchase/po/use.po-unsaved-guard", () => ({ useUnsavedChangesGuard: () => guard }));
 const guardCalls: { category: string; capability: string }[] = [];
 vi.mock("@/features/purchase/po/po-capability-guard", () => ({
@@ -43,6 +44,7 @@ vi.mock("@/features/purchase/po/components/form/po-editor", () => ({
         return (
             <div>
                 <output aria-label="typed">{typed}</output>
+                <button onClick={() => props.onBusyChange(true)}>start saving</button>
                 <button onClick={() => setTyped("x")}>type</button>
                 <button onClick={props.onCancel}>cancel</button>
                 <button onClick={() => props.onDirtyChange?.(true)}>make dirty</button>
@@ -303,4 +305,14 @@ describe("form page layout (DS-L01, DS-F06)", () => {
         expect(root.className).not.toMatch(/max-w-/);
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     });
+});
+
+test("browser navigation while saving stays on the form without offering to discard a pending write", () => {
+    detailState = { data: draft(), isLoading: false, isError: false };
+    const page = render(<PurchaseOrderFormPage slug="po-a" />);
+    fireEvent.click(screen.getByText("start saving"));
+    guard.blocked = true;
+    page.rerender(<PurchaseOrderFormPage slug="po-a" />);
+    expect(screen.queryByText("Buang perubahan?")).toBeNull();
+    expect(guard.stay).toHaveBeenCalled();
 });

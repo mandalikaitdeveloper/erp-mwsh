@@ -20,7 +20,7 @@ import type { PurchaseOrderBlockerActionDTO, ResponsePurchaseOrderDTO } from "@e
 import { focusPoField } from "@/features/purchase/po/po-field-focus";
 import type { RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
-import { useActionPurchaseOrder, useFormPurchaseOrder } from "@/features/purchase/po/use.po";
+import { useActionPurchaseOrder, useFormPurchaseOrder, type usePurchaseApprovalPolicy } from "@/features/purchase/po/use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
 import { toPurchaseOrderRequest, type PurchaseOrderDraftBody } from "./po-form-payload";
@@ -41,6 +41,7 @@ import { useStaleDraftReload } from "./use-stale-draft-reload";
 import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierItemSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
+import { useDraftAction } from "./use-draft-action";
 import { PoFormFooter } from "./po-form-footer";
 import { PoDraftBlockers } from "../po-draft-requirements";
 import { PoDraftRecords } from "../po-detail-records";
@@ -54,6 +55,9 @@ type PurchaseOrderEditorProps = {
     category?: PurchaseOrderCategory;
     previewTotal?: string;
     continuous?: boolean;
+    onBusyChange?: (busy: boolean) => void;
+    approvalPolicy?: ReturnType<typeof usePurchaseApprovalPolicy>;
+    onPublish?: (saved: ResponsePurchaseOrderDTO) => void;
     onDraftPreview?: (value: { total: string; date: string }) => void;
     onDirtyChange?: (dirty: boolean) => void;
     onCancel?: () => void;
@@ -71,7 +75,7 @@ type PurchaseOrderEditorProps = {
 
 const toReplaceBody = (body: PurchaseOrderDraftBody, version: number): RequestPurchaseOrderDraftReplaceDTO => ({ ...body, expected_version: version });
 
-export function PurchaseOrderEditor({ initial, category, onDraftPreview, previewTotal, continuous, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted, initialFocus, onInitialFocusDone }: PurchaseOrderEditorProps) {
+export function PurchaseOrderEditor({ initial, category, onDraftPreview, previewTotal, continuous, onBusyChange, approvalPolicy, onPublish, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted, initialFocus, onInitialFocusDone }: PurchaseOrderEditorProps) {
     const { create, replace } = useFormPurchaseOrder();
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const queryClient = useQueryClient();
@@ -228,13 +232,18 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
         onSaved?.(result.saved, result.created);
     };
 
-    /** "Ajukan Persetujuan": the save of the mode first, then the submit with the saved version (ui.md → Manual PO page). */
+    const approvalEnabled = approvalPolicy?.policy?.po_approval_enabled ?? true;
+    const publishing = !approvalEnabled;
     const onSubmitApproval = async (values: PurchaseOrderFormValues) => {
-        // The server refuses a submit without the policy revision once a policy is saved (BR18, BR19). The revision is read fresh
-        // (staleTime 0, as the submit dialog's source) before the save, so a missing policy stops the whole action.
+        // Recheck the displayed mode before saving. The server checks the revision again (BR18, BR19).
         let policyRevision: string;
         try {
-            policyRevision = (await queryClient.query(poQueries.approvalPolicy())).revision;
+            const policy = await queryClient.query(poQueries.approvalPolicy());
+            if (policy.po_approval_enabled !== approvalEnabled) {
+                setError({ message: "Pengaturan persetujuan PO berubah. Periksa kembali tindakan yang tersedia." });
+                return;
+            }
+            policyRevision = policy.revision;
         } catch {
             setError({ message: "Pengaturan persetujuan PO belum dimuat. Coba lagi." });
             return;
@@ -242,6 +251,10 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
         const result = await persist(values);
         if (result === null) return;
         const { saved, created } = result;
+        if (publishing) {
+            onPublish?.(saved);
+            return;
+        }
         // The command hook reads its slug at render: a first save sets it before the send (FS12, flushSync).
         if (saved.slug !== submitSlug) flushSync(() => setSubmitSlug(saved.slug));
         createdBySubmit.current = created ? saved : null;
@@ -298,23 +311,24 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
         command.discard();
     }, [submitFailureMessage]);
 
-    const submitSave = form.handleSubmit(onSave);
-    const submitApproval = form.handleSubmit(onSubmitApproval);
-    // Charges and terms editors read the same form; the summary shows each charge with the pair that the save gives it.
     // The API refuses a submit under act-as (403 ACT_AS_BLOCKED), so the button is hidden there (ui.md, BR12).
     const actAs = useAtomValue(isActAsAtom);
-    const canSubmit = !actAs && has(poPermission(savedPo?.category ?? category ?? "LOCAL", "order"));
-    const pending = create.isPending || replace.isPending || command.isSaving;
+    const poCategory = savedPo?.category ?? category ?? "LOCAL";
+    const canOrder = !actAs && has(poPermission(poCategory, "order"));
+    const canPublish = has(poPermission(poCategory, "publish"));
+    const canSubmit = canOrder && (approvalEnabled || canPublish);
+    const saving = create.isPending || replace.isPending || command.isSaving;
+    const { running, run } = useDraftAction(form.handleSubmit, saving || submitUncertain || conflict, onBusyChange);
+    const pending = running || saving;
 
     return (
         <ItemLabelsContext.Provider value={itemLabels}>
-        <Form methods={form} onSubmit={(event) => void submitSave(event)} className="flex min-w-0 flex-col gap-4
+        <Form methods={form} onSubmit={(event) => { event.preventDefault(); void run(onSave); }} className="flex min-w-0 flex-col gap-4
             [&_label.uppercase]:text-xs [&_label.uppercase]:font-medium [&_label.uppercase]:normal-case
             [&_textarea]:min-h-16 [&_textarea]:scroll-mb-24 [&_input]:scroll-mb-24 [&_[role=region]_button]:scroll-mb-24
             max-md:[&_input]:min-h-11 max-md:[&_button[role=combobox]]:min-h-11">
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
-                {/* While the outcome of the submit is uncertain the whole form is read-only (DS-M07). */}
-                <fieldset disabled={submitUncertain} className="contents">
+                <fieldset disabled={pending || submitUncertain} aria-busy={pending} className="contents">
                 <div id="po-form-requirements" tabIndex={-1} className="scroll-mb-24 empty:hidden">
                     <PoDraftBlockers blockers={blockers} mode={{ kind: "editor", onFocus: focusField }} />
                 </div>
@@ -345,6 +359,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
 
                 {savedPo && <PoDraftRecords po={savedPo} />}
 
+                {canOrder && publishing && !canPublish && <p className="text-sm text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
                 <PoFormFooter
                     summary={previewTotal && `${items.length} item · ${previewTotal}`}
                     exitLabel={continuous && savedPo && !hasUserChanges ? "Lihat Detail" : "Batal"}
@@ -352,6 +367,8 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
                     pending={pending}
                     blocked={conflict}
                     canSubmit={canSubmit}
+                    publishing={publishing}
+                    policyPending={approvalPolicy && (!approvalPolicy.isReady || approvalPolicy.isError)}
                     blockerCount={submitBlockerCount(blockers)}
                     onCancel={onCancel ?? (() => undefined)}
                     onPreview={onPreview ? () => onPreview(form.getValues(), {
@@ -359,7 +376,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
                         itemLabels,
                         chargeMasters: chargeCategories.bySlug,
                     }) : undefined}
-                    onSubmitApproval={() => void submitApproval()}
+                    onSubmitApproval={() => void run(onSubmitApproval)}
                 />
                 </fieldset>
                 {submitUncertain && (

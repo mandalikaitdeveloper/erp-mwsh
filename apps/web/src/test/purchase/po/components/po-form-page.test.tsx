@@ -28,6 +28,7 @@ const listSuppliersMock = vi.fn();
 const itemOptionsMock = vi.fn();
 const getRatesMock = vi.fn();
 const policyMock = vi.fn();
+let publishAllowed = true;
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
@@ -52,7 +53,7 @@ vi.mock("@/lib/utils/print-host", () => ({
     printFailureMessage: (error: unknown) => (error instanceof Error ? error.message : "Gagal menyiapkan cetak. Coba lagi."),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => publishAllowed || !key.endsWith(":publish"), hasAll: () => true }) }));
 vi.mock("@/features/purchase/po/po-capability-guard", () => ({ PurchaseOrderCapabilityGuard: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
 import { PurchaseOrderFormPage } from "@/features/purchase/po/components/po-form-page";
@@ -95,6 +96,7 @@ const woDraft = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchase
 
 beforeEach(() => {
     for (const mock of [navigateMock, createDraftMock, replaceDraftMock, submitMock, detailMock, listSuppliersMock, itemOptionsMock, getRatesMock, printHostMock, policyMock]) mock.mockReset();
+    publishAllowed = true;
     policyMock.mockResolvedValue({ po_approval_enabled: true, revision: "persisted:3" });
     listSuppliersMock.mockResolvedValue({
         items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", currency: "IDR" }],
@@ -274,6 +276,7 @@ describe("PurchaseOrderFormPage edit mode", () => {
         render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
         await screen.findByRole("button", { name: "Simpan Draf" });
 
+        await waitFor(() => expect(screen.getByRole("button", { name: "Ajukan Persetujuan" })).toHaveProperty("disabled", false));
         fireEvent.click(screen.getByRole("button", { name: "Ajukan Persetujuan" }));
 
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
@@ -292,6 +295,7 @@ describe("PurchaseOrderFormPage edit mode", () => {
         render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
         await screen.findByRole("button", { name: "Simpan Draf" });
 
+        await waitFor(() => expect(screen.getByRole("button", { name: "Ajukan Persetujuan" })).toHaveProperty("disabled", false));
         fireEvent.click(screen.getByRole("button", { name: "Ajukan Persetujuan" }));
 
         expect(await screen.findByText("ETA belum diisi")).toBeDefined();
@@ -310,6 +314,7 @@ describe("PurchaseOrderFormPage lost answer of Ajukan Persetujuan (FS12, DS-M07)
         replaceDraftMock.mockResolvedValue(manualDraft({ version: 4 }));
         render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
         await screen.findByRole("button", { name: "Simpan Draf" });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Ajukan Persetujuan" })).toHaveProperty("disabled", false));
         fireEvent.click(screen.getByRole("button", { name: "Ajukan Persetujuan" }));
     };
 
@@ -383,7 +388,7 @@ describe("PurchaseOrderFormPage lost answer of Ajukan Persetujuan (FS12, DS-M07)
     });
 
     test("without a loaded policy the submit does not save or send, and says so", async () => {
-        policyMock.mockRejectedValue(new Error("offline"));
+        policyMock.mockResolvedValueOnce({ po_approval_enabled: true, revision: "persisted:3" }).mockRejectedValue(new Error("offline"));
         await openAndSubmit();
 
         await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Pengaturan persetujuan PO belum dimuat/));
@@ -510,5 +515,103 @@ describe("PurchaseOrderFormPage act-as (ui.md: Ajukan Persetujuan hidden under a
         detailMock.mockResolvedValue(manualDraft());
         render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
         expect(await screen.findByRole("button", { name: "Ajukan Persetujuan" })).toBeDefined();
+    });
+});
+
+function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((accept, refuse) => { resolve = accept; reject = refuse; });
+    return { promise, resolve, reject };
+}
+
+describe("Draft action boundaries", () => {
+    test("a delayed save locks the note and exit controls until the request settles", async () => {
+        const save = deferred<ResponsePurchaseOrderDTO>();
+        detailMock.mockResolvedValue(manualDraft({ notes: "A" }));
+        replaceDraftMock.mockReturnValue(save.promise);
+        render(<PurchaseOrderFormPage slug="po-draft-1" returnSection="top" />, { wrapper });
+        const notes = await screen.findByLabelText("Catatan");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
+        expect(notes.matches(":disabled")).toBe(true);
+        expect(screen.getByRole("button", { name: "Kembali ke detail PO" }).matches(":disabled")).toBe(true);
+        save.reject(apiError(422, { message: "Coba lagi" }));
+        await waitFor(() => expect(notes.matches(":disabled")).toBe(false));
+        expect(notes).toHaveProperty("value", "A");
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    test("one request owns the policy read, draft creation and submission even with a repeated submit", async () => {
+        const policy = deferred<{ po_approval_enabled: boolean; revision: string }>();
+        createDraftMock.mockResolvedValue(manualDraft({ version: 1 }));
+        submitMock.mockResolvedValue(manualDraft({ version: 2, status: "PENDING_APPROVAL" }));
+        render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
+        await chooseSupplier();
+        policyMock.mockReturnValue(policy.promise);
+        const submit = screen.getByRole("button", { name: "Ajukan Persetujuan" });
+        const save = screen.getByRole("button", { name: "Buat Draf" });
+        const reads = policyMock.mock.calls.length;
+        fireEvent.click(submit);
+        fireEvent.click(submit);
+        await waitFor(() => expect(policyMock.mock.calls.length).toBeGreaterThan(reads));
+        expect(save.matches(":disabled")).toBe(true);
+        expect(submit.matches(":disabled")).toBe(true);
+        fireEvent.submit(save.closest("form")!);
+        policy.resolve({ po_approval_enabled: true, revision: "persisted:3" });
+        await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+        expect(createDraftMock).toHaveBeenCalledTimes(1);
+        expect(submitMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("publication saves first and opens the detail dialog with a required document", async () => {
+        policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "persisted:4" });
+        detailMock.mockResolvedValue(manualDraft());
+        replaceDraftMock.mockResolvedValue(manualDraft({ version: 4 }));
+        render(<PurchaseOrderFormPage slug="po-draft-1" returnSection="top" />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        const dialog = await screen.findByRole("dialog", { name: "Terbitkan PO" });
+        expect(within(dialog).getByRole("region", { name: "Dokumen PO TTD CSCO" })).toBeDefined();
+        expect(within(dialog).getByRole("button", { name: "Terbitkan PO" })).toHaveProperty("disabled", true);
+        expect(replaceDraftMock).toHaveBeenCalledTimes(1);
+        expect(submitMock).not.toHaveBeenCalled();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+        expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ to: "/purchase/po/$slug", params: { slug: "po-draft-1" } }));
+        expect(submitMock).not.toHaveBeenCalled();
+    });
+
+    test("order permission alone cannot publish and still permits a draft save", async () => {
+        publishAllowed = false;
+        policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "persisted:4" });
+        render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
+        expect(await screen.findByText(/Anda tidak punya akses menerbitkan PO/)).toBeDefined();
+        expect(screen.queryByRole("button", { name: /Ajukan Persetujuan|Terbitkan PO/ })).toBeNull();
+        expect(screen.getByRole("button", { name: "Buat Draf" })).toHaveProperty("disabled", false);
+    });
+
+    test("an unavailable policy keeps saving available and retries without writing", async () => {
+        policyMock.mockRejectedValueOnce(new Error("offline"));
+        render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
+        expect(await screen.findByText(/Pengaturan persetujuan PO belum dimuat/)).toBeDefined();
+        const submit = screen.getByRole("button", { name: "Ajukan Persetujuan" });
+        expect(submit).toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: "Buat Draf" })).toHaveProperty("disabled", false);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        await waitFor(() => expect(submit).toHaveProperty("disabled", false));
+        expect(createDraftMock).not.toHaveBeenCalled();
+        expect(submitMock).not.toHaveBeenCalled();
+    });
+
+    test("a switch to publication during the policy read stops before any write", async () => {
+        detailMock.mockResolvedValue(manualDraft());
+        render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
+        const button = await screen.findByRole("button", { name: "Ajukan Persetujuan" });
+        await waitFor(() => expect(button).toHaveProperty("disabled", false));
+        policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "persisted:4" });
+        fireEvent.click(button);
+        expect(await screen.findByRole("button", { name: "Terbitkan PO" })).toBeDefined();
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+        expect(submitMock).not.toHaveBeenCalled();
     });
 });

@@ -10,6 +10,8 @@ type PoFormFooterProps = {
     pending: boolean;
     blocked: boolean;
     canSubmit: boolean;
+    publishing: boolean;
+    policyPending?: boolean;
     blockerCount: number;
     onCancel: () => void;
     onPreview?: () => void;
@@ -26,10 +28,10 @@ function showRequirements() {
 }
 
 /** Only the draft save submits the form. Enter must never request approval. */
-export function PoFormFooter({ summary, exitLabel, saveLabel, pending, blocked, canSubmit, blockerCount, onCancel, onPreview, onSubmitApproval }: PoFormFooterProps) {
+export function PoFormFooter({ summary, exitLabel, saveLabel, pending, blocked, canSubmit, publishing, policyPending, blockerCount, onCancel, onPreview, onSubmitApproval }: PoFormFooterProps) {
     const busy = pending || blocked;
     const needsWork = blockerCount > 0;
-    const emphasizeSave = saveLabel === "Buat Draf" || !canSubmit || needsWork;
+    const emphasizeSave = saveLabel === "Buat Draf" || !canSubmit || policyPending || needsWork;
     return (
         <footer className={cn("sticky -bottom-4 z-10 -mx-4 -mb-4 flex min-w-0 flex-wrap items-center justify-end gap-2 border-t bg-card px-3 py-2 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6",
             // Leave room for the floating TanStack launcher on the local development server.
@@ -65,9 +67,9 @@ export function PoFormFooter({ summary, exitLabel, saveLabel, pending, blocked, 
             </DropdownMenu>
             <Button type="submit" variant={emphasizeSave ? "default" : "outline"} disabled={busy}
                 className="max-md:h-11 max-md:px-2 max-md:text-xs">{pending ? "Menyimpan..." : saveLabel}</Button>
-            {canSubmit && <Button type="button" variant={emphasizeSave ? "outline" : "default"} disabled={busy || needsWork}
+            {canSubmit && <Button type="button" variant={emphasizeSave ? "outline" : "default"} disabled={busy || policyPending || needsWork}
                 className="max-md:h-11 max-md:px-2 max-md:text-xs" onClick={onSubmitApproval}>
-                Ajukan <span className="max-[410px]:sr-only">Persetujuan</span>
+                {publishing ? "Terbitkan PO" : <>Ajukan <span className="max-[410px]:sr-only">Persetujuan</span></>}
             </Button>}
         </footer>
     );
