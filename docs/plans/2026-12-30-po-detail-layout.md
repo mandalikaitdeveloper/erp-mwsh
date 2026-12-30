@@ -72,3 +72,13 @@ The comparison stays local. This hand-off excludes a push and external screensho
 | verify | T3 affected UI | codex:gpt-6 | d4f63b148 → d4f63b148 | test:ui po.cancel-dialog.integration po-detail po-actions po-list-table po-number-history approval-progress-section signed-document-card po-charge-breakdown po-lines po-badges --maxWorkers=2 | 0 | All 363 passed across 20 files, including all four failed files. No second full run per L033. |
 | verify | T3 final check | codex:gpt-6 | d4f63b148 → d4f63b148 | bun run --cwd apps/web check and verify-greps | 0 | Types and architecture passed. No new warnings or grep hits. |
 | cleanup | T3 | codex:gpt-6 | 15873db8f → 15873db8f | Remove the disposable database and stop isolated QA services | 0 | ERP detail returned HTTP 200. The mockup and local ERP remain available. |
+
+## History follow-up to T1–T3
+
+The buyer approved the local history mockup for direct implementation in this session. Keep the existing FE assignment, execution mode and local handoff.
+
+- T1. Limit detail to three newest activities. Verify single expansion, comparisons, reasons and actor labels for drafts and issued orders.
+- T2. Reuse the ERP sheet and cached 20-row pages. Verify pagination, retry, phone layout, keyboard dismissal and focus return.
+- T3. Check local Chromium, frontend gates and security. Block business writes and simulate longer histories at the browser boundary.
+
+Preserve the existing draft history read and issued timeline. Keep the legacy notice, special transaction labels and supplier controls.

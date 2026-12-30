@@ -1,4 +1,3 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { PoHistorySection } from "./po-history-section";
 import { PoSplitAbFamily } from "./po-split-ab-family";
@@ -35,20 +34,15 @@ export function PoDetailDocuments({ po }: Props) {
 }
 
 export function PoDetailHistory({ po }: Props) {
+  const context = { version: po.version, identity: [po.po_number ?? po.slug.toUpperCase(), po.supplier.name].join(" · ") };
   return (
-      <PoDetailSection id="po-history" label="Riwayat">
-      <Card className="gap-0 py-0 shadow-none">
-        <CardHeader className="flex min-h-14 flex-row items-center justify-between border-b border-muted md:px-5 [.border-b]:pb-0">
-          <CardTitle className="text-base md:text-lg"><h2>Riwayat</h2></CardTitle>
-          <span className="text-xs text-muted-foreground">Versi data {po.version}</span>
-        </CardHeader>
-        <CardContent className="py-4 md:px-5">
-          {po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
-            ? <PoHistorySection slug={po.slug} currency={po.currency} lineLabels={Object.fromEntries((po.items ?? []).map((line) => [line.slug, `${lineSku(line)} · ${lineItemName(line)}`]))} />
-            : <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />}
-        </CardContent>
-      </Card>
-      </PoDetailSection>
+    <PoDetailSection id="po-history" label="Riwayat">
+      {po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
+        ? <PoHistorySection key={po.slug} {...context} slug={po.slug} currency={po.currency}
+            lineLabels={Object.fromEntries((po.items ?? []).map((line) => [line.slug, `${lineSku(line)} · ${lineItemName(line)}`]))} />
+        : <PurchaseOrderTimeline key={po.slug} {...context} timeline={po.timeline} legacySkipped={po.timeline_legacy_skipped}
+            currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />}
+    </PoDetailSection>
   );
 }
 

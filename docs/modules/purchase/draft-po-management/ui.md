@@ -29,7 +29,7 @@ Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow
 | Shared strip component | The presentational strip moves to `apps/web/src/components/ui/` with text props; Purchase and Recommendation keep their own cause texts | README Reuse; Coding guideline 3 (second use moves to the shared place) |
 | Warning "Qty melebihi kebutuhan WO" | A field-level warning at the quantity cell of a WO line, not an error and not a blocker. The note field of the line shows beside it | README BR6; DS-M06 (one validation state per field); `object-and-form.md` → Validation ("a warning does not block") |
 | Pratinjau PO | Opens the existing print host with the values on the page. No request. The print shows "Draf", an empty PO number, and the label "Belum disimpan" when the page has unsaved changes | README BR15; `po-print.ts` (existing print host) |
-| History | The detail section "Riwayat" reads the new paged history endpoint, newest first, 20 rows per page with "Muat lebih banyak" | README BR13, BR20; DS-B; [api.md](api.md#history-read) |
+| History | "Riwayat" shows the three newest activities. "Lihat semua riwayat" opens a sheet with 20 entries per page when more activities exist. | README BR13, BR20; DS-B; [api.md](api.md#history-read) |
 | Legacy page | A separate worklist page "Kandidat WO Lama" at `/purchase/candidates`. It reuses the existing Kandidat WO card and its actions, for unfinished legacy units only | README BR17; Strangler Fig (README Practice) |
 | Purchase totals for PPIC and Manager SC | A third tab "Total Pembelian" in the Recommendation unit panel, beside "Draft PO per WO" and "Riwayat". The link "Total Pembelian" to `/purchase/po` is removed | README BR18; recommendation ui.md → Unit panel (Q22, Q30: no new page) |
 | UI text | Indonesian, DS-W01–W05. Tab and badge labels keep the request labels (README Clarifications). The save label follows DS-W01: "Buat Draf" creates, "Simpan Draf" saves an existing draft (README BR7, R1, user 2026-12-27) | `AGENTS.md` → Language; DS-W |
@@ -234,11 +234,19 @@ Rincian Akuntansi
 | Cetak PDF (existing) | saved values | print host, no request | read key | – |
 | Line table | existing line fields; per line `line_details.priority` and its origin ("Work Order" or "Manual"), the marker "Manual" on every line without allocation (fully manual lines included) and "Manual <manual_qty>" on a WO line with manual quantity (README BR3), and the warning "Qty melebihi kebutuhan WO" when `line_details.above_allocation` | read → same endpoint | read key | AC5, AC22, AC24, AC28 |
 | Column "Sumber" (View Source, implemented) | per `recommendation_lines[slug].source_units[]` one row "<label> · WO <id>, <id>", then the Priority; "Manual" for a line without allocation. No WO link: the contract has no unit key (user decision 2026-12-28) | read → same endpoint | read key | AC17 |
-| Section "Riwayat" | per row: `created_at`, `actor`, `type` text, `reason`, and the changed fields as "<label>: <before> → <after>" | read → `GET /api/app/purchase/po/:slug/history?page&take` (20 per page, "Muat lebih banyak") | read key | AC16, AC31, AC35 |
+| Section "Riwayat" | Each entry shows a title, summary, actor and WIB timestamp. Expand one entry to compare "Sebelum" and "Sesudah" and read the reason. | read → `GET /api/app/purchase/po/:slug/history?page&take` (20 per page) | read key | AC16, AC31, AC35 |
 
 History type texts: `DRAFT_GENERATED` "Dibuat otomatis dari Rekomendasi" (with the Manager SC and the unit label), `DRAFT_CREATED`
-"Draft dibuat", `DRAFT_UPDATED` "Draft diubah", `SUBMITTED` "Diajukan", `APPROVED` "Disetujui", `CORRECTION_REQUESTED` "Koreksi
+"Draf dibuat", `DRAFT_UPDATED` "Draf diubah", `SUBMITTED` "Diajukan", `APPROVED` "Disetujui", `CORRECTION_REQUESTED` "Koreksi
 diminta", and the existing texts of the later types (`po-timeline.tsx`).
+
+A single fee, price or quantity change has a specific title. Multiple changes show a count and a short list of fields.
+Show each payment term and charge on a separate line. Keep a missing value as "—".
+Drafts and pending approvals read cached pages from the history endpoint. Issued orders page the existing detail timeline locally, newest first.
+Keep legacy notices and event-specific labels. Each surface keeps one expanded entry. The full history starts on page one.
+Use a 640 px side sheet from 768 px. Use a full screen below that width.
+Back, Escape and "Tutup riwayat" return to the same order. Keep unsaved edits and the inline expansion.
+A temporary page error retains the current page for retry. A refused read hides the cached activities.
 
 ### Print host (Pratinjau PO)
 
@@ -305,7 +313,7 @@ gets the union. A system position passes every check.
 | Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
 |---|---|---|---|---|---|
 | PO list `/purchase/po` | infinite (kept) | 25 | existing | existing | existing screen decision (`index.tsx:123`, README C7) |
-| Riwayat section of the detail | infinite ("Muat lebih banyak") | 20 | – | 30 s | default of the Recommendation history tab (recommendation ui.md); a section, not a list screen |
+| Riwayat section of the detail | three recent entries, then previous and next in a sheet | 20 | – | 30 s | Reuse the existing history query and its cached pages. |
 | Kandidat WO Lama | the mode of the existing card (kept) | existing | existing | existing | README C7 (the page moves the existing list with its mode) |
 | Tab "Total Pembelian" | infinite ("Muat lebih banyak"), as the tab "Draft PO per WO" | 20 | – | 30 s | recommendation ui.md pattern; a panel tab, not a list screen |
 

@@ -1,3 +1,7 @@
+import { BadgePercent, FilePlus, Package, Pencil, Tag } from "lucide-react";
+import { ApiClientError } from "@/lib/api";
+import { PoHistoryCard, type HistoryContext } from "./po-history-card";
+import { fieldSummary, type HistoryActivity, type HistoryField } from "./po-history-list";
 import { format, parseISO } from "date-fns";
 import { id } from "date-fns/locale";
 import type { ResponsePurchaseOrderHistoryRowDTO } from "@erp/shared/purchase/po/po-draft.schema";
@@ -5,7 +9,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatExchangeRate, formatWib } from "@/lib/utils";
+import { formatExchangeRate } from "@/lib/utils";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 import { usePurchaseOrderHistory } from "../use.po";
@@ -72,7 +76,7 @@ function chargeText(charge: Record<string, unknown>, currency: Currency): string
 
 function termText(term: Record<string, unknown>): string {
     const percent = `${Number(term.percent_of_total).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
-    return typeof term.due_date === "string" && DAY.test(term.due_date) ? `${percent} jatuh tempo ${dayText(term.due_date)}` : percent;
+    return typeof term.due_date === "string" && DAY.test(term.due_date) ? `${percent} · ${dayText(term.due_date)}` : percent;
 }
 
 /** `item`, `charges`, and `payment_terms` come as JSON text: show readable text, never JSON. Null when the field has no such shape. */
@@ -80,7 +84,7 @@ function formatStructured(field: string, value: Value, currency: Currency): stri
     const parsed = readJson(value);
     if (field === "item" && isRecord(parsed)) return [parsed.sku, parsed.name].filter((part) => typeof part === "string" && part !== "").join(" · ") || "—";
     if ((field === "charges" || field === "payment_terms") && Array.isArray(parsed)) {
-        return parsed.filter(isRecord).map((entry) => (field === "charges" ? chargeText(entry, currency) : termText(entry))).join(", ");
+        return parsed.filter(isRecord).map((entry) => (field === "charges" ? chargeText(entry, currency) : termText(entry))).join("\n");
     }
     return null;
 }
@@ -99,15 +103,16 @@ function formatValue(field: string, value: Value, currency: Currency): string {
     return amount.toLocaleString("id-ID", { maximumFractionDigits: 4 });
 }
 
-function changeText(change: Change, currency: Currency, lineLabels: Record<string, string> | undefined, rowType?: string): string {
-    const isLine = change.line_slug !== null;
-    // An adjustment by a revision reads "<item>: <before> → <after>" (ui.md → History type texts, AC26).
-    if (rowType === "DRAFT_ADJUSTED" && isLine && change.field === "ordered_qty") {
-        return `${lineLabels?.[change.line_slug!] ?? change.line_slug}: ${formatValue(change.field, change.before, currency)} → ${formatValue(change.field, change.after, currency)}`;
-    }
-    const label = (isLine ? LINE_FIELD_LABELS : HEADER_FIELD_LABELS)[change.field] ?? change.field;
-    const prefix = isLine && lineLabels?.[change.line_slug!] ? `${lineLabels[change.line_slug!]} · ` : "";
-    return `${prefix}${label}: ${formatValue(change.field, change.before, currency)} → ${formatValue(change.field, change.after, currency)}`;
+function changeField(change: Change, currency: Currency, lineLabels: Record<string, string> | undefined, rowType: string): HistoryField {
+    const { line_slug: slug, field } = change;
+    const label = (slug === null ? HEADER_FIELD_LABELS : LINE_FIELD_LABELS)[field] ?? field;
+    const item = slug ? lineLabels?.[slug] : undefined;
+    const adjustment = rowType === "DRAFT_ADJUSTED" && slug !== null && field === "ordered_qty";
+    return {
+        label: adjustment ? item ?? slug : [item, label].filter(Boolean).join(" · "),
+        before: formatValue(field, change.before, currency),
+        after: formatValue(field, change.after, currency),
+    };
 }
 
 // The draft-flexibility fields (api.md → History rows). They carry JSON text or a draft slug and show as one readable sentence each (BR15).
@@ -181,7 +186,7 @@ function revisionTexts(row: ResponsePurchaseOrderHistoryRowDTO): string[] {
     return texts;
 }
 
-function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderHistoryRowDTO; currency: Currency; lineLabels: Record<string, string> | undefined }) {
+function toActivity(row: ResponsePurchaseOrderHistoryRowDTO, currency: Currency, lineLabels?: Record<string, string>): HistoryActivity {
     // A change with no value on either side is no change to show (also for an old row that stored empty values).
     // The PU3 keys of the title and sentences leave the generic list (`split_to` of a PU3 split row is an object, not the PU2 draft list).
     const isTransactionControlKey = (change: Change): boolean =>
@@ -192,67 +197,68 @@ function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderH
     const isAction = (change: Change): boolean => ACTION_FIELDS.has(change.field) && (change.field !== "supplier" || isRecord(readJson(change.before)) || isRecord(readJson(change.after)));
     const shown = nonEmpty.filter((change) => !isAction(change));
     const actions = [...revisionTexts(row), ...nonEmpty.filter(isAction).map((change) => actionText(change, row, lineLabels)).filter((text): text is string => text !== null)];
-    return (
-        <li className="rounded-md border border-border p-3">
-            <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold">{titleOf(row)}</span>
-                <span className="text-xs text-muted-foreground">{formatWib(row.created_at)}</span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">Oleh {row.actor_name ?? row.actor}</p>
-            {row.type === "DRAFT_GENERATED" && (row.approver_name || row.unit_label) && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                    {[row.approver_name ? `Disetujui oleh ${row.approver_name}` : null, row.unit_label ? `Unit ${row.unit_label}` : null].filter(Boolean).join(" · ")}
-                </p>
-            )}
-            {(actions.length > 0 || shown.length > 0) && (
-                <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    {actions.map((text, index) => <p key={`action-${index}`}>{text}</p>)}
-                    {shown.map((change, index) => <p key={`${change.line_slug ?? "po"}-${change.field}-${index}`}>{changeText(change, currency, lineLabels, row.type)}</p>)}
-                </div>
-            )}
-            {/* A supplier change holds a required note (BR21); the other types hold an optional reason. */}
-            {row.reason ? <p className="mt-1 text-xs text-muted-foreground">{`${row.type === "SUPPLIER_CHANGED" ? "Catatan" : "Alasan"}: ${row.reason}`}</p> : null}
-        </li>
-    );
+    const fields = shown.map((change) => changeField(change, currency, lineLabels, row.type));
+    if (row.type === "DRAFT_GENERATED" && (row.approver_name || row.unit_label)) {
+        actions.push([row.approver_name && `Disetujui oleh ${row.approver_name}`, row.unit_label && `Unit ${row.unit_label}`].filter(Boolean).join(" · "));
+    }
+    const activity: HistoryActivity = {
+        id: row.id,
+        title: titleOf(row),
+        icon: row.type === "DRAFT_CREATED" || row.type === "DRAFT_GENERATED" ? FilePlus : Pencil,
+        date: row.created_at,
+        actor: row.actor_name ?? row.actor,
+        fields,
+        notes: actions,
+        summary: fieldSummary(fields) || actions[0] || "",
+        reason: row.reason,
+        reasonLabel: row.type === "SUPPLIER_CHANGED" ? "Catatan" : "Alasan perubahan",
+    };
+    const change = shown[0];
+    const field = fields[0];
+    if (row.type !== "DRAFT_UPDATED" || fields.length !== 1 || !change || !field) return activity;
+    if (change.field === "charges") {
+        const before = field.before.split("\n");
+        const after = field.after.split("\n");
+        const added = after.filter((fee) => fee !== "—" && !before.includes(fee));
+        const removed = before.filter((fee) => fee !== "—" && !after.includes(fee));
+        const summary = added.length === 1 && !removed.length ? added[0] + " ditambahkan"
+            : removed.length === 1 && !added.length ? removed[0] + " dihapus" : "Rincian biaya diperbarui";
+        return { ...activity, title: "Biaya tambahan diubah", icon: BadgePercent, summary };
+    }
+    if (change.field === "unit_price" || change.field === "ordered_qty") {
+        const price = change.field === "unit_price";
+        const item = change.line_slug && lineLabels?.[change.line_slug];
+        return { ...activity, title: price ? "Harga satuan diubah" : "Jumlah pesanan diubah", icon: price ? Tag : Package,
+            summary: item || `${field.before} → ${field.after}` };
+    }
+    return activity;
 }
 
-/**
- * The detail section "Riwayat": the change rows of the PO from the paged history read, newest first, 20 rows a page (BR13, BR20).
- * `lineLabels` maps a line slug to "SKU · name" so a line change names its line.
- */
-export function PoHistorySection({ slug, currency, lineLabels }: { slug: string; currency: Currency; lineLabels?: Record<string, string> | undefined }) {
-    const query = usePurchaseOrderHistory(slug);
+type HistoryProps = HistoryContext & { slug: string; currency: Currency; lineLabels?: Record<string, string> | undefined };
 
-    if (query.isLoading) {
-        return (
-            <div aria-label="Memuat riwayat" aria-busy="true" className="flex flex-col gap-2">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-            </div>
-        );
-    }
-    if (query.isError || !query.data) {
-        return (
-            <Alert variant="destructive">
-                <AlertDescription className="flex items-center justify-between gap-3">
-                    <span>Riwayat tidak dapat dimuat</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Coba Lagi</Button>
-                </AlertDescription>
-            </Alert>
-        );
-    }
-    const rows = query.data.pages.flatMap((page) => page.items);
-    if (rows.length === 0) return <p className="text-sm text-muted-foreground">Belum ada riwayat</p>;
+export function PoHistorySection({ slug, currency, lineLabels, ...context }: HistoryProps) {
+    const query = usePurchaseOrderHistory(slug);
+    const unavailable = query.error instanceof ApiClientError && [401, 403, 404].includes(query.error.status);
+    const failed = !query.isLoading && (!query.data || unavailable || (query.isError && !query.isFetchNextPageError));
+    const pages = failed ? [] : query.data?.pages ?? [];
+    const total = pages[0]?.total ?? 0;
     return (
-        <div className="flex flex-col gap-3">
-            <ol className="flex flex-col gap-3">
-                {rows.map((row) => <HistoryRow key={row.id} row={row} currency={currency} lineLabels={lineLabels} />)}
-            </ol>
-            {query.hasNextPage && (
-                <Button type="button" variant="outline" size="sm" className="self-center" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                    Muat lebih banyak
-                </Button>
-            )}
-        </div>
+        <PoHistoryCard {...context} total={total} loadedPages={pages.length} busy={query.isFetching}
+            rows={(index, limit) => (pages[index]?.items ?? []).slice(0, limit).map((row) => toActivity(row, currency, lineLabels))}
+            fetchMore={async () => !(await query.fetchNextPage({ cancelRefetch: false })).isError}>
+            {query.isLoading ? (
+                <div aria-label="Memuat riwayat" aria-busy="true" className="flex flex-col gap-2">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                </div>
+            ) : failed ? (
+                <Alert variant="destructive">
+                    <AlertDescription className="flex items-center justify-between gap-3">
+                        <span>Riwayat tidak dapat dimuat</span>
+                        <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Coba Lagi</Button>
+                    </AlertDescription>
+                </Alert>
+            ) : total === 0 && <p>Belum ada riwayat</p>}
+        </PoHistoryCard>
     );
 }

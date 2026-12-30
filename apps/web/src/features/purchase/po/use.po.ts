@@ -159,7 +159,7 @@ export function usePurchaseOrderInfinite(query: Omit<QueryPurchaseOrderDTO, "pag
     return useInfiniteQuery(poQueries.feed(query));
 }
 
-/** The change rows of a PO for the detail section "Riwayat" (BR13): append mode, 20 rows a page; waits for a slug. */
+/** The change rows of a PO for the detail section "Riwayat" (BR13): cached pages of 20 rows; waits for a slug. */
 export function usePurchaseOrderHistory(slug: string | null) {
     const options = poQueries.history(slug ?? "");
     return useInfiniteQuery({ ...options, queryFn: slug === null ? skipToken : options.queryFn });

@@ -2,7 +2,12 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 
-type BlockerOptions = { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean; withResolver: boolean };
+type Location = { pathname: string; search: object };
+type BlockerOptions = {
+    shouldBlockFn: (transition?: { action: string; current: Location; next: Location }) => boolean;
+    enableBeforeUnload: () => boolean;
+    withResolver: boolean;
+};
 const blocker = { status: "idle" as "idle" | "blocked", proceed: vi.fn(), reset: vi.fn() };
 let options: BlockerOptions;
 vi.mock("@tanstack/react-router", () => ({
@@ -22,6 +27,15 @@ describe("useUnsavedChangesGuard", () => {
         expect(options.shouldBlockFn()).toBe(true);
         expect(options.enableBeforeUnload()).toBe(true);
         expect(options.withResolver).toBe(true);
+    });
+
+    test("Back can close the history sheet on the same form but cannot leave a dirty editor", () => {
+        renderHook(() => useUnsavedChangesGuard(true));
+        const current = { pathname: "/purchase/po/po-a", search: { edit: true } };
+        expect(options.shouldBlockFn({ action: "BACK", current, next: { ...current } })).toBe(false);
+        expect(options.shouldBlockFn({ action: "BACK", current, next: { ...current, search: {} } })).toBe(true);
+        expect(options.shouldBlockFn({ action: "BACK", current, next: { ...current, pathname: "/purchase/po/po-b" } })).toBe(true);
+        expect(options.enableBeforeUnload()).toBe(true);
     });
 
     test("allowLeave lets our own navigation after a save through", () => {
