@@ -1,0 +1,1 @@
+export const PO_LIST_TABLE_CLASS = "min-w-0 [&_tbody]:bg-card [&_td]:px-1.5 [&_td]:py-2 [&_td]:text-xs [&_td]:text-foreground [&_th]:px-1.5 [&_th]:py-2.5 [&_[data-slot=badge]]:text-[11px] min-[1360px]:[&_td]:px-2 min-[1360px]:[&_th]:px-2";

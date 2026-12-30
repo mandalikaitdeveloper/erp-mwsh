@@ -174,6 +174,7 @@ export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar, re
                 />
             ) : (
                 <PurchaseOrderItemViewTable
+                    cardFooter={<CardListLoadMore loadMore={loadMore} loaded={rows.length} />}
                     renderToolbar={renderToolbar}
                     rows={rows}
                     total={rows.length}
