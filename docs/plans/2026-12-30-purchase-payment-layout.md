@@ -46,13 +46,41 @@ Keep Forecast totals aligned with period and currency. Preserve month selection,
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| Baseline | Preflight | codex:gpt-6 | dde01c412 | web gate, verify-greps, purchase UI | 0 | 13 architecture, 8,263 logic, 2,245 purchase UI |
+| RED | T1 | codex:gpt-6 | dde01c412 | test:ui payment-cards | 1 | Missing phone summary disclosure |
+| GREEN | T1 | codex:gpt-6 | dde01c412 → e006652a5 | test:ui payment-tabs payment-cards | 0 | 34 tests |
+| RED | T2 | codex:gpt-6 | e006652a5 | test:ui payment-terms-tab | 1 | Missing cards for repeated terms and unscheduled POs |
+| GREEN | T2 | codex:gpt-6 | e006652a5 → b715da4b9 | test:ui purchase/payment | 0 | 67 tests |
+| RED | T3 | codex:gpt-6 | b715da4b9 | test:ui payment-tabs | 1 | Missing cards for history and invoices |
+| GREEN | T3 | codex:gpt-6 | b715da4b9 → 08663c31d | test:ui purchase/payment | 0 | 69 tests |
+| Visual | T1–T3 | codex:gpt-6 | 08663c31d | Local Chromium | 0 | 20 pairs, keyboard, filters, shortcuts, panel cancellation |
+| Security | T1–T3 | codex:gpt-6 | 08663c31d → c39b1d0de | check:security | 0 | [Review](../reviews/2026-12-30-purchase-payment-layout-fe-security.md) |
+| Verification | T1–T3 | codex:gpt-6 | 08663c31d → e9eb1b5e7 | web gate, UI, parity, greps, security | 0 | 8,002 UI tests, no new warnings |
 
 ## Record
 
 Local baseline: 20 screenshots under `.design-board/qa/po-audit-1216/payment-before-*.png`. No payments or invoices submitted.
 
-Verification: pending execution.
+The local comparison at .design-board/purchase-payment-comparison.html shows all four views at 320, 390, 768, 1440 and 1920 px.
+The images stay outside version control. Each pair uses the same screen size and the same local data.
+All 20 final views fit the page width. At 390 px, the first term card starts at 463 px.
+The desktop term grid fits at 1440 and 1920 px. At 1024 and 1280 px the middle columns scroll.
+The PO number and payment action stay visible. The phone summary starts collapsed.
 
-QA report: pending FE hand-off.
+Chromium checked the layout switch at 1023 and 1024 px, URL search, currency, reset and keyboard tabs.
+It checked overdue selection, forecast month selection, due range navigation and clearing.
+The Developer account opened and cancelled both payment and invoice forms at 390 and 1440 px.
+The browser allowed authentication and blocked other writes. It did not submit a payment or upload a file.
 
-Lessons: pending verification.
+## Verification
+
+- The web gate passed on 08663c31d. All 13 architecture and 8,263 active logic tests passed. The six existing skips matched the baseline.
+- Type checking passed. The same four convention warnings remain outside Purchase Payment.
+- All 8,002 UI tests across 529 files passed with two workers. Host load at launch was 3.21, 4.13 and 5.19.
+- Strict parity, the route tree check and verify-greps passed. The security scan passed on c39b1d0de.
+- Routes, build configuration, dependencies and shared contracts did not change. Build and dependency audit did not apply.
+- Local FE hand-off only. No remote issue, PR change or push.
+
+QA report: n/a — Fast presentation change. No separate QA sign-off for local hand-off.
+
+Lessons: none — the desktop and phone checks covered action visibility, row identity and long amounts.
