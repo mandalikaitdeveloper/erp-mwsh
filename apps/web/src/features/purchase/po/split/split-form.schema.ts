@@ -5,13 +5,13 @@ import {
     type RequestSplitDTO,
     type RequestSplitPreviewDTO,
 } from "@erp/shared/purchase/po/split/split.schema";
-import { formatQuantity } from "@/lib/utils";
 
 /** BR10: a split has at most 10 parts (the shared schema holds the same limit). */
 export const SPLIT_MAX_PARTS = 10;
 
 const hasMaxCents = (value: number): boolean => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
 const toCents = (value: number): number => Math.round(value * 100);
+const sumCents = (values: readonly number[]): number => values.reduce((sum, value) => sum + toCents(value), 0);
 
 const SplitFormLineSchema = z.object({
     line_slug: z.string(),
@@ -29,6 +29,10 @@ const SplitFormLineSchema = z.object({
 });
 export type SplitFormLine = z.infer<typeof SplitFormLineSchema>;
 
+/** The precision of the item unit (BR11): whole for FG, 2 decimals for RM, never below 0. */
+const isUnitQuantity = (line: Pick<SplitFormLine, "whole">, value: number): boolean =>
+    value >= 0 && (line.whole ? Number.isInteger(value) : hasMaxCents(value));
+
 /**
  * The Pisah Draft form (L397): the shared base without the wire `parts`, `keep`, and key, plus the table the user edits.
  * `reason` is text in the form and `null` on the wire.
@@ -38,12 +42,15 @@ export const SplitFormSchema = RequestSplitFieldsSchema.omit({ parts: true, keep
     lines: z.array(SplitFormLineSchema),
 }).superRefine((form, ctx) => {
     const message = (whole: boolean) => (whole ? "Hanya bilangan bulat" : "Maksimal 2 angka desimal");
-    const valid = (line: SplitFormLine, value: number) => (line.whole ? Number.isInteger(value) : hasMaxCents(value));
     form.lines.forEach((line, index) => {
-        if (!valid(line, line.keep)) ctx.addIssue({ code: "custom", path: ["lines", index, "keep"], message: message(line.whole) });
+        if (!isUnitQuantity(line, line.keep)) ctx.addIssue({ code: "custom", path: ["lines", index, "keep"], message: message(line.whole) });
         line.parts.forEach((value, partIndex) => {
-            if (!valid(line, value)) ctx.addIssue({ code: "custom", path: ["lines", index, "parts", partIndex], message: message(line.whole) });
+            if (!isUnitQuantity(line, value)) ctx.addIssue({ code: "custom", path: ["lines", index, "parts", partIndex], message: message(line.whole) });
         });
+        // `balanceLine` keeps the sum; this guard stops a line that still differs before the server does (BR11).
+        if ([line.keep, ...line.parts].every((value) => isUnitQuantity(line, value)) && sumCents([line.keep, ...line.parts]) !== toCents(line.original)) {
+            ctx.addIssue({ code: "custom", path: ["lines", index, "keep"], message: "Jumlah semua kolom harus sama dengan Awal" });
+        }
     });
 });
 export type SplitFormValues = z.input<typeof SplitFormSchema>;
@@ -75,25 +82,30 @@ export function buildSplitFormDefaults(po: { version: number; items?: readonly S
     };
 }
 
-/** "Sisa" = Awal − Draft asal − Σ parts, in cents (no float drift). Above 0 is unallocated, below 0 is too much. */
-export function remainingOf(line: SplitFormLine): number {
-    const used = line.parts.reduce((sum, value) => sum + toCents(value), toCents(line.keep));
-    return (toCents(line.original) - used) / 100;
-}
-
 const isNamed = (line: SplitFormLine): boolean => line.parts.some((value) => value > 0);
 
-/** The cause that disables "Pisahkan" while a "Sisa" is not 0 (BR11, AC17); null when all lines add up. */
-export function unallocatedText(form: SplitFormValues): string | null {
-    const open = form.lines.filter((line) => remainingOf(line) > 0);
-    if (open.length > 0) {
-        return `Unallocated Quantity: ${open.map((line) => `sisa ${formatQuantity(remainingOf(line))} ${line.unit} (${line.label})`).join("; ")}`;
-    }
-    const over = form.lines.filter((line) => remainingOf(line) < 0);
-    if (over.length > 0) {
-        return `Quantity Mismatch: ${over.map((line) => `lebih ${formatQuantity(-remainingOf(line))} ${line.unit} (${line.label})`).join("; ")}`;
-    }
-    return null;
+/** What `Awal` leaves after the given quantities. */
+const restOf = (line: SplitFormLine, taken: readonly number[]): number => (toCents(line.original) - sumCents(taken)) / 100;
+
+/**
+ * One edited cell of a line (BR11, AC17): the columns always add up to "Awal". An edited part changes "Draft asal"; an edited
+ * "Draft asal" changes "Bagian 1"; the other parts stay. A value above the free quantity becomes the maximum. A value that the
+ * unit refuses stays in its cell and moves nothing: its field error shows.
+ */
+export function balanceLine(line: SplitFormLine, cell: "keep" | number, value: number): SplitFormLine {
+    const partIndex = cell === "keep" ? 0 : cell;
+    const others = line.parts.filter((_, index) => index !== partIndex);
+    const quantity = Math.min(value, Math.max(0, restOf(line, others)));
+    const rest = isUnitQuantity(line, quantity) ? restOf(line, [...others, quantity]) : null;
+    const part = cell === "keep" ? rest : quantity;
+    const keep = cell === "keep" ? quantity : rest;
+    return { ...line, keep: keep ?? line.keep, parts: line.parts.map((old, index) => (index === partIndex ? part ?? old : old)) };
+}
+
+/** Takes one part column out; its quantity goes back to "Draft asal". */
+export function removePart(line: SplitFormLine, partIndex: number): SplitFormLine {
+    const parts = line.parts.filter((_, index) => index !== partIndex);
+    return { ...line, keep: restOf(line, parts), parts };
 }
 
 /** The part columns (by form index) that hold a quantity, in order: the parts of the request. */

@@ -37,7 +37,7 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             UNALLOCATED_QUANTITY: "Unallocated Quantity",
             QUANTITY_MISMATCH: "Quantity Mismatch",
             NOT_MIXED_PRIORITY: "Draft bukan Mixed Priority",
-            ONE_ACTIVE_PO_PER_MONTH: "Item sudah masuk PO aktif",
+            ONE_ACTIVE_PO_PER_MONTH: "Satu item hanya di satu PO aktif per bulan",
             // PU3 (transaction-control api.md → Blocker): the base text; the unit label comes from `details`.
             RECOMMENDATION_IN_REVISION: "Menunggu revisi PPIC",
         });
@@ -65,7 +65,7 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             ALLOCATE_ALL_QUANTITY: "Bagi seluruh qty",
             MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
             USE_LINE_SPLIT: "Gunakan Pisah Draft",
-            MOVE_MANUAL_LINES: "Pindahkan seluruh baris manual",
+            MOVE_MANUAL_LINES: "Pindahkan seluruh baris",
             WAIT_PPIC_REVISION: "Tunggu persetujuan revisi Rekomendasi",
         });
     });

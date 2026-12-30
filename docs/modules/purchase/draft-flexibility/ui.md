@@ -18,7 +18,7 @@ base screens are PU1 ([draft-po-management ui.md](../draft-po-management/ui.md))
 | U4 | "Gabung Priority" | No own page: "Gabung Draft" from a draft with badge "Priority" or "Non-Priority" opens the merge page with that draft as the main draft; the draft picker lists drafts of the same supplier and currency | A separate "Gabung Priority" page | README BR13 (it is a merge); one page per invariant |
 | U5 | "Pisah Priority" | The split page with `kind=priority`: read-only result, the origin keeps the PRIORITY lines, one new draft takes the NON_PRIORITY lines | Quantity inputs as in the line split | README BR13, ASSUMPTION-2 (accepted) |
 | U6 | Preview | Each page reads its preview endpoint after every input change (300 ms debounce, the last answer wins). The preview writes nothing | Preview only on a button | README BR9, request §9.3 ("preview"); §10.3 (live quantity) |
-| U7 | Primary action | One per page in the footer: "Ganti Supplier", "Gabungkan", "Pisahkan". Disabled while the preview has a refusing blocker or "Sisa" is not 0, with the reason beside it | – | DS-B01, DS-B02; README BR11 (request label "Konfirmasi" → "Pisahkan", DS-W01) |
+| U7 | Primary action | One per page in the footer: "Ganti Supplier", "Gabungkan", "Pisahkan". Disabled while the preview has a refusing blocker or the page input is not complete, with the reason beside it | – | DS-B01, DS-B02; README BR11 (request label "Konfirmasi" → "Pisahkan", DS-W01) |
 | U8 | Confirmation | Only the merge asks: "Gabungkan <n> draft ke <draft utama>?" with "Batal" / "Gabungkan". The supplier change and the split do not ask | Confirm every action | DS-M03: the merge removes saved drafts; a supplier change and a split keep every line and can be reversed by another action |
 | U9 | Blockers | The PU1 `Alert` strip (shared component in `components/ui/`) above the footer. A refusing cause is a row with cause, owners, action. A warning ("Harga supplier belum tersedia", "Currency membutuhkan penyesuaian") is a second strip with the `warning` tone that does not block | One mixed list | README BR5, BR20; PU1 ui.md D "Blockers"; DS-M01 |
 | U10 | Uncertain outcome | Each action page adopts DS-M07: one `idempotency_key` per page open, renewed only after a changed input that follows a refusal; a lost answer makes the page read-only with "Kirim Ulang" | Error toast | DS-M07; FS10, FS12; README BR18 |
@@ -168,8 +168,8 @@ The three action pages share one footer (`draft-action/components/draft-action-f
 strip, the reason field slot, "Batal", and the one primary action. "Batal" (ghost) opens the detail of the draft at once when
 nothing changed. With
 changed inputs it asks "Buang perubahan?" with `[Batal] [Buang]`. While an answer is lost (DS-M07) it asks "Tutup tanpa
-memastikan status?" with `[Batal] [Tutup]`; a send that still runs keeps the page (FS12). A page reason (for example "Sisa"
-not 0) or a refusing cause disables the primary action, with the reason beside it.
+memastikan status?" with `[Batal] [Tutup]`; a send that still runs keeps the page (FS12). A page reason (for example no
+quantity in any part) or a refusing cause disables the primary action, with the reason beside it.
 
 ### Blocker rows on every action page
 
@@ -228,25 +228,25 @@ Floorplan: object page in action mode.
 
 ```wireframe
 Pisah Draft · DPO-010 @primary | Supplier A · IDR · Mixed Priority @warning
-Table: RM | Awal | Draft asal | Bagian 1 | Bagian 2 | Sisa @table
-Botol 30 ml | 10.000 | 6.000 | 3.000 | – | 1.000 @destructive
+Table: RM | Awal | Draft asal | Bagian 1 | Bagian 2 @table
+Botol 30 ml | 10.000 | 6.000 | 3.000 | 1.000
 Tambah Bagian @muted
 Hasil: DPO-010 3 RM Rp18.000.000 | Draft baru 1: 3 RM Rp12.000.000
-Alert: Unallocated Quantity: sisa 1.000 pcs (Botol 30 ml). Pemilik: Staff Purchase. @destructive
+Alert: Satu item hanya di satu PO aktif per bulan. Botol 30 ml tidak bisa dibagi ke beberapa draft. Pemilik: Staff Purchase. @destructive
 Alasan (opsional)
 Batal | Pisahkan @primary
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Line table (`kind=lines`) | per line: item, unit, "Awal" (`ordered_qty`), "Draft asal" (quantity that stays, default the whole line), one quantity per part, "Sisa" = Awal − Draft asal − Σ parts (live, `destructive` text when not 0). Quantity precision: the item unit (whole for FG, 2 decimals for RM) | – | `:write` | AC16, AC17, AC23 |
-| Tambah Bagian, Keluarkan bagian | adds or removes a part column; at most 10 parts | – | `:write` | – |
+| Line table (`kind=lines`) | per line: item, unit, "Awal" (`ordered_qty`), "Draft asal" (quantity that stays, default the whole line), one quantity per part. An edited part changes "Draft asal", an edited "Draft asal" changes "Bagian 1", and a value above the free quantity becomes the maximum (BR11). Quantity precision: the item unit (whole for FG, 2 decimals for RM) | – | `:write` | AC16, AC17, AC23 |
+| Tambah Bagian, Keluarkan bagian | adds or removes a part column; at most 10 parts. The quantity of a removed part goes back to "Draft asal" | – | `:write` | – |
 | Result (`kind=priority`) | read-only: the origin keeps the PRIORITY lines, "Draft baru 1" holds the NON_PRIORITY lines | – | `:write` | AC21 |
 | Hasil | per resulting draft of the preview `drafts[]`: label (origin or "Draft baru <n>"), item count, `total_amount`, `priority_summary`, `source` badge | read → `POST /api/app/purchase/po/:slug/split/preview` | `:write` | AC16, AC21, AC29 |
 | Blocker strip | `blockers[]` of the preview (Unallocated Quantity, Quantity Mismatch, S4-1 BR11, status) | same | – | AC17, AC27, AC29 |
 | Alasan (optional) | `reason`, at most 500 characters | – | `:write` | – |
 | Batal (ghost, shared footer) | – | → the detail of this draft; see [Shared footer](#shared-footer-of-the-action-pages) | – | – |
-| Pisahkan (primary) | disabled while any "Sisa" is not 0 or `blockers[]` is not empty | `POST /api/app/purchase/po/:slug/split` (`expected_version`, `kind`, `parts`, `reason`, `idempotency_key`); success → `/purchase/po/$slug` of the origin, toast "Draft dipisah menjadi <n> draft" | `:write` | AC16, AC19, AC21, AC23 |
+| Pisahkan (primary) | disabled while no part holds a quantity, a quantity is wrong, or `blockers[]` is not empty | `POST /api/app/purchase/po/:slug/split` (`expected_version`, `kind`, `parts`, `reason`, `idempotency_key`); success → `/purchase/po/$slug` of the origin, toast "Draft dipisah menjadi <n> draft" | `:write` | AC16, AC19, AC21, AC23 |
 
 ### Approval inbox `/purchase/po/approvals` (delta)
 

@@ -65,6 +65,7 @@ const renderPage = (kind: "lines" | "priority" = "lines") => {
     return { ...result, again: () => result.rerender(element()) };
 };
 const type = (label: string, value: number) => fireEvent.change(screen.getByLabelText(label), { target: { value: String(value) } });
+const cell = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const split = () => screen.getByRole("button", { name: "Pisahkan" });
 const lastInput = () => previewInputs[previewInputs.length - 1];
 const rejection = (error: ApiClientError, body: unknown = {}): Rejection => ({ key: "k1", error, attempt: { payload: { slug: "dpo-010", body } } });
@@ -85,7 +86,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("Pisah Draft by quantity (AC16, AC17)", () => {
-    test("AC16: the table, the live Sisa, the result list, and the success path", async () => {
+    test("AC16: the table, the filled rest, the result list, and the success path", async () => {
         previewAnswer = {
             drafts: [
                 { slug: "dpo-010", label: "DPO-010", item_count: 3, total_amount: 1_800_000, priority_summary: "PRIORITY", source: "MANUAL" },
@@ -94,14 +95,14 @@ describe("Pisah Draft by quantity (AC16, AC17)", () => {
             blockers: [],
         };
         renderPage();
-        for (const header of ["Awal", "Draft asal", "Bagian 1", "Sisa"]) expect(screen.getByRole("columnheader", { name: new RegExp(header) })).toBeTruthy();
+        for (const header of ["Awal", "Draft asal", "Bagian 1"]) expect(screen.getByRole("columnheader", { name: new RegExp(header) })).toBeTruthy();
+        expect(screen.queryByRole("columnheader", { name: /Sisa/ })).toBeNull();
         expect(screen.getAllByText("10.000 pcs")).toHaveLength(3);
         expect(split().hasAttribute("disabled")).toBe(true);
         for (const slug of ["BOTOL", "TUTUP", "LABEL"]) {
             const name = slug === "BOTOL" ? "BOTOL · Botol 30 ml" : slug === "TUTUP" ? "TUTUP · Tutup Botol" : "LABEL · Label";
             type(`Draft asal ${name}`, 6000);
-            type(`Bagian 1 ${name}`, 4000);
-            expect(screen.getByTestId(`sisa-${slug.toLowerCase()}`).textContent).toBe("0");
+            expect(cell(`Bagian 1 ${name}`).value).toBe("4000");
         }
         expect(await screen.findByText("Draft baru 1")).toBeTruthy();
         expect(lastInput()).toEqual({
@@ -116,18 +117,25 @@ describe("Pisah Draft by quantity (AC16, AC17)", () => {
         expect(store.get(notificationAtom).message).toBe("Draft dipisah menjadi 2 draft");
     });
 
-    test("AC17: Sisa 1.000 in the destructive text, Pisahkan disabled with the cause, and no preview", () => {
+    test("AC17: one edited column fills the other, and a value above Awal becomes Awal", async () => {
+        renderPage();
+        type("Bagian 1 BOTOL · Botol 30 ml", 3000);
+        expect(cell("Draft asal BOTOL · Botol 30 ml").value).toBe("7000");
+        type("Bagian 1 BOTOL · Botol 30 ml", 30000);
+        expect([cell("Draft asal BOTOL · Botol 30 ml").value, cell("Bagian 1 BOTOL · Botol 30 ml").value]).toEqual(["0", "10000"]);
+        expect(cell("Draft asal TUTUP · Tutup Botol").value).toBe("10000");
+        await waitFor(() => expect(split().hasAttribute("disabled")).toBe(false));
+        expect(lastInput()).toMatchObject({ parts: [{ lines: [{ line_slug: "botol", quantity: 10000 }] }], keep: [{ line_slug: "botol", quantity: 0 }] });
+    });
+
+    test("AC17: with two parts, Draft asal takes the rest, and Keluarkan Bagian gives the quantity back", () => {
         renderPage();
         type("Draft asal BOTOL · Botol 30 ml", 6000);
-        type("Bagian 1 BOTOL · Botol 30 ml", 3000);
-        const sisa = screen.getByTestId("sisa-botol");
-        expect(sisa.textContent).toBe("1.000");
-        expect(sisa.className).toContain("text-destructive");
-        expect(split().hasAttribute("disabled")).toBe(true);
-        expect(screen.getByText(/Unallocated Quantity: sisa 1\.000 pcs/)).toBeTruthy();
-        expect(lastInput()).toBeNull();
-        fireEvent.click(split());
-        expect(submitMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Bagian" }));
+        type("Bagian 2 BOTOL · Botol 30 ml", 1000);
+        expect(["Draft asal", "Bagian 1", "Bagian 2"].map((column) => cell(`${column} BOTOL · Botol 30 ml`).value)).toEqual(["5000", "4000", "1000"]);
+        fireEvent.click(screen.getByRole("button", { name: "Keluarkan Bagian 1" }));
+        expect(["Draft asal", "Bagian 1"].map((column) => cell(`${column} BOTOL · Botol 30 ml`).value)).toEqual(["9000", "1000"]);
     });
 
     test("a form with nothing moved keeps Pisahkan disabled", () => {
@@ -207,7 +215,7 @@ describe("refusals (AC18, AC29, BR20)", () => {
         const blocked = new ApiClientError(422, "Ditolak", { success: false, code: "PO_ACTION_BLOCKED", details: { blockers: [{ cause: "ONE_ACTIVE_PO_PER_MONTH", owners: ["PURCHASE_STAFF"], action: "MOVE_MANUAL_LINES", item_slugs: ["label"], details: null }] } });
         outcome = { ...idleOutcome(), status: "failure", firstSendFailure: rejection(blocked) };
         again();
-        expect(await screen.findByText("Item sudah masuk PO aktif")).toBeTruthy();
+        expect(await screen.findByText("Satu item hanya di satu PO aktif per bulan")).toBeTruthy();
         expect((screen.getByLabelText("Bagian 1 BOTOL · Botol 30 ml") as HTMLInputElement).value).toBe("4000");
     });
 

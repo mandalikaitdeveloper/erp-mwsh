@@ -27,7 +27,8 @@ import {
     sentKeepPath,
     toSplitPreviewRequest,
     toSplitRequest,
-    unallocatedText,
+    removePart,
+    type SplitFormLine,
     type SplitFormValues,
 } from "../split-form.schema";
 import { useActionSplitDraft, useSplitPreview } from "../use.split";
@@ -50,9 +51,8 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
     const form = useForm<SplitFormValues>({ resolver: zodResolver(SplitFormSchema), mode: "onChange", defaultValues: buildSplitFormDefaults(po, kind) });
     const values = form.watch();
     const valid = SplitFormSchema.safeParse(values).success;
-    const unallocated = kind === "LINES" ? unallocatedText(values) : null;
-    // The preview waits while an input is wrong or a "Sisa" is open: the cause shows beside "Pisahkan" instead.
-    const input = valid && unallocated === null ? toSplitPreviewRequest(values) : null;
+    // The preview waits while an input is wrong: the cause shows beside "Pisahkan" instead.
+    const input = valid ? toSplitPreviewRequest(values) : null;
     const preview = useSplitPreview(po.slug, input);
     const outcome = useActionSplitDraft(po.slug, {
         // The page that stays after the save is the detail of the origin: a failed refresh shows the notice there (FQ08).
@@ -113,13 +113,13 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
         } catch { /* The outcome layer holds the outcome. */ }
     };
 
-    const setParts = (change: (parts: number[]) => number[]) =>
-        form.setValue("lines", values.lines.map((line) => ({ ...line, parts: change(line.parts) })), { shouldValidate: true });
+    const changeLines = (change: (line: SplitFormLine) => SplitFormLine) =>
+        form.setValue("lines", values.lines.map(change), { shouldValidate: true, shouldDirty: true });
 
     let disabledReason: string | null = null;
     if (kind === "LINES") {
         if (!valid) disabledReason = "Periksa jumlah yang salah";
-        else disabledReason = unallocated ?? (toSplitPreviewRequest(values) === null ? "Isi jumlah di minimal satu bagian" : null);
+        else disabledReason = toSplitPreviewRequest(values) === null ? "Isi jumlah di minimal satu bagian" : null;
     }
     const blockers = refusal?.kind === "blockers" ? refusal.blockers : preview.data?.blockers ?? [];
 
@@ -140,8 +140,8 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
             <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5 border-0 p-0">
                 {kind === "LINES" ? (
                     <SplitLineTable form={form} lines={values.lines} disabled={busy}
-                        onAddPart={() => setParts((parts) => (parts.length >= SPLIT_MAX_PARTS ? parts : [...parts, 0]))}
-                        onRemovePart={(index) => setParts((parts) => parts.filter((_, at) => at !== index))} />
+                        onAddPart={() => changeLines((line) => (line.parts.length >= SPLIT_MAX_PARTS ? line : { ...line, parts: [...line.parts, 0] }))}
+                        onRemovePart={(index) => changeLines((line) => removePart(line, index))} />
                 ) : <SplitPriorityResult po={po} />}
                 <DraftActionPreviewRegion isLoading={preview.isLoading} label="Hasil">
                     {preview.error ? (
@@ -152,7 +152,7 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
                             </AlertDescription>
                         </Alert>
                     ) : preview.data ? <SplitResultList drafts={preview.data.drafts} currency={po.currency} />
-                        : <p className="text-sm text-muted-foreground">Isi jumlah sampai Sisa 0 untuk melihat hasil.</p>}
+                        : <p className="text-sm text-muted-foreground">Isi jumlah di minimal satu bagian untuk melihat hasil.</p>}
                 </DraftActionPreviewRegion>
             </fieldset>
             <DraftActionFooter blockers={uncertain ? [] : blockers} warnings={[]} previewLoading={preview.isLoading} disabledReason={disabledReason}
