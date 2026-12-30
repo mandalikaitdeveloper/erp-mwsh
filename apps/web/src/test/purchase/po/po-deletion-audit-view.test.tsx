@@ -4,9 +4,10 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { ResponsePurchaseOrderDeletionAuditSchema, type QueryPurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { PurchaseOrderDeletionAuditPage } from "@/features/purchase/po/components/po-deletion-audit-page";
+import { PurchaseOrderDeletionAuditDetail, PurchaseOrderDeletionAuditPage } from "@/features/purchase/po/components/po-deletion-audit-page";
 
 const navigate = vi.fn();
+const origin = { page: 2, take: 20, category: "LOCAL", search: "po", ignored: "drop" };
 const retry = vi.fn();
 const result = vi.fn();
 const row = ResponsePurchaseOrderDeletionAuditSchema.parse({
@@ -26,7 +27,7 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => navigate,
     Link: ({ children, to, params, search, "aria-label": label }: {
         children: ReactNode; to: string; params?: { id: string }; search?: unknown; "aria-label"?: string;
-    }) => <a href={to.replace("$id", params?.id ?? "")} data-search={JSON.stringify(search)} aria-label={label}>{children}</a>,
+    }) => <a href={to.replace("$id", params?.id ?? "")} data-search={JSON.stringify(typeof search === "function" ? search(origin) : search)} aria-label={label}>{children}</a>,
 }));
 
 beforeEach(() => {
@@ -106,5 +107,59 @@ describe("Draft Logs list", () => {
         view.rerender(list());
         expect(screen.getByRole("alert")).toBeTruthy();
         expect(screen.queryByText("PT Aroma")).toBeNull();
+    });
+});
+
+describe("Draft Logs detail", () => {
+    test("returns to the filtered page and opens nested records without losing unknown fields or zero values", () => {
+        result.mockReturnValue({ data: { ...row, snapshot: {
+            po: { po_date: "2026-11-20T00:00:00.000Z", vat_exempt: false, notes: "Dokumen lama" },
+            items: [{ rm_name_snapshot: "Botol", ordered_qty: 0, allocations: [{ old_ref: "order-7" }] }],
+            changes: [], extra_section: { custom_flag: "archived" },
+        } } });
+        render(<PurchaseOrderDeletionAuditDetail id={row.id} />);
+        const back = screen.getByRole("link", { name: "Kembali ke riwayat" });
+        expect(JSON.parse(back.getAttribute("data-search") ?? "{}")).toEqual({ ...initial, search: "po" });
+        expect(screen.getByText("20/11/2026")).toBeTruthy();
+        expect(screen.getByText("Tidak")).toBeTruthy();
+        expect(screen.getByText("Catatan: Digabung ke DPO-001")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /Item PO/ }));
+        expect(screen.getByText("Botol")).toBeTruthy();
+        expect(screen.getByText("0")).toBeTruthy();
+        expect(screen.getByText("order-7")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /Extra section/ }));
+        expect(screen.getByText("archived")).toBeTruthy();
+        expect(screen.getByText("Custom flag")).toBeTruthy();
+    });
+
+    test("keeps the document compact and preserves precise timestamps and unknown audit values", () => {
+        result.mockReturnValue({ data: { ...row, snapshot: {
+            po: { source: "MANUAL", status: "DRAFT", payment_status: "UNPAID", currency: "USD", po_date: "2026-11-20",
+                total_amount: "2801.031", created_at: "2026-12-01T19:10:11.123Z", unknown_field: "future value" },
+        } } });
+        render(<PurchaseOrderDeletionAuditDetail id={row.id} />);
+        expect(screen.getByText("Draf")).toBeTruthy();
+        expect(screen.getByText("Belum Dibayar")).toBeTruthy();
+        expect(screen.getByText("2801.031")).toBeTruthy();
+        expect(screen.queryByText("future value")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /Rincian dokumen/ }));
+        expect(screen.getByText("future value")).toBeTruthy();
+        expect(screen.getByText(/123 WIB/).getAttribute("datetime")).toBe("2026-12-01T19:10:11.123Z");
+    });
+
+    test("retains the legacy warning and a missing snapshot without exposing a restore action", () => {
+        result.mockReturnValue({ data: { ...row, snapshot: null, category: null, supplier_name: null, reason: null } });
+        render(<PurchaseOrderDeletionAuditDetail id={row.id} />);
+        expect(screen.getByText(/Audit lama tanpa kategori/)).toBeTruthy();
+        expect(screen.getByText("Isi draf tidak tercatat.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Pulihkan|Hapus|Simpan/ })).toBeNull();
+    });
+
+    test("an unavailable record offers a safe return and hides the previous content", () => {
+        result.mockReturnValue({ isError: true, data: row });
+        render(<PurchaseOrderDeletionAuditDetail id={row.id} />);
+        expect(screen.getByRole("alert")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Kembali ke riwayat" })).toBeTruthy();
+        expect(screen.queryByText(row.actor_email)).toBeNull();
     });
 });

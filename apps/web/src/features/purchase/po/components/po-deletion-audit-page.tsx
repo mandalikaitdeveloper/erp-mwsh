@@ -2,9 +2,9 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Eye, LockKeyhole, RefreshCw, Search } from "lucide-react";
+import { ArrowLeft, Eye, LockKeyhole, RefreshCw, Search } from "lucide-react";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
-import type { QueryPurchaseOrderDeletionAuditDTO, ResponsePurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
+import { QueryPurchaseOrderDeletionAuditSchema, type QueryPurchaseOrderDeletionAuditDTO, type ResponsePurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,10 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { parseListSearch } from "@/lib/list-search";
 import { formatNumber } from "@/lib/utils";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
 import { poPermission } from "../po-permissions";
+import { AuditSnapshot } from "./po-deletion-audit-snapshot";
 import { deletionAuditQueries } from "../po-deletion-audit.queries";
 
 type Audit = ResponsePurchaseOrderDeletionAuditDTO;
@@ -201,25 +203,46 @@ export function PurchaseOrderDeletionAuditPage({ search }: { search: QueryPurcha
     );
 }
 
-type Snapshot = Exclude<ResponsePurchaseOrderDeletionAuditDTO["snapshot"], undefined>;
-const labels: Record<string, string> = { po: "Dokumen PO", items: "Bahan baku", charges: "Biaya tambahan", payment_terms: "Termin pembayaran", changes: "Riwayat perubahan", approvals: "Riwayat approval", category: "Kategori", supplier_name: "Supplier", rm_name_snapshot: "Nama bahan", rm_code_snapshot: "Kode bahan", rm_uom_snapshot: "Satuan", ordered_qty: "Jumlah pesanan", unit_price: "Harga satuan", notes: "Catatan", allocations: "Alokasi" };
-
-function SnapshotValue({ value }: { value: Snapshot }) {
-    if (value === null || typeof value !== "object") return <span className="whitespace-pre-wrap break-words text-sm">{value === null ? "—" : String(value)}</span>;
-    if (Array.isArray(value)) return value.length ? <div className="flex flex-col gap-3">{value.map((entry, index) => <div key={index} className="rounded-md border border-border p-3"><SnapshotValue value={entry} /></div>)}</div> : <span className="text-sm text-muted-foreground">Tidak ada data</span>;
-    return <dl className="grid gap-2">{Object.entries(value).map(([key, entry]) => <div key={key} className="grid gap-1 border-b border-border py-2 md:grid-cols-[12rem_1fr]"><dt className="break-words text-xs font-bold text-muted-foreground">{labels[key] ?? key.replaceAll("_", " ")}</dt><dd className="min-w-0"><SnapshotValue value={entry} /></dd></div>)}</dl>;
-}
-
 export function PurchaseOrderDeletionAuditDetail({ id }: { id: string }) {
-    usePageTitle("Detail Draft Terhapus");
+    usePageTitle("Detail Draf Terhapus");
     const query = useQuery(deletionAuditQueries.detail(id));
-    if (query.isPending) return <TableSkeleton />;
-    if (query.isError) return <p role="alert" className="text-destructive">Riwayat tidak tersedia atau Anda tidak memiliki akses.</p>;
+    const back = (
+        <Link to="/purchase/po/deleted-drafts" search={(previous) => parseListSearch(QueryPurchaseOrderDeletionAuditSchema, previous)}
+            className="inline-flex min-h-9 w-fit items-center gap-1.5 text-xs font-semibold text-primary hover:underline max-lg:min-h-11">
+            <ArrowLeft className="size-4" aria-hidden="true" />Kembali ke riwayat
+        </Link>
+    );
+    if (query.isPending) return <>{back}<TableSkeleton /></>;
+    if (query.isError) return <>{back}<p role="alert" className="text-destructive">Riwayat tidak tersedia atau Anda tidak memiliki akses.</p></>;
     const audit = query.data;
-    return <div className="flex w-full flex-col gap-5">
-        <Link to="/purchase/po/deleted-drafts" search={{ page: 1, take: 20 }} className="text-sm text-info hover:underline">← Kembali ke riwayat</Link>
-        <div><h1 className="break-words text-2xl font-bold tracking-tight">{audit.po_number ?? audit.po_slug}</h1><p className="text-sm text-muted-foreground">Snapshot draft versi {audit.po_version} sebelum dihapus — hanya baca.</p></div>
-        <div className="rounded-md border border-border bg-card p-4 text-sm"><p>Dihapus oleh: {audit.actor_email}</p><p>Waktu: {audit.created_at.toLocaleString("id-ID")}</p><p className="whitespace-pre-wrap">Catatan: {audit.reason ?? "Tidak diisi"}</p>{audit.category === null && <p className="mt-2 text-warning">Audit lama tanpa kategori tersimpan; hanya tersedia untuk akun sistem.</p>}</div>
-        <section aria-label="Isi draft sebelum dihapus" className="rounded-md border border-border bg-card p-4"><h2 className="mb-3 font-bold">Isi draft sebelum dihapus</h2><SnapshotValue value={audit.snapshot ?? null} /></section>
-    </div>;
+    return (
+        <div className="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
+            <header className="border-b bg-card px-4 pb-4 pt-1">
+                {back}
+                <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-semibold tracking-tight max-sm:text-xl">{audit.po_number ?? audit.po_slug}</h1>
+                    <ReadOnly />
+                    <span className="text-xs text-muted-foreground">Versi {audit.po_version} sebelum dihapus</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <span className="text-[13px] font-semibold">{audit.supplier_name ?? "Supplier tidak tercatat"}</span>
+                    <AuditCategory category={audit.category} />
+                </div>
+            </header>
+            <section className="rounded-md border bg-card" aria-label="Penghapusan draf">
+                <h2 className="border-b px-4 py-3 text-base font-semibold">Penghapusan draf</h2>
+                <dl className="grid gap-3 p-4 text-[13px] sm:grid-cols-2 lg:grid-cols-3 [&_dt]:mb-0.5 [&_dt]:text-xs [&_dt]:text-muted-foreground">
+                    <div><dt>Kode draf PO</dt><dd>{audit.po_slug}</dd></div>
+                    <div><dt>Dihapus oleh</dt><dd>{audit.actor_email}</dd></div>
+                    <div><dt>Waktu hapus</dt><dd><DeletedAt date={audit.created_at} /></dd></div>
+                </dl>
+                <p className="mx-4 whitespace-pre-wrap border-t py-3 text-[13px]">Catatan: {audit.reason ?? "Tidak diisi"}</p>
+                {audit.category === null && <p className="mx-4 mb-3 text-xs text-warning">Audit lama tanpa kategori tersimpan. Hanya akun sistem yang dapat melihatnya.</p>}
+            </section>
+            <section aria-label="Isi draf sebelum dihapus">
+                <h2 className="mb-2 text-base font-semibold">Isi draf sebelum dihapus</h2>
+                <AuditSnapshot key={id} snapshot={audit.snapshot} />
+            </section>
+        </div>
+    );
 }
