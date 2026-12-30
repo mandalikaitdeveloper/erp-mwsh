@@ -26,6 +26,15 @@ describe("DataTablePagination", () => {
         expect(screen.getByText("120")).toBeDefined();
     });
 
+    it("shows no rows on an expired page and goes back to the last available page", () => {
+        const onPageChange = vi.fn();
+        render(<DataTablePagination page={7} take={25} total={50} onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);
+        expect(screen.getByText("0-0")).toBeDefined();
+        expect(screen.getByText(pageIndicator("— / 2"))).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Halaman sebelumnya" }));
+        expect(onPageChange).toHaveBeenCalledWith(2);
+    });
+
     it("renders 0-0 when total is 0 and disables navigation", () => {
         render(
             <DataTablePagination

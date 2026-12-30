@@ -37,8 +37,9 @@ export function DataTablePagination({
     const totalPages = listPageCount(total, take);
     const capped = totalCapped ?? isListWindowCapped(total, take);
     const totalText = totalCapped === true ?`${formatNumber(MAX_LIST_WINDOW)}+` : formatNumber(total);
-    const startItem = total === 0 ? 0 : (page - 1) * take + 1;
-    const endItem = Math.min(total, page * take);
+    const expired = page > totalPages;
+    const startItem = total === 0 || expired ? 0 : (page - 1) * take + 1;
+    const endItem = expired ? 0 : Math.min(total, page * take);
     const sizes = Array.from(new Set([...pageLength, take])).sort((a, b) => a - b);
 
     return (
@@ -87,7 +88,7 @@ export function DataTablePagination({
 
                 <div className="flex items-center gap-1.5">
                     <div className="flex h-7 items-center justify-center rounded-md bg-muted/50 px-2.5 text-xs font-bold tabular-nums text-foreground">
-                        {page} <span className="mx-1.5 font-normal text-muted-foreground">/</span>{" "}
+                        {expired ? "—" : page} <span className="mx-1.5 font-normal text-muted-foreground">/</span>{" "}
                         {totalPages}
                     </div>
 
@@ -107,7 +108,7 @@ export function DataTablePagination({
                             size="icon"
                             className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
                             aria-label="Halaman sebelumnya"
-                            onClick={() => onPageChange(page - 1)}
+                            onClick={() => onPageChange(Math.min(page - 1, totalPages))}
                             disabled={page <= 1 || total === 0}
                         >
                             <ChevronLeft size={14} />
