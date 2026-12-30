@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase, apps/web/src/components/ui/table/data.tsx
 Skill: frontend-security-review
 Findings: F3 obscured the warning for a failed background read. F4 confused an invalid page with an empty inbox.
 Remediation: Show retry below the header. Distinguish an expired page from no approvals.
-Re-review: Cached reads retain typed input. Access errors remove the editor. Both filtered and unfiltered expired pages keep the count.
+Re-review: security-quality: PASS (164 changed files, 1 security scope(s))
 Status: PASS
 
 ### Coverage (owasp.md)
