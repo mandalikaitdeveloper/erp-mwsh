@@ -108,3 +108,20 @@ The editor ignored the publication mode. Forward reopened a discard prompt. The 
 
 Use the current detail publication dialog after saving. Keep policy revision checks, idempotency, retries and authorization on the existing paths.
 Simulate all purchase writes. Do not change the API or publish the branch.
+
+### Local review evidence
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| task | R1 | codex:gpt-6 | 67d9ac584 → 1dbdd7211 | Web UI tests | 0 | 234 tests passed after reproducing the lost input, concurrent actions, publication mismatch and navigation during a pending write. |
+| task | R2 | codex:gpt-6 | 1dbdd7211 → cd28ace83 | Web logic and UI tests | 0 | Five guard tests and 60 UI tests passed after reproducing the Forward prompt and search mismatch. |
+| task | R1 | codex:gpt-6 | cd28ace83 → a40400381 | Web UI tests | 0 | 259 affected tests passed. A new publication test checks the saved version, policy revision, signed file and replacement of the create URL. |
+| self-review FE | R3 | codex:gpt-6 | a40032685 → a40400381 | Local Chromium | 0 | The note stayed locked. Double click sent one create request. Forward restored history and retained input. The inbox named the supported fields. |
+| verify | R3 | codex:gpt-6 | cd28ace83 → a40400381 | Web gate, final check and production build | 0 | 8,262 logic tests passed with six existing skips. The final check passed 13 architecture tests and typecheck. Four unrelated warnings remain. |
+| security | R3 | codex:gpt-6 | a40400381 → 1a190d819 | verify-greps and check:security | 0 | No grep hits. [Security review](../reviews/2026-12-30-po-review-fixes-fe-security.md) passed for 102 files and one scope. |
+| verify | R3 | codex:gpt-6 | cd28ace83 | Web UI suite with seven workers | 0 | 7,981 tests passed in 529 files. The final targeted run above also covers the new create URL test. |
+
+All browser purchase writes used intercepted responses. The publication check simulated a valid disabled policy with its corresponding revision.
+The dialog required a signed document. Cancel returned to detail without a submit. The footer fit widths of 320, 390, 768 and 1440 pixels.
+The UI suite ran on a 14-core host with initial load averages of 4.55, 3.18 and 2.65.
+The local hand-off excludes backend changes, live PO decisions and remote publication.
