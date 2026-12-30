@@ -172,6 +172,16 @@ describe("Ganti Supplier page: whole draft", () => {
         }
     });
 
+    test("only a part of the lines says that they move to another draft (BR2)", async () => {
+        const text = "Item yang dipilih akan pindah ke draft PO lain. Item lainnya tetap di PO ini.";
+        const { unmount } = view(["poi-botol"]);
+        expect(await screen.findByText(text)).toBeTruthy();
+        unmount();
+        view();
+        await screen.findByRole("checkbox", { name: "Semua baris (3)" });
+        expect(screen.queryByText(text)).toBeNull();
+    });
+
     test("no linked supplier shows the empty state of ui.md", async () => {
         optionsMock.mockResolvedValue(options([], 3));
         view();
