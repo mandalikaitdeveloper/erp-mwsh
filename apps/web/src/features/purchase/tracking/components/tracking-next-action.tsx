@@ -22,17 +22,14 @@ export function TrackingNextAction({ row, search }: TrackingNextActionProps) {
         : has(TRACKING_READ) && hasAny(TRACKING_REQUIRED_ANY);
     if (!reachable) return null;
     const label = TRACKING_NEXT_ACTION_LABELS[action];
+    const link = action === "COMPLETE_PACKING_LIST" || action === "CREATE_DELIVERY"
+        ? <Link to="/purchase/delivery/$poSlug" params={{ poSlug: row.slug }} search={deliveryDetailSearchForItem(undefined, search.category)}>{label}</Link>
+        : action === "DECIDE_REJECT_FOLLOWUP"
+          ? <Link to="/purchase/po/$slug" params={{ slug: row.slug }}>{label}</Link>
+          : <Link to="/purchase/tracking/$poSlug" params={{ poSlug: row.slug }} search={search}>{label}</Link>;
     return (
-        <Button asChild variant="outline" size="sm" className="whitespace-nowrap">
-            <NextActionLink action={action} row={row} search={search}>{label}</NextActionLink>
+        <Button asChild variant="outline" size="sm" className="h-11 bg-card px-2 text-xs text-primary lg:h-8 lg:text-[11px]">
+            {link}
         </Button>
     );
-}
-
-function NextActionLink({ action, row, search, children }: TrackingNextActionProps & { action: NonNullable<ResponsePurchaseTrackingRowDTO["next_action"]>; children: string }) {
-    if (action === "COMPLETE_PACKING_LIST" || action === "CREATE_DELIVERY") {
-        return <Link to="/purchase/delivery/$poSlug" params={{ poSlug: row.slug }} search={deliveryDetailSearchForItem(undefined, search.category)}>{children}</Link>;
-    }
-    if (action === "DECIDE_REJECT_FOLLOWUP") return <Link to="/purchase/po/$slug" params={{ slug: row.slug }}>{children}</Link>;
-    return <Link to="/purchase/tracking/$poSlug" params={{ poSlug: row.slug }} search={search}>{children}</Link>;
 }
