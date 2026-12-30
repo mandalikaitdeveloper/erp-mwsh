@@ -7,13 +7,14 @@ import type {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { TrackingSectionCard } from "./tracking-section-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatOptionalTrackingQuantity, formatTrackingQuantity, UNAVAILABLE } from "../tracking-format";
 import { trackingItemLabel } from "../tracking-item-display";
 import { formatQuantity } from "@/lib/utils";
 
 const HEADERS = ["Item", "Dipesan", "Belum Dikirim", "Dalam Perjalanan", "Diterima", "Outstanding", "Belum Diputuskan", "HOLD", "GOOD", "REJECT", "Belum Terpenuhi Baik"] as const;
+const ITEM_CELL = "sticky left-0 z-10 min-w-32 max-w-32 border-r whitespace-normal [overflow-wrap:anywhere] sm:min-w-44 sm:max-w-64";
 const NUMBER_CELL = "text-right tabular-nums";
 
 const quantity = (value: number | null | undefined): string => (value === null || value === undefined ? UNAVAILABLE : formatQuantity(value));
@@ -57,44 +58,41 @@ export type TrackingDeliveryQcSectionProps = {
 /** Section `Pengiriman dan QC` of the PO Tracking object page (PU4 BR14, BR15, BR17). It comes with the detail: no read of its own. */
 export function TrackingDeliveryQcSection({ poSlug, items, totals, pendingRejectFollowupCount }: TrackingDeliveryQcSectionProps) {
     return (
-        <Card className="rounded-md border-border shadow-none">
-            <CardHeader><h2 className="text-sm font-bold text-foreground">Pengiriman dan QC</h2></CardHeader>
-            <CardContent className="flex flex-col gap-4">
-                {pendingRejectFollowupCount > 0 && (
-                    <Alert className="border-info/25 bg-info/10 text-info">
-                        <Info className="size-4" aria-hidden="true" />
-                        <AlertDescription className="flex flex-col items-start gap-3 text-info sm:flex-row sm:items-center sm:justify-between">
-                            <span>{pendingRejectFollowupCount} tindak lanjut REJECT menunggu keputusan Purchasing.</span>
-                            <Button asChild variant="outline" size="sm" className="shrink-0">
-                                <Link to="/purchase/po/$slug" params={{ slug: poSlug }}>Buka PO</Link>
-                            </Button>
-                        </AlertDescription>
-                    </Alert>
-                )}
-                <Table aria-label="Pengiriman dan QC" className="text-xs">
-                    <TableHeader>
-                        <TableRow>
-                            {HEADERS.map((header, index) => <TableHead key={header} className={index === 0 ? undefined : "text-right"}>{header}</TableHead>)}
+        <TrackingSectionCard label="Pengiriman dan QC" contentClassName="flex min-w-0 flex-col gap-4 px-0">
+            {pendingRejectFollowupCount > 0 && (
+                <Alert className="rounded-none border-info/25 bg-info/10 text-info">
+                    <Info className="size-4" aria-hidden="true" />
+                    <AlertDescription className="flex flex-col items-start gap-3 text-info sm:flex-row sm:items-center sm:justify-between">
+                        <span>{pendingRejectFollowupCount} tindak lanjut REJECT menunggu keputusan Purchasing.</span>
+                        <Button asChild variant="outline" size="sm" className="shrink-0">
+                            <Link to="/purchase/po/$slug" params={{ slug: poSlug }}>Buka PO</Link>
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+            <Table aria-label="Pengiriman dan QC" className="text-xs [&_th]:bg-muted [&_td]:px-2 [&_td]:py-2 [&_td]:text-xs [&_th]:px-2">
+                <TableHeader>
+                    <TableRow>
+                        {HEADERS.map((header, index) => <TableHead key={header} scope="col" className={index === 0 ? ITEM_CELL : "text-right max-sm:max-w-32 max-sm:whitespace-normal"}>{header}</TableHead>)}
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {items.map((item) => (
+                        <TableRow key={item.slug}>
+                            <TableCell className={`${ITEM_CELL} bg-card font-semibold`}>{trackingItemLabel(item)}</TableCell>
+                            <TableCell className={NUMBER_CELL}>{formatTrackingQuantity(item.net_ordered_qty, item.unit)}</TableCell>
+                            <QuantityCells row={item} />
                         </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {items.map((item) => (
-                            <TableRow key={item.slug}>
-                                <TableCell className="whitespace-normal font-semibold">{trackingItemLabel(item)}</TableCell>
-                                <TableCell className={NUMBER_CELL}>{formatTrackingQuantity(item.net_ordered_qty, item.unit)}</TableCell>
-                                <QuantityCells row={item} />
-                            </TableRow>
-                        ))}
-                        {totals.map((entry) => (
-                            <TableRow key={`total:${entry.unit ?? ""}`} className="bg-muted/50 font-bold">
-                                <TableCell>{entry.unit ? `Total ${entry.unit}` : "Total"}</TableCell>
-                                <TableCell className={NUMBER_CELL}>{formatOptionalTrackingQuantity(entry.ordered_qty, null)}</TableCell>
-                                <QuantityCells row={entry} />
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            </CardContent>
-        </Card>
+                    ))}
+                    {totals.map((entry) => (
+                        <TableRow key={`total:${entry.unit ?? ""}`} className="bg-muted/50 font-bold">
+                            <TableCell className={`${ITEM_CELL} bg-muted`}>{entry.unit ? `Total ${entry.unit}` : "Total"}</TableCell>
+                            <TableCell className={NUMBER_CELL}>{formatOptionalTrackingQuantity(entry.ordered_qty, null)}</TableCell>
+                            <QuantityCells row={entry} />
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </TrackingSectionCard>
     );
 }

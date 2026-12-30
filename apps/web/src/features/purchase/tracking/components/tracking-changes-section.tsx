@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { TrackingSectionCard } from "./tracking-section-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTrackingChanges } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
@@ -14,11 +14,12 @@ const TAKE = 10;
 
 export type TrackingChangesSectionProps = {
     poSlug: string;
+    compact?: boolean;
     /** Names for the item and shipment slugs of the journal snapshots. */
     labels: TrackingChangeLabels;
 };
 
-export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectionProps) {
+export function TrackingChangesSection({ poSlug, labels, compact = false }: TrackingChangesSectionProps) {
     const [page, setPage] = useState(1);
     const query = useTrackingChanges(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
@@ -26,9 +27,7 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     const terminal = query.isError && isTerminalTrackingError(query.error);
 
     return (
-        <Card className="rounded-md border-border shadow-none">
-                <CardHeader><h2 className="text-sm font-bold text-foreground">Riwayat Perubahan</h2></CardHeader>
-                <CardContent className="flex flex-col gap-3">
+        <TrackingSectionCard label="Riwayat Perubahan" compact={compact} contentClassName={compact ? "flex flex-col gap-3 p-3 sm:p-5" : "flex flex-col gap-3"}>
             {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
@@ -50,7 +49,6 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Perubahan sebelumnya" nextLabel="Perubahan berikutnya" />
                 </>
             )}
-                </CardContent>
-        </Card>
+        </TrackingSectionCard>
     );
 }

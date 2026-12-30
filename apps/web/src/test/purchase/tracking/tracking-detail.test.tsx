@@ -449,6 +449,8 @@ describe("AC39: PO Tracking object page header", () => {
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
         const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
         expect(links.map((link) => link.textContent)).toEqual(["Item PO", "Keterangan", "Riwayat Perubahan"]);
+        expect(links[0].getAttribute("aria-current")).toBe("location");
+        expect(screen.getByRole("button", { name: "Pilih bagian, Item PO" })).toBeTruthy();
         expect(links.map((link) => link.getAttribute("href"))).toEqual(["#tracking-items", "#tracking-remark", "#tracking-changes"]);
     });
 });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CircleAlert } from "lucide-react";
 import type { ResponsePurchaseTrackingBatchDTO, ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { TrackingSectionCard } from "./tracking-section-card";
 import { TrackingItemCard } from "./tracking-item-card";
 import type { TrackingStatusNotice } from "./tracking-status-notice";
 
@@ -30,49 +30,48 @@ export function TrackingItemList({ detail, view, writable, onEditBatch, onShip, 
     const [notice, setNotice] = useState<TrackingStatusNotice | null>(null);
     const [reloading, setReloading] = useState(false);
     return (
-        <Card className="rounded-md border-border shadow-none">
-            <CardHeader><h2 className="text-sm font-bold text-foreground">Item PO</h2></CardHeader>
-            <CardContent className="space-y-3">
-                {notice !== null && (
-                    <div role="alert" className="flex items-start gap-3 rounded-md border border-warning/25 bg-warning/10 p-3 text-warning">
-                        <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
-                        <div className="flex flex-col items-start gap-2">
-                            <p className="text-sm font-bold">{notice.message}</p>
-                            {notice.reload && onReload && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={reloading}
-                                    onClick={() => {
-                                        setReloading(true);
-                                        void onReload().then(() => setNotice(null), () => undefined).finally(() => setReloading(false));
-                                    }}
-                                >
-                                    Muat ulang
-                                </Button>
-                            )}
-                        </div>
+        <TrackingSectionCard label="Item PO" compact={view === "production"}
+            action={view === "production" && <span className="text-xs text-muted-foreground">{detail.items.length} item</span>}
+            contentClassName={view === "production" ? "space-y-3 px-0" : "space-y-3"}>
+            {notice !== null && (
+                <div role="alert" className="flex items-start gap-3 rounded-md border border-warning/25 bg-warning/10 p-3 text-warning">
+                    <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+                    <div className="flex flex-col items-start gap-2">
+                        <p className="text-sm font-bold">{notice.message}</p>
+                        {notice.reload && onReload && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={reloading}
+                                onClick={() => {
+                                    setReloading(true);
+                                    void onReload().then(() => setNotice(null), () => undefined).finally(() => setReloading(false));
+                                }}
+                            >
+                                Muat ulang
+                            </Button>
+                        )}
                     </div>
-                )}
-                <ul aria-label="Item PO" className="m-0 flex list-none flex-col gap-3 p-0">
-                    {detail.items.map((item) => (
-                        <TrackingItemCard
-                            key={item.slug}
-                            detail={detail}
-                            item={item}
-                            view={view}
-                            writable={writable}
-                            canShip={canShip}
-                            onEditBatch={onEditBatch}
-                            onShip={onShip}
-                            onNotice={setNotice}
-                            onReload={onReload}
-                            blocked={notice?.reload === true}
-                        />
-                    ))}
-                </ul>
-            </CardContent>
-        </Card>
+                </div>
+            )}
+            <ul aria-label="Item PO" className={view === "production" ? "@container m-0 list-none divide-y p-0" : "m-0 flex list-none flex-col gap-3 p-0"}>
+                {detail.items.map((item) => (
+                    <TrackingItemCard
+                        key={item.slug}
+                        detail={detail}
+                        item={item}
+                        view={view}
+                        writable={writable}
+                        canShip={canShip}
+                        onEditBatch={onEditBatch}
+                        onShip={onShip}
+                        onNotice={setNotice}
+                        onReload={onReload}
+                        blocked={notice?.reload === true}
+                    />
+                ))}
+            </ul>
+        </TrackingSectionCard>
     );
 }

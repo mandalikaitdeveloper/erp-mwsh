@@ -9,6 +9,7 @@ import type { ObjectPageSectionLink } from "@/components/layout/object-page";
 type Props = {
     sections: readonly ObjectPageSectionLink[];
     identity: ReactNode;
+    navigationLabel?: string;
     actions?: ReactNode | ((section?: string) => ReactNode);
     total?: ReactNode;
     editing?: boolean;
@@ -16,7 +17,7 @@ type Props = {
     facts?: (more: boolean) => ReactNode;
 };
 
-export function PoDetailNavigation({ sections, identity, actions, total, facts, editing = false, initialSection }: Props) {
+export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagian PO", actions, total, facts, editing = false, initialSection }: Props) {
     const hasFacts = !!facts;
     const ref = useRef<HTMLElement>(null);
     const [active, setActive] = useState<string>();
@@ -140,7 +141,7 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts, 
                 {typeof actions === "function" ? actions(active) : actions}
             </div>
             {facts && <div hidden={compact} className="max-h-[40dvh] overflow-y-auto">{facts(more)}</div>}
-            <nav aria-label="Bagian PO" className="flex items-center gap-1 border-t border-muted">
+            <nav aria-label={navigationLabel} className="flex items-center gap-1 border-t border-muted">
                 <div className="hidden min-w-0 flex-1 gap-5 overflow-x-auto md:flex xl:gap-7" onKeyDown={(event) => {
                     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                     const links = Array.from(event.currentTarget.querySelectorAll("a"));
