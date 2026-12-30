@@ -97,3 +97,16 @@ Keep the desktop column order, unit conversions, finish indicators, payment stat
 | T6 | fe | FE | Verification | Web and local evidence | frontend-security-review, frontend-verify | Compare local views and run the tracking tests, web checks and security scan. Hand off before push. | T5 |
 
 Continue with the same local FE assignment. Do not create GitHub issues or change the PR.
+
+### PO Tracking detail
+
+The user requested SAP Fiori for both lists and the tracking detail. The request covers the two proposed list layouts above.
+Apply the same assignment, local finish and verification to the following detail extension on approval.
+Keep one card per item (IP-AC9). Preserve PO Delivery, permissions, batch actions, forms, quantities and unit grouping.
+Use the Object Page header for identity, status, section anchors and totals. Show item identity, progress and actions in aligned groups.
+On a tablet, align measures across each item. On a phone, stack the groups and keep tap targets accessible.
+Keep ETA, shipment and QC, notes and changes reachable. Preserve the originating tab and filters on return.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T7 | fe | FE | Detail | Tracking detail header, totals, items, section presentation and tests | sap-fiori, frontend-ui, frontend-testing | Check responsive layouts, focus, unit groups, batches, read-only access, return and PO Delivery compatibility. IP-AC9, DS-F03. | T5 |
