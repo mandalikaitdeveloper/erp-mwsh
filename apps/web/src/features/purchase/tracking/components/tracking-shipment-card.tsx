@@ -1,3 +1,4 @@
+import { Eye, Pencil } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
 function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipmentDTO }) {
     const statusTone = shipment.arrived_on !== null ? TRACKING_STATUS_PILL_CLASSES.success : shipment.is_shipped ? TRACKING_STATUS_PILL_CLASSES.info : TRACKING_STATUS_PILL_CLASSES.neutral;
     return (
-        <div className="max-sm:order-last max-sm:w-full flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:w-full">
             <span className={`${PILL} ${statusTone}`}>{statusOf(shipment)}</span>
             {shipment.overdue_days !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>Terlambat {shipment.overdue_days} hari</span>}
             {shipment.missing_eta && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.neutral}`}>{TRACKING_MISSING_ETA_LABEL}</span>}
@@ -104,14 +105,23 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
                     <span className="text-xs text-muted-foreground">{shipment.transport_method}</span>
                 </div>
                 <ShipmentStatus shipment={shipment} />
-                <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 [&_a]:h-auto [&_a]:min-h-8 [&_a]:whitespace-normal">
+                <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full [&_a]:h-auto [&_a]:min-h-8 [&_a]:whitespace-normal">
                     {shipment.qc_incoming && canOpenIncoming && (
                         <Button asChild variant="outline" size="sm">
                             <Link to="/qc/incoming/$slug" params={{ slug: shipment.qc_incoming.slug }} aria-label={`Buka dokumen QC ${shipment.qc_incoming.code}`}>{shipment.qc_incoming.code}</Link>
                         </Button>
                     )}
                     {/* After `Terima Fisik` a writer still edits the transport, the reference, and the note; the sheet locks the rest. */}
-                    <Button type="button" variant="outline" size="sm" aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(shipment.slug)}>{canWrite ? "Ubah" : "Lihat"}</Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="border-primary bg-card text-primary hover:bg-primary/10 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary max-sm:w-full"
+                        aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`}
+                        onClick={() => onOpenShipment(shipment.slug)}
+                    >
+                        {canWrite ? <Pencil aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                        {canWrite ? "Ubah Pengiriman" : "Lihat Pengiriman"}
+                    </Button>
                 </div>
             </header>
             <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5 [&_dd]:mt-0.5 [&_dd]:font-semibold">

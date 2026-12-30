@@ -62,13 +62,15 @@ describe("shipment cards without Tandai Tiba (BR9, AC13)", () => {
 
     test("opens Ubah for a writer and Lihat for a reader", () => {
         view(WITH_QC);
-        fireEvent.click(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" }));
+        const edit = screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" });
+        expect(edit.textContent).toBe("Ubah Pengiriman");
+        fireEvent.click(edit);
         expect(onOpenShipment).toHaveBeenCalledWith("ship-open");
     });
 
     test("shows Lihat when the user can only read", () => {
         view(READER_PERMISSIONS, false);
-        expect(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0003" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0003" }).textContent).toBe("Lihat Pengiriman");
     });
 });
 
