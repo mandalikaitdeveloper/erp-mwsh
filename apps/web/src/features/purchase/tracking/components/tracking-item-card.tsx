@@ -99,7 +99,7 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
                     {item.cancelled_qty > 0 && <span className="text-[11px] text-muted-foreground">Dibatalkan {formatTrackingQuantity(item.cancelled_qty, item.unit)}</span>}
                 </div>
             </div>
-            <TrackingProgressBar item={item} compact />
+            <TrackingProgressBar item={item} />
             {hasActions && (
                 <div className="flex min-w-0 flex-col gap-2 @2xl:col-span-full @2xl:flex-row @2xl:items-center @2xl:justify-between @5xl:col-span-1 @5xl:flex-col @5xl:items-stretch @5xl:border-l @5xl:pl-4">
                     {production && batches.length === 0 && <ProductionPart item={item} />}

@@ -52,6 +52,17 @@ describe("Section Pengiriman dan QC", () => {
         expect(help.getAttribute("aria-expanded")).toBe("false");
     });
 
+    test("groups the cancellation explanation by unit and takes the net quantities from the response", () => {
+        renderSection({}, {
+            items: [item({ ordered_qty: 10500, cancelled_qty: 500 }),
+                item({ slug: "item-b", ordered_qty: 10050, cancelled_qty: 50 }),
+                item({ slug: "item-c", unit: "kg", ordered_qty: 10025, cancelled_qty: 25 })],
+            totals: [totalOf({ ordered_qty: 20000 }), totalOf({ unit: "kg" })],
+        });
+        expect(screen.getByText("20.000 pcs neto").closest("p")?.textContent).toBe("20.550 dipesan− 550 dibatalkan=20.000 pcs neto");
+        expect(screen.getByText("10.000 kg neto").closest("p")?.textContent).toBe("10.025 dipesan− 25 dibatalkan=10.000 kg neto");
+    });
+
     test("keeps units, the selected group and expanded items across layout changes", () => {
         let resize: (width: number) => void = () => {};
         vi.stubGlobal("ResizeObserver", class {

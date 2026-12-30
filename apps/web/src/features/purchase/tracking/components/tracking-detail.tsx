@@ -208,7 +208,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                 </div>
             )}
 
-            <TrackingTotalsTiles items={detail.items} compact />
+            <TrackingTotalsTiles items={detail.items} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
                 <TrackingItemList
@@ -237,7 +237,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
             {view === "production" && <ObjectPageSection id="tracking-remark" label="Keterangan"><TrackingRemarkSection remark={detail.remark ?? null} canEdit={writable} onEdit={() => setRemarkOpen(true)} /></ObjectPageSection>}
 
             {view === "delivery" && <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable && pendingShipment === null} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => onShipmentEditorChange(slug ? { shipmentSlug: slug } : {})} savedRefreshFailed={savedRefreshFailed} savedRefreshRetrying={savedRefreshRetrying} onRetrySavedRefresh={onRetrySavedRefresh} /></ObjectPageSection>}
-            <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection compact poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
+            <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
             {view === "production" && editing && (
                 <TrackingBatchDialog

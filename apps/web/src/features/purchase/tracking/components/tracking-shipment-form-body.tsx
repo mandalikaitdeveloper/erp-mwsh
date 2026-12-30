@@ -10,10 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { InputForm } from "@/components/ui/form/input";
-import { SelectForm } from "@/components/ui/form/select";
 import { Form } from "@/components/ui/form/main";
-import { TextareaForm } from "@/components/ui/form/text.area";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingShipment, type TrackingShipmentAttemptSlot } from "../use.tracking";
@@ -24,11 +21,7 @@ import { applyTrackingApiError } from "../tracking-form-errors";
 import { WAREHOUSE_MAIN_NOT_SET_MESSAGE, isQcDestinationNotAllowedError, isWarehouseMainNotSetError } from "../tracking-errors";
 import {
     changesExistingDate,
-    dateInputValue,
-    shipmentEtaView,
-    shipmentShipDay,
     shipmentSheetItems,
-    shipmentTransitDaysAvailable,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -39,18 +32,15 @@ import {
     type ShipmentFormValues,
 } from "../tracking-form.schema";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
-import { TrackingShipmentDateField } from "./tracking-shipment-date-field";
+import { TrackingShipmentFields, TrackingShipmentNote } from "./tracking-shipment-fields";
 import { TrackingShipmentDocuments } from "./tracking-shipment-documents";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TrackingShipmentSummary } from "./tracking-shipment-summary";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
-import { TRACKING_LEGACY_ETA_LABEL as LEGACY_ETA_LABEL, TRACKING_TRANSPORT_OPTIONS } from "../tracking.labels";
-import { formatTrackingDay } from "../tracking-format";
 import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, trackingShipmentFailureMessage, trackingShipmentOutcomeDescription, trackingShipmentSavedMessage as savedMessage } from "./tracking-shipment-outcome";
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
 export const RECEIVED_NOTE = "Sudah diterima QC. Hanya Metode, No. Referensi / BL, dan Catatan yang dapat diubah.";
-const REFERENCE_HINT = "Isi nomor BL bila ada. Nomor ini bisa dicari di PO Tracking dan PO Delivery.";
 
 export type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };
 
@@ -164,9 +154,6 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
     const watched = form.watch();
     // BR12: the note is required when a save changes an existing ship date or ETA, and for every change of a completed PO.
     const noteRequired = correction || changesExistingDate(watched, base.shipment);
-    // BR26: the ETA is read-only text, computed from the ship date and the transit days.
-    const etaView = shipmentEtaView(watched, base.shipment);
-    const shipDay = shipmentShipDay(base.shipment);
 
     const requestOpenChange = (nextOpen: boolean) => {
         if (nextOpen) { onOpenChange(true); return; }
@@ -349,46 +336,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                     {uncertain && <TrackingShipmentUncertainNotice description={outcomeDescription} checking={checkingData} onCheckData={() => void checkData()} />}
                     {received && <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">{RECEIVED_NOTE}</p>}
                     <fieldset disabled={locked} className="m-0 min-w-0 space-y-4 border-0 p-0 [&_label]:text-xs [&_label]:font-medium [&_label]:normal-case max-lg:[&_input]:min-h-11 max-lg:[&_button[role=combobox]]:min-h-11 max-lg:[&_button[aria-haspopup=dialog]]:min-h-11 [&_span.uppercase]:normal-case [&_span.uppercase]:text-xs [&_span.uppercase]:font-medium">
-                        <h2 className="mb-3 text-base font-semibold">Pengiriman</h2>
-                        <div className="grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-2 [&>div]:min-w-0">
-                            <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
-                            {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
-                            <InputForm control={form.control} name="reference" label="No. Referensi / BL" description={REFERENCE_HINT} maxLength={100} error={form.formState.errors.reference} />
-                            {/* BR39: a date picker until `Terima Fisik`. Old data without a ship date stays text. */}
-                            <TrackingShipmentDateField
-                                control={form.control}
-                                editable={!received && (isNew || shipDay !== "")}
-                                textDay={shipDay}
-                                minDay={dateInputValue(detail.po_date)}
-                                disabled={locked}
-                                error={form.formState.errors.shipped_on}
-                            />
-                            {shipmentTransitDaysAvailable(base.shipment) ? (
-                                <InputForm
-                                    control={form.control}
-                                    name="transit_days"
-                                    label="Lama Pengiriman (hari)"
-                                    inputMode="numeric"
-                                    maxLength={3}
-                                    disabled={received}
-                                    aria-invalid={form.formState.errors.transit_days ? true : undefined}
-                                    error={form.formState.errors.transit_days}
-                                />
-                            ) : (
-                                <div className="space-y-1.5">
-                                    <span className="block text-xs font-medium text-muted-foreground">Lama Pengiriman (hari)</span>
-                                    <p className="text-sm text-muted-foreground">Pengiriman lama tanpa tanggal kirim: lama pengiriman tidak dapat diisi.</p>
-                                </div>
-                            )}
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-background px-3 py-2 sm:col-span-2">
-                                <span className="block text-xs font-medium text-muted-foreground">ETA</span>
-                                <p data-testid="shipment-eta" className="flex flex-wrap items-center text-sm font-semibold tabular-nums">
-                                    {etaView.date === "" ? "—" : formatTrackingDay(etaView.date)}
-                                    {etaView.legacy && <>{" "}<span className="ml-1 text-muted-foreground">{LEGACY_ETA_LABEL}</span></>}
-                                </p>
-                                <p className="text-xs text-muted-foreground">ETA dihitung dari tanggal kirim dan lama pengiriman. Jika belum tiba setelah ETA, pengiriman terlambat.</p>
-                            </div>
-                        </div>
+                        <TrackingShipmentFields form={form} watched={watched} shipment={base.shipment}
+                            poDate={detail.po_date} received={received} locked={locked} />
 
                         <section aria-label="Item pengiriman" className="flex min-w-0 flex-col gap-3 border-t pt-4">
                             <h2 className="text-base font-semibold">Item PO</h2>
@@ -407,18 +356,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
 
                         <TrackingShipmentDocuments form={form} category={detail.category} saved={liveShipment} warehouses={warehouses} locked={received} disabled={locked} />
 
-                        <div className="flex flex-col gap-1">
-                            <TextareaForm
-                                control={form.control}
-                                name="note"
-                                label="Catatan"
-                                required={noteRequired}
-                                maxLength={500}
-                                placeholder="Tulis catatan pengiriman"
-                                error={form.formState.errors.note}
-                            />
-                            <p className="text-xs text-muted-foreground">Wajib jika Tanggal Kirim atau Lama Pengiriman diubah. Catatan menjadi alasan revisi ETA.</p>
-                        </div>
+                        <TrackingShipmentNote form={form} required={noteRequired} />
                     </fieldset>
 
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}

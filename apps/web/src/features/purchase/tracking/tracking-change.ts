@@ -60,8 +60,6 @@ export type TrackingChangeLabels = {
     incomings?: Record<string, string>;
 };
 
-export type TrackingChangeDescription = { title: string; subject: string | null; lines: string[] };
-
 type ChangeField = { label: string; before: string; after: string };
 
 type Snapshot = Record<string, unknown> | null;
@@ -156,11 +154,4 @@ export function trackingChangeDetails(change: ResponsePurchaseTrackingChangeDTO,
         fields.push({ label, before: formatValue(field, previous, labels), after: formatValue(field, next, labels) });
     }
     return { title: titleOf(change), subject: subjectOf(change, labels), fields };
-}
-
-/** PO Delivery keeps the existing single-line format, including initial values without a previous value. */
-export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO, labels?: TrackingChangeLabels): TrackingChangeDescription {
-    const { title, subject, fields } = trackingChangeDetails(change, labels);
-    const lines = fields.map(({ label, before, after }) => label + ": " + (change.before === null ? after : before + " → " + after));
-    return { title, subject, lines };
 }

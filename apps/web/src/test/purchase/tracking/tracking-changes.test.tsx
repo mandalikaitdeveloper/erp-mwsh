@@ -40,40 +40,47 @@ beforeEach(() => {
 });
 
 describe("TrackingChangesSection timeline (AC39)", () => {
-    test("AC39: the timeline shows the newest change first, each as a sentence with its user and its values", () => {
+    test("AC39: the timeline shows the newest change first, with its user and both values", () => {
         render(<TrackingChangesSection poSlug="po-a" labels={LABELS} />);
 
         expect(rows()).toHaveLength(2);
         expect(rows()[0]).toContain("Pengiriman diubah");
         expect(rows()[0]).toContain("Pengiriman: BL-001");
-        expect(rows()[0]).toContain("Tanggal tiba: 10 Nov 2026 → 12 Nov 2026");
+        fireEvent.click(screen.getByRole("button", { name: /Pengiriman diubah/ }));
+        const values = within(screen.getByRole("table", { name: "Perbandingan perubahan" }));
+        expect(values.getByText("Tanggal tiba")).toBeTruthy();
+        expect(values.getByText("10 Nov 2026")).toBeTruthy();
+        expect(values.getByText("12 Nov 2026")).toBeTruthy();
         expect(rows()[0]).toContain("buyer@test.local");
         expect(rows()[1]).toContain("Progres produksi diatur");
     });
 
-    test("AC39: the filter Pengiriman narrows the timeline to shipment changes, and Semua shows all again", () => {
+    test("AC39: the filter Pengiriman narrows the timeline to shipment changes, and Semua shows all again", async () => {
         render(<TrackingChangesSection poSlug="po-a" labels={LABELS} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Pengiriman" }));
-        expect(screen.getByRole("button", { name: "Pengiriman" }).getAttribute("aria-pressed")).toBe("true");
+        fireEvent.keyDown(screen.getByRole("button", { name: /Filter jenis/ }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Pengiriman/ }));
+        expect(screen.getByRole("button", { name: "Filter jenis, Pengiriman" })).toBeTruthy();
         expect(rows()).toHaveLength(1);
         expect(rows()[0]).toContain("Pengiriman diubah");
 
-        fireEvent.click(screen.getByRole("button", { name: "Semua" }));
+        fireEvent.keyDown(screen.getByRole("button", { name: /Filter jenis/ }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Semua/ }));
         expect(rows()).toHaveLength(2);
     });
 
-    test("AC39: the filter Item narrows the timeline to item changes", () => {
+    test("AC39: the filter Item narrows the timeline to item changes", async () => {
         render(<TrackingChangesSection poSlug="po-a" labels={LABELS} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Item" }));
+        fireEvent.keyDown(screen.getByRole("button", { name: /Filter jenis/ }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Item/ }));
         expect(rows()).toHaveLength(1);
         expect(rows()[0]).toContain("Progres produksi diatur");
     });
 });
 
 describe("PO Tracking change preview", () => {
-    const tracking = () => <TrackingChangesSection compact poSlug="po-a" labels={LABELS} />;
+    const tracking = () => <TrackingChangesSection poSlug="po-a" labels={LABELS} />;
     const batch = change({
         id: "1f2e3d4c-0000-4000-8000-000000000003", target: "PRODUCTION_BATCH",
         after: { batch_no: 2, po_item_slug: "item-a", quantity: 20 },
@@ -148,7 +155,7 @@ describe("PO Tracking change preview", () => {
         expect(rows()[0]).toContain("buyer@test.local");
         expect(rows()[0]).toContain("second@test.local");
         fireEvent.click(screen.getByRole("button", { name: "Perubahan berikutnya" }));
-        view.rerender(<TrackingChangesSection compact poSlug="po-b" labels={LABELS} />);
+        view.rerender(<TrackingChangesSection poSlug="po-b" labels={LABELS} />);
         expect(screen.getByText("Halaman 1 dari 2")).toBeTruthy();
     });
 });
