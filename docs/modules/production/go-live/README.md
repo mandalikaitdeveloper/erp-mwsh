@@ -176,7 +176,7 @@ In step 2, with its own discovery:
 Out of scope:
 - **Old documents.** No request, result, or BA of an old month comes into ERP.
 - **The deployments `flamboyan` and `performance`** (A1).
-- **The stock recap per Warehouse and the daily print.** They are part two of P9 and come later, as P7.
+- **The stock recap per Warehouse.** It is part two of P9 and comes later, as P7. No other daily print follows (user 2026-12-30).
 - **Outlet stock.** Outlets keep their own way.
 
 ## The tabs of the workbook
@@ -188,13 +188,13 @@ Out of scope:
 | `SIMULATION`, `Input_DB`, `Sheet14` | The stock check of P1, the proposal of P2 |
 | `BOM` | Resep (BOM), with the data of P0b |
 | `PRODUCTION`, `RETUR BIBIT` | Material requests and returns of oil (P2) |
-| `PRODUCTION WAREHOUSE`, `REKAP STOCK` | Stok RM and Stok FG: Daftar, Ringkasan, and Kartu Stok. A recap per Warehouse and flow comes with part two of P9 |
+| `PRODUCTION WAREHOUSE`, `REKAP STOCK` | Stok RM and Stok FG: Daftar, Ringkasan, and Kartu Stok. A recap per Warehouse and flow comes later (`docs/modules/warehouse/stock-recap/README.md`, on `feature/stock-recap`) |
 | `INCOMING` | PO, "Terima Fisik", QC, and `Penyerahan` |
 | `LOG ADJUSTMENT`, `ADJUSTMENT IN GP`, `GOOD ISSUE PRODUCT`, `SEND TO OTHERS` | BA (P8) |
 | `PRODUCTION OUTPUT` | Results (P3). The totals: Laporan Produksi, tab "Hasil" (Report BR2, BR10). The column "Masuk" of Ringkasan is not the output, because it also holds BAs and opname gains |
 | `OUTPUT REWORK`, `RETUR` | The rework, its total in "Hasil" (Report BR5), and Gudang Return per origin |
 | `REJECT PRODUCTION`, `REJECT SEPT` | Laporan Produksi, tab "Kemasan": per material, and per Bagian and kind (Report BR12, BR27) |
-| `STOCK DISCONTINUE`, `DISCONTINUE` | Stok RM, after the import of BR7. A filter for Discontinue comes with part two of P9 |
+| `STOCK DISCONTINUE`, `DISCONTINUE` | Stok RM, after the import of BR7. A filter for Discontinue comes with the same recap |
 | `FD`, `FORECASTING`, `BASE FORECASTING`, `FORECAST`, `FFO` | Forecast and Recommendation of ERP |
 | `FCST` | No place on the first day. The planned quantity will come from DRP (Changes to other slices) |
 | `DB` | The minutes per piece and the capacity in P1. The pieces per carton in P3 (P3 BR61) |
@@ -439,6 +439,9 @@ Change after the Ready (2026-12-30, approved by the user): the capacity of a day
 
 Change after the Ready (2026-12-30, approved by the user): the cartons (P6) come with P3.
 - Changed: one line of the scope, the row `DB` of the tab map, and the settings of G6. No rule or example changed.
+
+Change after the Ready (2026-12-30, approved by the user): the stock recap has a document of its own.
+- Changed: one line of the scope and two rows of the tab map. No rule or example changed.
 
 SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 26 rules, 32 examples, 7 abuse cases, and 12 conditions. Each user answer (Q1–Q14) is in the docs. A1 to A9 stay assumptions: the user saw them and changed none. There is no `ui.md`, because there is no screen. The repo check scripts did not run, because Bun is not installed here.
