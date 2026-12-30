@@ -449,6 +449,8 @@ describe("AC39: PO Tracking object page header", () => {
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
         const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
         expect(links.map((link) => link.textContent)).toEqual(["Item PO", "Keterangan", "Riwayat Perubahan"]);
+        expect(links[0].getAttribute("aria-current")).toBe("location");
+        expect(screen.getByRole("button", { name: "Pilih bagian, Item PO" })).toBeTruthy();
         expect(links.map((link) => link.getAttribute("href"))).toEqual(["#tracking-items", "#tracking-remark", "#tracking-changes"]);
     });
 });
@@ -581,6 +583,19 @@ async function saveNewShipment(store: ReturnType<typeof signInWith>) {
 }
 
 describe("shipment save hand-off between the page and the real sheet", () => {
+    test("Escape returns focus to the item's Kirim button without saving", async () => {
+        realSheetMode.enabled = true;
+        const store = signInWith(QC_WRITER_PERMISSIONS);
+        renderWithStore(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+        const opener = screen.getByRole("button", { name: "Kirim Bahan A" });
+        opener.focus();
+        fireEvent.click(opener);
+        await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        fireEvent.keyDown(document, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(document.activeElement === opener).toBe(true));
+    });
+
     test("a save with a fresh refresh shows one success toast, no error, and closes the sheet", async () => {
         realSheetMode.enabled = true;
         commitRefreshFresh = true;
@@ -1127,7 +1142,9 @@ describe("TrackingDetail change history", () => {
         render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
         const section = screen.getByRole("region", { name: "Riwayat Perubahan" });
         expect(within(section).getByText("Pengiriman diubah")).toBeTruthy();
-        expect(within(section).getByText("Tanggal tiba: 10 Nov 2026 → 12 Nov 2026")).toBeTruthy();
+        fireEvent.click(within(section).getByRole("button", { name: /Pengiriman diubah/ }));
+        const row = within(section).getByRole("row", { name: /Tanggal tiba/ });
+        expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["10 Nov 2026", "12 Nov 2026"]);
         expect(within(section).getByText("Salah input tanggal")).toBeTruthy();
         expect(within(section).getByText("buyer@test.local")).toBeTruthy();
     });
@@ -1148,7 +1165,9 @@ describe("TrackingDetail change history", () => {
         const section = within(screen.getByRole("region", { name: "Riwayat Perubahan" }));
         expect(section.getByText(/10.00 WIB$/)).toBeTruthy();
         expect(section.getByText("Pengiriman: BL-001")).toBeTruthy();
-        expect(section.getByText("Bahan A (RM-A): 10 KG → 20 KG")).toBeTruthy();
+        fireEvent.click(section.getByRole("button", { name: /Pengiriman diubah/ }));
+        const row = section.getByRole("row", { name: /Bahan A \(RM-A\)/ });
+        expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["10 KG", "20 KG"]);
     });
 
     test("keeps the history of a cancelled PO visible (AC38)", () => {
@@ -1319,7 +1338,7 @@ describe("TrackingDetail PU4 header and ETA section (AC4-AC7, AC11, AC27)", () =
         const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
         expect(links.map((link) => link.textContent)).toEqual(["Item PO", "ETA", "Keterangan", "Riwayat Perubahan"]);
         const section = document.getElementById("tracking-eta") as HTMLElement;
-        expect(within(section).getByText("Selisih dari ETA Awal").nextSibling?.textContent).toBe("8 hari lebih lambat");
+        expect(within(section).getByText("Selisih dari ETA awal").nextSibling?.textContent).toBe("8 hari lebih lambat");
     });
 
     test("Ubah ETA shows for a writer when can_revise is true", () => {

@@ -25,39 +25,39 @@ export function TrackingShipmentSummary({ shipment, items }: TrackingShipmentSum
         ["Tanggal Tiba", formatTrackingDate(shipment.arrived_on)],
     ];
     return (
-        <div className="flex flex-col gap-5">
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {fields.map(([label, value]) => (
-                    <div key={label}><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt><dd className="text-sm font-medium">{value}</dd></div>
+                    <div key={label}><dt className="text-xs font-medium text-muted-foreground">{label}</dt><dd className="text-sm font-medium">{value}</dd></div>
                 ))}
             </dl>
-            <section aria-label="Item pengiriman" className="flex flex-col gap-2">
-                <h2 className="text-sm font-bold text-foreground">Item PO</h2>
-                <Table>
-                    <TableHeader>
+            <section aria-label="Item pengiriman" className="flex flex-col gap-3 border-t pt-4">
+                <h2 className="text-base font-semibold">Item PO</h2>
+                <Table className="table-fixed max-sm:[&_td[data-label]]:before:block max-sm:[&_td[data-label]]:before:text-muted-foreground max-sm:[&_td[data-label]]:before:content-[attr(data-label)] [&_td]:px-2 [&_td]:py-2 [&_td]:whitespace-normal [&_th]:px-2 [&_th]:whitespace-normal">
+                    <TableHeader className="max-sm:sr-only">
                         <TableRow>
-                            <TableHead>Item PO</TableHead>
+                            <TableHead className="w-2/5">Item PO</TableHead>
                             <TableHead>Kuantitas</TableHead>
                             <TableHead>Satuan</TableHead>
                             <TableHead>Sisa Kirim</TableHead>
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className="max-sm:block">
                         {shipment.items.map((entry) => {
                             const remaining = items.find((item) => item.slug === entry.po_item_slug)?.remaining_to_ship_qty;
                             return (
-                                <TableRow key={entry.po_item_slug}>
-                                    <TableCell className="whitespace-normal">
-                                        <span className="text-sm font-bold break-words">{trackingItemName(entry)}</span>{entry.item ? " " : null}
+                                <TableRow key={entry.po_item_slug} className="max-sm:grid max-sm:grid-cols-3">
+                                    <TableCell className="whitespace-normal max-sm:col-span-full">
+                                        <span className="text-xs font-semibold break-words">{trackingItemName(entry)}</span>{entry.item ? " " : null}
                                         {entry.item && <span className="block font-mono text-[11px] text-muted-foreground break-words">{trackingItemSku(entry)}</span>}
                                     </TableCell>
-                                    <TableCell className="tabular-nums">
+                                    <TableCell data-label="Kuantitas" className="tabular-nums">
                                         {formatQuantity(entry.quantity)}
                                         {trackingItemEquivalent(entry) !== null && " "}
                                         {trackingItemEquivalent(entry) !== null && <span className="block text-[11px] text-muted-foreground">{trackingItemEquivalent(entry)}</span>}
                                     </TableCell>
-                                    <TableCell className="text-sm">{entry.unit ?? "—"}</TableCell>
-                                    <TableCell className="tabular-nums">{remaining === undefined || remaining === null ? UNAVAILABLE : formatQuantity(remaining)}</TableCell>
+                                    <TableCell data-label="Satuan" className="text-xs">{entry.unit ?? "—"}</TableCell>
+                                    <TableCell data-label="Sisa Kirim" className="tabular-nums"><span>{remaining === undefined || remaining === null ? UNAVAILABLE : formatQuantity(remaining)}</span></TableCell>
                                 </TableRow>
                             );
                         })}

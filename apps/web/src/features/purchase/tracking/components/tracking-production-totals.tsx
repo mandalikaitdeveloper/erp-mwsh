@@ -18,11 +18,11 @@ export function TrackingProductionTotals({ summary }: TrackingProductionTotalsPr
         ["Supplier Outstanding", formatNumber(summary.supplier_count)],
     ];
     return (
-        <div role="group" aria-label="Ringkasan item outstanding" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div role="group" aria-label="Ringkasan item outstanding" className="grid grid-cols-2 gap-2 bg-card px-3 pt-3 pb-0.5 lg:grid-cols-4">
             {tiles.map(([label, value]) => (
-                <dl key={label} className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-3">
-                    <dt className="text-xs font-bold text-muted-foreground">{label}</dt>
-                    <dd className="text-base font-bold tabular-nums text-foreground">{value}</dd>
+                <dl key={label} className="flex min-h-16 min-w-0 flex-col justify-center gap-0.5 rounded-md border bg-card px-2.5 py-2">
+                    <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
+                    <dd className="text-base sm:text-xl font-bold leading-6 tabular-nums [overflow-wrap:anywhere] text-foreground">{value}</dd>
                 </dl>
             ))}
         </div>

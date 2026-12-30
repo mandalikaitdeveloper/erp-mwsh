@@ -202,6 +202,10 @@ States of the new sections: `ETA` loads with the page (skeleton of the page). `R
 own region: skeleton, `Riwayat ETA gagal dimuat.` with `Coba lagi`, empty `Belum ada ETA.` (a PO
 without any ETA). `Pengiriman dan QC` comes with the detail.
 
+The cancellation explanation groups the displayed ordered and cancelled quantities by unit.
+This display-only sum never supplies a command or determines whether a shipment can proceed.
+The API supplies each net quantity, the per-unit totals and all QC figures.
+
 ## `Ubah ETA` side panel
 
 Floorplan: side panel (`Sheet` from the right, DS-F04). One layout. Footer `Batal` and `Simpan`

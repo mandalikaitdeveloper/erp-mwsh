@@ -10,7 +10,13 @@ export function useUnsavedChangesGuard(dirty: boolean) {
     dirtyRef.current = dirty;
     const allowRef = useRef(false);
     const blocker = useBlocker({
-        shouldBlockFn: () => dirtyRef.current && !allowRef.current,
+        shouldBlockFn: (transition) => {
+            if (!dirtyRef.current || allowRef.current) return false;
+            // A history sheet adds the same PO URL. Both history directions keep the mounted form.
+            if (transition?.action !== "BACK" && transition?.action !== "FORWARD") return true;
+            const { current, next } = transition;
+            return current.pathname !== next.pathname || JSON.stringify(current.search) !== JSON.stringify(next.search);
+        },
         enableBeforeUnload: () => dirtyRef.current && !allowRef.current,
         withResolver: true,
     });

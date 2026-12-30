@@ -20,7 +20,11 @@ interface PoBlockerStripProps {
     mode?: PoBlockerMode;
 }
 
-const scrollToApproval = (): void => document.getElementById("po-approval")?.scrollIntoView({ behavior: "smooth", block: "start" });
+export function scrollToApproval() {
+    const history = document.getElementById("po-approval");
+    const target = history?.childElementCount ? history : document.getElementById("po-approval-progress");
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 /** The link or button of an action, or `undefined` when the action stays plain text. */
 function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | undefined, text: string, mode: PoBlockerMode | undefined): ReactNode | undefined {
@@ -43,7 +47,10 @@ function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | unde
     }
     if (mode.editSlug === null) return undefined;
     return (
-        <Link to="/purchase/po/$slug/edit" params={{ slug: mode.editSlug }} search={{ focus: action, line }} className="font-medium text-info underline underline-offset-2">
+        <Link to="/purchase/po/$slug" replace params={{ slug: mode.editSlug }} search={{
+            edit: action === "FILL_ETA" || action === "SET_PAYMENT_TERMS" ? "po-charges" : action === "UPDATE_RATE" ? "top" : "po-lines",
+            focus: action, line,
+        }} className="font-medium text-info underline underline-offset-2">
             {text}
         </Link>
     );

@@ -100,6 +100,7 @@ describe("PO detail of a Recommendation draft: the matrix cell per role (FU04, A
     test("Given a Purchase reader, then the column 'Sumber' shows the source unit and the Priority of the line (AC15c, AC29)", () => {
         heldPermissions.add(P.purchase.localRead);
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
         expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
         expect(screen.getByText("FFO Januari 2027 · WO 7")).toBeDefined();
         expect(screen.getByText("Priority")).toBeDefined();

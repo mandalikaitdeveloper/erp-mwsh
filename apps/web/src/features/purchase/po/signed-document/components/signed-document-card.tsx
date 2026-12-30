@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLink, History } from "lucide-react";
+import { ExternalLink, FileSignature, History } from "lucide-react";
 import type { ResponsePurchaseOrderActiveSignedDocumentDTO } from "@erp/shared/purchase/po/signed-document/signed-document.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,11 +28,16 @@ export function SignedDocumentCard({ poSlug, document, isLoading = false, errorM
     const [historyOpen, setHistoryOpen] = useState(false);
 
     return (
-        <Card className="rounded-md border-border shadow-none">
-            <CardHeader>
-                <CardTitle className="text-sm font-bold"><h2>Dokumen PO TTD CSCO</h2></CardTitle>
+        <Card className="gap-0 py-0 shadow-none">
+            <CardHeader className="flex min-h-14 flex-row flex-wrap items-center justify-between gap-2 border-b border-muted py-2 md:px-5 [.border-b]:pb-2">
+                <CardTitle className="text-base md:text-lg">Dokumen</CardTitle>
+                {!isLoading && errorMessage === undefined && (
+                    <Button type="button" size="sm" variant="ghost" className="h-10 px-0 text-[13px] text-primary hover:bg-transparent hover:underline" onClick={() => setHistoryOpen(true)}>
+                        <History className="size-4" aria-hidden />Riwayat Dokumen
+                    </Button>
+                )}
             </CardHeader>
-            <CardContent>
+            <CardContent className="py-4 md:px-5">
                 {isLoading ? <Skeleton className="h-10 w-full" /> : errorMessage !== undefined ? (
                     <Alert variant="destructive">
                         <AlertDescription className="flex items-center justify-between gap-3">
@@ -41,31 +46,21 @@ export function SignedDocumentCard({ poSlug, document, isLoading = false, errorM
                         </AlertDescription>
                     </Alert>
                 ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        {document ? (
-                            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                <StatusPill className="border-success/25 bg-success/10 text-success">Ada</StatusPill>
-                                <span className="truncate text-sm font-semibold">{document.original_name}</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {`${revisionText(document.revision_no)} · ${document.uploaded_by_name ?? document.uploaded_by} · ${formatWib(document.uploaded_at)}`}
-                                </span>
-                            </div>
-                        ) : (
-                            <div className="flex flex-wrap items-center gap-2">
-                                <StatusPill className="border-border bg-muted text-muted-foreground">Belum ada</StatusPill>
-                                <span className="text-xs text-muted-foreground">Dokumen PO TTD CSCO belum diunggah</span>
-                            </div>
-                        )}
-                        <div className="flex items-center gap-1">
-                            {document && (
-                                <Button type="button" size="sm" variant="ghost" disabled={isPending} onClick={() => view(document.slug)}>
-                                    <ExternalLink className="mr-1 size-3.5" aria-hidden />Lihat
-                                </Button>
-                            )}
-                            <Button type="button" size="sm" variant="ghost" onClick={() => setHistoryOpen(true)}>
-                                <History className="mr-1 size-3.5" aria-hidden />Riwayat Dokumen
-                            </Button>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex size-10 items-center justify-center rounded-md bg-muted text-primary"><FileSignature aria-hidden className="size-5" /></span>
+                        <div className="min-w-0 flex-1 basis-44 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+                            <h2 className="text-sm font-semibold text-foreground">Dokumen PO TTD CSCO</h2>
+                            {document ? <>
+                                <p className="font-medium">{document.original_name}</p>
+                                <p>{`${revisionText(document.revision_no)} · ${document.uploaded_by_name ?? document.uploaded_by} · ${formatWib(document.uploaded_at)}`}</p>
+                            </> : <p>Dokumen PO TTD CSCO belum diunggah</p>}
                         </div>
+                        {document ? <>
+                            <StatusPill className="border-success/25 bg-success/10 text-success">Ada</StatusPill>
+                            <Button type="button" size="sm" variant="ghost" disabled={isPending} onClick={() => view(document.slug)}>
+                                <ExternalLink className="mr-1 size-3.5" aria-hidden />Lihat
+                            </Button>
+                        </> : <StatusPill className="border-border bg-muted text-muted-foreground">Belum ada</StatusPill>}
                     </div>
                 )}
             </CardContent>

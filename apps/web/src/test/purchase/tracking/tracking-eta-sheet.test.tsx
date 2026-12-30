@@ -248,24 +248,37 @@ describe("Section ETA (AC11, AC12, AC27)", () => {
     const renderSection = (overrides: Partial<React.ComponentProps<typeof TrackingEtaSection>> = {}, permissions = WRITER_PERMISSIONS) =>
         renderWith(<TrackingEtaSection poSlug="po-a" poNumber="PO-A" status="ORDERED" eta={eta({ po_eta_date: "2027-01-18T00:00:00.000Z", latest_eta_date: "2027-01-18T00:00:00.000Z", initial_delay_days: 8 })} onReload={vi.fn()} {...overrides} />, permissions);
 
-    test("AC12: shows the key facts and Selisih dari ETA Awal", async () => {
+    test("explains missing dates without calculating a delay from a shipment alone", () => {
+        etaHistoryMock.mockResolvedValue(historyPage([]));
+        renderSection({ eta: eta({ initial_eta_date: null, po_eta_date: null, latest_eta_date: "2027-01-25T00:00:00.000Z", initial_delay_days: null }) });
+        expect(screen.getByText("ETA awal").nextSibling?.textContent).toBe("Belum tersedia");
+        expect(screen.getByText("ETA PO").nextSibling?.textContent).toBe("Belum ditetapkan");
+        expect(screen.getByText("Selisih dari ETA awal").nextSibling?.textContent).toBe("Belum bisa dihitung");
+    });
+
+    test("AC12: shows the key facts and Selisih dari ETA awal", async () => {
         etaHistoryMock.mockResolvedValue(historyPage(HISTORY));
         renderSection();
-        expect(screen.getByText("ETA Awal").nextSibling?.textContent).toBe("10/01/2027");
-        expect(screen.getByText("ETA PO").nextSibling?.textContent).toBe("18/01/2027");
-        expect(screen.getByText("ETA Terbaru").nextSibling?.textContent).toBe("18/01/2027");
-        expect(screen.getByText("Selisih dari ETA Awal").nextSibling?.textContent).toBe("8 hari lebih lambat");
+        expect(screen.getByText("ETA awal").nextSibling?.textContent).toBe("10 Jan 2027");
+        expect(screen.getByText("ETA PO").nextSibling?.textContent).toBe("18 Jan 2027");
+        expect(screen.getByText("ETA terbaru").nextSibling?.textContent).toBe("18 Jan 2027");
+        expect(screen.getByText("Selisih dari ETA awal").nextSibling?.textContent).toBe("8 hari lebih lambat");
     });
 
     test("AC11: the history lists Awal, Revisi 1, Revisi 2 and the shipment ETA with reason, actor and time", async () => {
         etaHistoryMock.mockResolvedValue(historyPage(HISTORY));
         renderSection();
-        const table = await screen.findByRole("table", { name: "Riwayat ETA" });
-        const rows = within(table).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
-        expect(rows[0]).toEqual(["Awal", "10/01/2027", "PO", "-", "-", "02/01/2027 08:00"]);
-        expect(rows[1]).toEqual(["Revisi 1", "15/01/2027 (dari 10/01/2027)", "PO Tracking", "Kendala produksi", "rina@test.local", "05/01/2027 10:12"]);
-        expect(rows[2]).toEqual(["Revisi 2", "18/01/2027 (dari 15/01/2027)", "PO Tracking", "Keterlambatan pengiriman", "rina@test.local", "09/01/2027 08:30"]);
-        expect(rows[3]?.slice(0, 3)).toEqual(["ETA pengiriman", "25/01/2027", "Pengiriman BL-2027-0001"]);
+        const toggle = await screen.findByRole("button", { name: /Riwayat ETA 4/ });
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(toggle.textContent).toContain("ETA pengiriman · 11 Jan 2027, 09.00 WIB");
+        expect(screen.queryByText("Kendala produksi")).toBeNull();
+        fireEvent.click(toggle);
+        const list = screen.getByRole("list", { name: "Riwayat ETA" });
+        const rows = within(list).getAllByRole("listitem").map((row) => within(row).getAllByRole("definition").map((cell) => cell.textContent));
+        expect(rows[0]).toEqual(["Awal", "10 Jan 2027", "PO", "-", "-", "02 Jan 2027, 08.00 WIB"]);
+        expect(rows[1]).toEqual(["Revisi 1", "15 Jan 2027 (dari 10 Jan 2027)", "PO Tracking", "Kendala produksi", "rina@test.local", "05 Jan 2027, 10.12 WIB"]);
+        expect(rows[2]).toEqual(["Revisi 2", "18 Jan 2027 (dari 15 Jan 2027)", "PO Tracking", "Keterlambatan pengiriman", "rina@test.local", "09 Jan 2027, 08.30 WIB"]);
+        expect(rows[3]?.slice(0, 3)).toEqual(["ETA pengiriman", "25 Jan 2027", "Pengiriman BL-2027-0001"]);
     });
 
     test("shows the empty text for a PO without any ETA", async () => {
@@ -285,8 +298,14 @@ describe("Section ETA (AC11, AC12, AC27)", () => {
         etaHistoryMock.mockResolvedValueOnce(ResponsePurchaseTrackingEtaHistoryListSchema.parse({ items: HISTORY.slice(0, 2), total: 3, page: 1, take: 2 }));
         etaHistoryMock.mockResolvedValueOnce(ResponsePurchaseTrackingEtaHistoryListSchema.parse({ items: [HISTORY[2]], total: 3, page: 2, take: 2 }));
         renderSection();
+        const toggle = await screen.findByRole("button", { name: /Riwayat ETA 3/ });
+        expect(toggle.textContent).toContain("2 dari 3");
+        expect(toggle.textContent).not.toContain("Revisi 1");
+        fireEvent.click(toggle);
         fireEvent.click(await screen.findByRole("button", { name: "Muat lebih banyak" }));
         expect(await screen.findByText("Revisi 2")).toBeTruthy();
+        fireEvent.click(toggle);
+        expect(toggle.textContent).toContain("Revisi 2 · 09 Jan 2027, 08.30 WIB");
         expect(etaHistoryMock).toHaveBeenCalledTimes(2);
     });
 
@@ -295,6 +314,19 @@ describe("Section ETA (AC11, AC12, AC27)", () => {
         renderSection();
         fireEvent.click(screen.getByRole("button", { name: "Ubah ETA" }));
         expect(await screen.findByRole("dialog", { name: /Ubah ETA · PO-A/ })).toBeTruthy();
+    });
+
+    test("returns focus to Ubah ETA after discarding a change", async () => {
+        etaHistoryMock.mockResolvedValue(historyPage(HISTORY));
+        renderSection();
+        const opener = screen.getByRole("button", { name: "Ubah ETA" });
+        opener.focus();
+        fireEvent.click(opener);
+        await screen.findByRole("dialog", { name: /Ubah ETA/ });
+        fill("2027-01-19", "Kendala");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Buang perubahan" }));
+        await waitFor(() => expect(document.activeElement === opener).toBe(true));
     });
 
     test("AC27: hides Ubah ETA when can_revise is false and says why on an open PO", async () => {
@@ -315,7 +347,8 @@ describe("Section ETA (AC11, AC12, AC27)", () => {
         etaHistoryMock.mockResolvedValue(historyPage(HISTORY));
         renderSection({}, READER_PERMISSIONS);
         expect(screen.queryByRole("button", { name: "Ubah ETA" })).toBeNull();
-        expect(screen.getByText("ETA Terbaru").nextSibling?.textContent).toBe("18/01/2027");
+        expect(screen.getByText("ETA terbaru").nextSibling?.textContent).toBe("18 Jan 2027");
+        fireEvent.click(await screen.findByRole("button", { name: /Riwayat ETA/ }));
         expect(await screen.findByText("Revisi 2")).toBeTruthy();
     });
 });

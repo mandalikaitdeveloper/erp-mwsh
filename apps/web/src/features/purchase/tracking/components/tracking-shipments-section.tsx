@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { TrackingSectionCard } from "./tracking-section-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -31,14 +31,16 @@ export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable, onOp
     const canOpenIncoming = has(PERMISSIONS.qc.incomingRead);
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
+    const singleShipment = query.data?.total === 1;
     // A terminal error hides the cached rows and their links; a temporary one keeps them.
     const terminal = query.isError && isTerminalTrackingError(query.error);
 
     return (
-        <>
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader><h2 className="text-sm font-bold text-foreground">Pengiriman</h2></CardHeader>
-                <CardContent className="flex flex-col gap-3">
+        <TrackingSectionCard
+            label="Pengiriman"
+            action={!terminal && query.data && <span className="text-xs text-muted-foreground">{query.data.total} pengiriman</span>}
+            contentClassName="flex min-w-0 flex-col gap-3 px-0 [&>[role]]:mx-3 [&>p]:mx-3"
+        >
             {savedRefreshFailed && onRetrySavedRefresh && <MutationOutcomeNotice description="Pengiriman tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={onRetrySavedRefresh} disabled={savedRefreshRetrying} />}
             {!savedRefreshFailed && query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
@@ -59,22 +61,25 @@ export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable, onOp
                 </p>
             ) : (
                 <>
-                    <div className="flex flex-col gap-3">
+                    <div className="flex min-w-0 flex-col divide-y">
                         {query.data.items.map((entry) => (
                             <TrackingShipmentCard
                                 key={entry.slug}
                                 shipment={entry}
                                 canWrite={canWrite}
+                                singleShipment={singleShipment}
                                 canOpenIncoming={canOpenIncoming}
                                 onOpenShipment={onOpenShipment}
                             />
                         ))}
                     </div>
-                    <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
+                    {totalPages > 1 && (
+                        <div className="border-t px-3 py-2 sm:px-5 [&_button]:size-11">
+                            <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
+                        </div>
+                    )}
                 </>
             )}
-                </CardContent>
-            </Card>
-        </>
+        </TrackingSectionCard>
     );
 }

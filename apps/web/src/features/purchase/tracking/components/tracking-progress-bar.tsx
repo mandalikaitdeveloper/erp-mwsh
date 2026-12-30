@@ -11,29 +11,31 @@ const SEGMENT_CLASS: Record<ProgressSegment["key"], string> = {
 
 const segmentText = (segment: ProgressSegment, unit: string | null): string => `${segment.label} ${formatOptionalTrackingQuantity(segment.quantity, unit)}`;
 
-export type TrackingProgressBarProps = { item: ResponsePurchaseTrackingItemDTO };
+export type TrackingProgressBarProps = { item: ResponsePurchaseTrackingItemDTO; };
 
 /** Stacked progress of one item. The bar has an accessible name; the numbers under it are text. */
 export function TrackingProgressBar({ item }: TrackingProgressBarProps) {
     const segments = itemProgressSegments(item);
     const name = `Progres ${trackingItemName(item)}: ${segments.map((segment) => segmentText(segment, item.unit)).join(", ")}`;
     return (
-        <div className="flex min-w-48 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-2">
             <div role="img" aria-label={name} className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
                 {segments.map((segment) => (
                     <span key={segment.key} data-progress-segment={segment.key} className={`h-full ${SEGMENT_CLASS[segment.key]}`} style={{ width: `${segment.percent}%` }} />
                 ))}
             </div>
-            <dl className="flex flex-col gap-0.5 text-xs">
+            <dl className="grid grid-cols-[1fr_1.6fr_1.1fr] gap-2 text-xs max-sm:text-[11px]">
                 {segments.map((segment) => (
-                    <div key={segment.key} className="flex flex-wrap justify-between gap-x-3">
+                    <div key={segment.key} className="flex min-w-0 flex-col justify-between gap-0.5">
                         <dt className="min-w-0 text-muted-foreground">{segment.label}</dt>
                         <dd className="shrink-0 font-bold tabular-nums">{formatOptionalTrackingQuantity(segment.quantity, item.unit)}</dd>
                     </div>
                 ))}
             </dl>
-            <p className="text-xs text-muted-foreground">Dalam QC {formatOptionalTrackingQuantity(item.in_qc_qty ?? null, item.unit)}</p>
-            {item.remaining_to_ship_qty !== null && <p className="text-xs text-muted-foreground">Sisa Kirim {formatTrackingQuantity(item.remaining_to_ship_qty, item.unit)}</p>}
+            <div className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+                <p className="text-xs text-muted-foreground">Dalam QC {formatOptionalTrackingQuantity(item.in_qc_qty ?? null, item.unit)}</p>
+                {item.remaining_to_ship_qty !== null && <p className="text-xs text-muted-foreground">Sisa Kirim {formatTrackingQuantity(item.remaining_to_ship_qty, item.unit)}</p>}
+            </div>
             {typeof item.shippable_qty === "number" && item.remaining_to_ship_qty !== null && item.shippable_qty < item.remaining_to_ship_qty && (
                 <p className="text-xs text-muted-foreground">
                     {item.shippable_qty > 0 ? `Siap kirim ${formatTrackingQuantity(item.shippable_qty, item.unit)}, sisanya menunggu produksi selesai` : "Belum ada yang siap kirim: menunggu produksi selesai"}

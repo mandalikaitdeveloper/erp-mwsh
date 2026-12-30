@@ -64,15 +64,15 @@ describe("ApprovalProgressSection", () => {
     test("AC10: Submit is done with actor and time, PO approval waits, Ordered is pending", () => {
         renderSection();
         const text = sectionText();
-        const submit = screen.getByText("Diajukan").closest("li")!;
+        const submit = screen.getByText("Pengajuan PO").closest("li")!;
         expect(submit.textContent).toContain("Selesai");
         expect(submit.textContent).toContain("Budi");
         expect(submit.textContent).toContain("29 Des 2026");
-        expect(screen.getByText("Persetujuan PO + dokumen").closest("li")!.textContent).toContain("Menunggu");
-        expect(screen.getByText("Ordered").closest("li")!.textContent).toContain("Belum");
-        expect(text.indexOf("Recommendation Approval")).toBeLessThan(text.indexOf("Diajukan"));
-        expect(text.indexOf("Diajukan")).toBeLessThan(text.indexOf("Persetujuan PO + dokumen"));
-        expect(text.indexOf("Persetujuan PO + dokumen")).toBeLessThan(text.indexOf("Ordered"));
+        expect(screen.getByText("Persetujuan dan dokumen").closest("li")!.textContent).toContain("Menunggu");
+        expect(screen.getByText("Penerbitan PO").closest("li")!.textContent).toContain("Belum");
+        expect(text.indexOf("Recommendation Approval")).toBeLessThan(text.indexOf("Pengajuan PO"));
+        expect(text.indexOf("Pengajuan PO")).toBeLessThan(text.indexOf("Persetujuan dan dokumen"));
+        expect(text.indexOf("Persetujuan dan dokumen")).toBeLessThan(text.indexOf("Penerbitan PO"));
     });
 
     test("SKIPPED reads 'Tidak ada' and the document name shows as detail", () => {
@@ -85,13 +85,13 @@ describe("ApprovalProgressSection", () => {
             ] },
         };
         renderSection();
-        expect(screen.getByText("Persetujuan PO + dokumen").closest("li")!.textContent).toContain("Tidak ada");
+        expect(screen.getByText("Persetujuan dan dokumen").closest("li")!.textContent).toContain("Tidak ada");
     });
 
     test("a done approval shows the document name", () => {
         query = { ...query, data: { steps: [step({ key: "PO_APPROVAL_DOCUMENT", status: "DONE", actor_name: "Sari", at, detail: "po-signed.pdf" })] } };
         renderSection();
-        expect(screen.getByText("Persetujuan PO + dokumen").closest("li")!.textContent).toContain("po-signed.pdf");
+        expect(screen.getByText("Persetujuan dan dokumen").closest("li")!.textContent).toContain("po-signed.pdf");
     });
 
     test("a manual PO shows no Recommendation group", () => {
@@ -99,14 +99,14 @@ describe("ApprovalProgressSection", () => {
         renderSection();
         expect(screen.queryByText(/Recommendation Approval/)).toBeNull();
         expect(screen.queryByRole("group")).toBeNull();
-        expect(screen.getByText("Diajukan")).toBeTruthy();
+        expect(screen.getByText("Pengajuan PO")).toBeTruthy();
     });
 
     test("loading shows Skeleton steps", () => {
         query = { isPending: true, isError: false, refetch };
         renderSection();
         expect(document.querySelectorAll("[data-slot='skeleton']").length).toBeGreaterThan(0);
-        expect(screen.queryByText("Diajukan")).toBeNull();
+        expect(screen.queryByText("Pengajuan PO")).toBeNull();
     });
 
     test("an error shows an Alert with 'Coba Lagi'", () => {

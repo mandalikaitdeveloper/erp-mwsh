@@ -9,12 +9,12 @@ export const isFieldAction = (action: PurchaseOrderBlockerActionDTO): boolean =>
 
 const byId = (id: string): HTMLElement | null => document.getElementById(id);
 const byLabel = (selector: string, label: string): HTMLElement | null => document.querySelector<HTMLElement>(`${selector}[aria-label="${label}"]`);
-const addLineButton = (): HTMLElement | null => Array.from(document.querySelectorAll<HTMLElement>("button")).find((button) => button.textContent?.includes("Tambah Baris")) ?? null;
+const addLineButton = (): HTMLElement | null => Array.from(document.querySelectorAll<HTMLElement>("button")).find((button) => button.textContent?.includes("Tambah Item")) ?? null;
 const addTermButton = (): HTMLElement | null => Array.from(document.querySelectorAll<HTMLElement>("button")).find((button) => button.textContent?.includes("Tambah Termin")) ?? null;
 
 /**
  * The element of the edit page that a blocker action points at (live QA 2026-12-28). `lineSlugs` are the `item_slug` of the
- * form lines in order; `line` is the first slug of the blocker. A line action without a known line points at "Tambah Baris".
+ * form lines in order; `line` is the first slug of the blocker. A line action without a known line points at "Tambah Item".
  */
 export function findPoFieldTarget(action: PurchaseOrderBlockerActionDTO, line: string | undefined, lineSlugs: readonly (string | undefined)[]): HTMLElement | null {
     switch (action) {

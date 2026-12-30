@@ -1,4 +1,5 @@
 import type { ResponsePurchaseTrackingRemarkDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { TrackingSectionCard } from "./tracking-section-card";
 import { Button } from "@/components/ui/button";
 import { formatTrackingDate } from "../tracking-format";
 
@@ -12,8 +13,9 @@ export type TrackingRemarkSectionProps = {
 /** Section `Keterangan` of the PO Tracking object page: the PO remark, who changed it, and the edit action. */
 export function TrackingRemarkSection({ remark, canEdit, onEdit }: TrackingRemarkSectionProps) {
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-1">
+        <TrackingSectionCard label="Keterangan" contentClassName="p-3 sm:p-5"
+            action={canEdit && <Button type="button" variant="outline" size="sm" className="max-lg:h-11" onClick={onEdit}>Ubah Keterangan</Button>}>
+            <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
                 {remark === null || remark.text === "" ? (
                     <p className="text-sm text-muted-foreground">Belum ada keterangan.</p>
                 ) : (
@@ -23,7 +25,6 @@ export function TrackingRemarkSection({ remark, canEdit, onEdit }: TrackingRemar
                     </>
                 )}
             </div>
-            {canEdit && <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onEdit}>Ubah Keterangan</Button>}
-        </div>
+        </TrackingSectionCard>
     );
 }

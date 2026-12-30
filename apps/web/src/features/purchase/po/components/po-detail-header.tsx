@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { SquarePen } from "lucide-react";
+import { ArrowLeft, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Link } from "@tanstack/react-router";
@@ -11,6 +11,9 @@ import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
 import { PoSourceBadge } from "./po-source-badge";
+import { formatCurrencyAmount } from "@/lib/utils";
+import { PurchaseOrderDetailSummary } from "./po-detail-summary";
+import { PoDetailNavigation } from "./po-detail-navigation";
 
 export type PoDetailSectionLink = ObjectPageSectionLink;
 
@@ -18,7 +21,7 @@ type PoDetailHeaderProps = {
     po: ResponsePurchaseOrderDTO;
     listRoute: string;
     /** Page actions at the right of the title. */
-    actions?: ReactNode;
+    actions?: ReactNode | ((section?: string) => ReactNode);
     sections?: readonly PoDetailSectionLink[];
     onEditNumber?: () => void;
 };
@@ -39,19 +42,46 @@ function periodsText(items: ResponsePurchaseOrderDTO["items"]): string | null {
 /** PO-specific data for the shared object page header. */
 export function PoDetailHeader({ po, listRoute, actions, sections = [], onEditNumber }: PoDetailHeaderProps) {
     const periods = periodsText(po.items);
+    const number = formatPoNumberLabel(po);
+    const history = <>
+        {periods !== null && <span className="block text-xs text-muted-foreground">{`Periode: ${periods}`}</span>}
+        {(po.retired_po_numbers ?? []).length > 0 && <span className="block text-xs text-muted-foreground">{`Nomor lama: ${(po.retired_po_numbers ?? []).join(", ")}`}</span>}
+    </>;
+    const revision = (po.revision_no ?? 0) >= 1 && <span className="ml-2 text-base font-semibold normal-case text-muted-foreground">{`Rev ${po.revision_no}`}</span>;
+    if (sections.length) return (
+        <PoDetailNavigation key={po.slug} sections={sections} actions={actions} total={formatCurrencyAmount(po.total_amount, po.currency)}
+            identity={<>
+                <Link to={listRoute} className="inline-flex min-h-8 w-6 items-center text-primary">
+                    <ArrowLeft className="h-3.5 w-3.5 md:size-5" aria-hidden="true" />
+                    <span className="sr-only">Kembali ke Daftar</span>
+                </Link>
+                <h1 className="min-w-0 text-base font-semibold tracking-tight uppercase [overflow-wrap:anywhere] md:text-xl xl:text-2xl xl:group-data-[compact=true]/detail:text-lg">
+                    {po.po_number ?? <><span className="sr-only">Draft </span>{po.slug}</>}{revision}
+                </h1>
+                {onEditNumber && <Tooltip><TooltipTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Ubah tanggal dan nomor PO" onClick={onEditNumber}><SquarePen aria-hidden /></Button>
+                </TooltipTrigger><TooltipContent>Ubah tanggal dan nomor PO</TooltipContent></Tooltip>}
+                <span className="[&>span]:gap-1.5 [&>span]:border-transparent [&>span]:text-xs [&>span]:font-medium [&>span]:tracking-normal [&>span]:normal-case [&>span]:before:size-1.5 [&>span]:before:rounded-full [&>span]:before:bg-current">
+                    <PurchaseOrderStatusBadge status={po.status} />
+                </span>
+            </>}
+            facts={(more) => <>
+                <PurchaseOrderDetailSummary po={po} more={more} />
+                <div className="space-y-1 pb-3 [overflow-wrap:anywhere] empty:hidden">{history}</div>
+            </>}
+        />
+    );
     return (
         <ObjectPageHeader
             backLink={<Link to={listRoute}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>}
-            title={<>{formatPoNumberLabel(po)}{(po.revision_no ?? 0) >= 1 && <span className="ml-2 text-base font-semibold normal-case text-muted-foreground">{`Rev ${po.revision_no}`}</span>}</>}
+            title={<>{number}{revision}</>}
             titleClassName="uppercase"
-            statuses={<>{onEditNumber && <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Ubah tanggal dan nomor PO" onClick={onEditNumber}><SquarePen aria-hidden="true" /></Button></TooltipTrigger><TooltipContent>Ubah tanggal dan nomor PO</TooltipContent></Tooltip>}<PurchaseOrderStatusBadge status={po.status} /><PoSourceBadge source={po.source} /><PoPriorityBadge summary={po.priority_summary} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
+            statuses={<><PurchaseOrderStatusBadge status={po.status} /><PoSourceBadge source={po.source} /><PoPriorityBadge summary={po.priority_summary} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
             subtitle={<>
                 <span className="font-bold text-foreground">{po.supplier.name}</span> · {po.supplier.code} · {new Date(po.po_date).toLocaleDateString("id-ID")}
-                {/* BR11: the numbers this PO had before, oldest first. */}
-                {periods !== null && <span className="block text-xs text-muted-foreground">{`Periode: ${periods}`}</span>}
-                {(po.retired_po_numbers ?? []).length > 0 && <span className="block text-xs text-muted-foreground">{`Nomor lama: ${(po.retired_po_numbers ?? []).join(", ")}`}</span>}
+                {history}
             </>}
-            actions={actions}
+            actions={typeof actions === "function" ? actions() : actions}
             sections={sections}
             navigationLabel="Bagian PO"
         />

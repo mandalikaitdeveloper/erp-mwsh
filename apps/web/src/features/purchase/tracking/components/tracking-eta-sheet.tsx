@@ -32,6 +32,7 @@ export const TRACKING_ETA_STALE_MESSAGE = "ETA sudah diubah pengguna lain. Muat 
 export type TrackingEtaSheetProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    restoreFocus?: () => void;
     poSlug: string;
     poNumber: string;
     /** The ETA block as shown when the panel opened. Its version stays the base of a save until a reload succeeds. */
@@ -43,7 +44,7 @@ export type TrackingEtaSheetProps = {
 const dayOf = (date: Date | null): string | null => (date === null ? null : date.toISOString().slice(0, 10));
 
 /** Side panel `Ubah ETA` (ui.md → `Ubah ETA` side panel, DS-F04). It holds the attempt while it is mounted: closing it drops a pending save. */
-export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, eta, onReload }: TrackingEtaSheetProps) {
+export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, eta, onReload, restoreFocus }: TrackingEtaSheetProps) {
     const slot = useCommandAttemptSlot<TrackingPoEtaVariables, string, TrackingPoEtaTarget>();
     const outcome = useFormTrackingPoEta({ poSlug, slot });
     const notify = useSetAtom(setNotificationAtom);
@@ -174,7 +175,15 @@ export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, eta, on
 
     return (
         <Sheet open={open} onOpenChange={requestOpenChange}>
-            <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-md">
+            <SheetContent
+                className="w-full gap-0 overflow-hidden p-0 sm:max-w-md"
+                closeLabel="Tutup"
+                onCloseAutoFocus={event => {
+                    if (!restoreFocus) return;
+                    event.preventDefault();
+                    restoreFocus();
+                }}
+            >
                 <SheetHeader className="border-b border-border p-4 pr-12">
                     <SheetTitle className="text-base font-bold text-foreground">Ubah ETA · {poNumber}</SheetTitle>
                     <SheetDescription>ETA saat ini: {currentEta === null ? "Belum ada" : formatTrackingNumericDate(base.po_eta_date)}</SheetDescription>

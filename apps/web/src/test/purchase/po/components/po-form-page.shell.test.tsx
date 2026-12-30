@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { ApiClientError } from "@/lib/api";
 import { buildPurchaseOrder } from "../fixtures";
 
 // The page shell around the editor (the editor itself is covered by po-form-page.test.tsx and po-editor.test.tsx). It carries the
@@ -11,10 +12,11 @@ import { buildPurchaseOrder } from "../fixtures";
 const navigateMock = vi.fn();
 const refetchMock = vi.fn();
 const guard = { blocked: false, proceed: vi.fn(), stay: vi.fn(), allowLeave: vi.fn() };
-let detailState: { data?: ResponsePurchaseOrderDTO; isLoading: boolean; isError: boolean };
+let detailState: { error?: ApiClientError; data?: ResponsePurchaseOrderDTO; isLoading: boolean; isError: boolean };
 let editorProps: {
     initial?: ResponsePurchaseOrderDTO;
     category?: string;
+    onBusyChange: (busy: boolean) => void;
     onDirtyChange?: (dirty: boolean) => void;
     onCancel: () => void;
     onSaved: (po: unknown, created: boolean) => void;
@@ -26,7 +28,7 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => navigateMock,
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
-vi.mock("@/features/purchase/po/use.po", () => ({ usePurchaseOrderDetail: () => ({ ...detailState, refetch: refetchMock }) }));
+vi.mock("@/features/purchase/po/use.po", () => ({ usePurchaseApprovalPolicy: () => ({ isReady: true }), usePurchaseOrderDetail: () => ({ ...detailState, refetch: refetchMock }) }));
 vi.mock("@/features/purchase/po/use.po-unsaved-guard", () => ({ useUnsavedChangesGuard: () => guard }));
 const guardCalls: { category: string; capability: string }[] = [];
 vi.mock("@/features/purchase/po/po-capability-guard", () => ({
@@ -42,11 +44,12 @@ vi.mock("@/features/purchase/po/components/form/po-editor", () => ({
         return (
             <div>
                 <output aria-label="typed">{typed}</output>
+                <button onClick={() => props.onBusyChange(true)}>start saving</button>
                 <button onClick={() => setTyped("x")}>type</button>
                 <button onClick={props.onCancel}>cancel</button>
                 <button onClick={() => props.onDirtyChange?.(true)}>make dirty</button>
-                <button onClick={() => props.onSaved({ slug: "po-9", category: "LOCAL", source: "MANUAL" }, true)}>first save</button>
-                <button onClick={() => props.onSaved({ slug: "po-a", category: "LOCAL", source: "MANUAL" }, false)}>next save</button>
+                <button onClick={() => props.onSaved({ ...buildPurchaseOrder(), slug: "po-9", category: "LOCAL", source: "MANUAL" }, true)}>first save</button>
+                <button onClick={() => props.onSaved({ ...buildPurchaseOrder(), slug: "po-a", category: "LOCAL", source: "MANUAL" }, false)}>next save</button>
                 <button onClick={() => props.onSubmitted({ slug: "po-a", category: "LOCAL" })}>submitted</button>
             </div>
         );
@@ -103,7 +106,7 @@ describe("manual entry", () => {
         render(<PurchaseOrderFormPage category="LOCAL" />);
         expect(editorProps.initial).toBeUndefined();
         expect(editorProps.category).toBe("LOCAL");
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO Baru");
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Buat PO");
         expect(screen.getByText("Kategori: Lokal")).toBeDefined();
     });
 
@@ -120,6 +123,15 @@ describe("saving and leaving", () => {
         fireEvent.click(screen.getByRole("button", { name: "first save" }));
         expect(guard.allowLeave).toHaveBeenCalledTimes(1);
         expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-9" }, replace: true });
+    });
+
+    test.each(["cancel", "next save"])("%s from detail returns to the original terms section", (action) => {
+        render(<PurchaseOrderFormPage slug="po-a" returnSection="po-charges" />);
+        fireEvent.click(screen.getByRole("button", { name: action }));
+        expect(guard.allowLeave).toHaveBeenCalledTimes(1);
+        expect(navigateMock).toHaveBeenCalledWith({
+            to: "/purchase/po/$slug", params: { slug: "po-a" }, hash: "po-charges", replace: true,
+        });
     });
 
     test("a later save keeps the buyer on the page", () => {
@@ -157,6 +169,17 @@ describe("saving and leaving", () => {
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(navigateMock).not.toHaveBeenCalled();
         expect(screen.queryByText("Buang perubahan?")).toBeNull();
+    });
+
+    test("the header back action shares the discard guard and preserves the edited value", () => {
+        render(<PurchaseOrderFormPage slug="po-a" />);
+        fireEvent.click(screen.getByRole("button", { name: "type" }));
+        fireEvent.click(screen.getByRole("button", { name: "make dirty" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kembali ke detail PO" }));
+        expect(screen.getByText("Buang perubahan?")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(screen.getByLabelText("typed").textContent).toBe("x");
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 
     test("confirming the warning lifts the guard and leaves", () => {
@@ -230,6 +253,13 @@ describe("old values never cross a resource change (C)", () => {
 });
 
 describe("a failed background refresh of the same draft keeps the editor and its inputs (data preservation)", () => {
+    test.each([401, 403, 404])("a refused read (%i) hides the cached draft in detail edit mode", (status) => {
+        detailState = { data: draft(), isLoading: false, isError: true, error: new ApiClientError(status, "Access lost") };
+        render(<PurchaseOrderFormPage slug="po-a" returnSection="po-charges" />);
+        expect(screen.queryByLabelText("typed")).toBeNull();
+        expect(screen.getByText("Gagal memuat PO.")).toBeDefined();
+    });
+
     test("with cached data the editor stays mounted, typed values survive, and a note offers a retry", () => {
         const view = render(<PurchaseOrderFormPage slug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "type" }));
@@ -237,7 +267,7 @@ describe("a failed background refresh of the same draft keeps the editor and its
         detailState = { data: draft(), isLoading: false, isError: true };
         view.rerender(<PurchaseOrderFormPage slug="po-a" />);
         expect(screen.getByLabelText("typed").textContent).toBe("x");
-        expect(screen.getByText(/Data terbaru gagal dimuat/)).toBeDefined();
+        expect(screen.getByText(/Data terbaru gagal dimuat/).previousElementSibling?.tagName).toBe("HEADER");
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(refetchMock).toHaveBeenCalledTimes(1);
         // The refresh recovers: the note goes, the inputs are still there.
@@ -275,4 +305,14 @@ describe("form page layout (DS-L01, DS-F06)", () => {
         expect(root.className).not.toMatch(/max-w-/);
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     });
+});
+
+test("browser navigation while saving stays on the form without offering to discard a pending write", () => {
+    detailState = { data: draft(), isLoading: false, isError: false };
+    const page = render(<PurchaseOrderFormPage slug="po-a" />);
+    fireEvent.click(screen.getByText("start saving"));
+    guard.blocked = true;
+    page.rerender(<PurchaseOrderFormPage slug="po-a" />);
+    expect(screen.queryByText("Buang perubahan?")).toBeNull();
+    expect(guard.stay).toHaveBeenCalled();
 });

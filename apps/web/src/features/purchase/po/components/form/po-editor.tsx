@@ -5,14 +5,8 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { isActAsAtom } from "@/features/auth/auth.store";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
-import { PoCurrencySelect } from "./po-currency-select";
-import { PoExchangeRatePanel } from "./po-exchange-rate-panel";
-import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
-import { DatePickerForm } from "@/components/ui/form/date-picker";
-import { TextareaForm } from "@/components/ui/form/text.area";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
-import { formatCurrencyAmount } from "@/lib/utils";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
@@ -26,23 +20,17 @@ import type { PurchaseOrderBlockerActionDTO, ResponsePurchaseOrderDTO } from "@e
 import { focusPoField } from "@/features/purchase/po/po-field-focus";
 import type { RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
-import { useActionPurchaseOrder, useFormPurchaseOrder } from "@/features/purchase/po/use.po";
+import { useActionPurchaseOrder, useFormPurchaseOrder, type usePurchaseApprovalPolicy } from "@/features/purchase/po/use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
 import { toPurchaseOrderRequest, type PurchaseOrderDraftBody } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
-import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
-import { isOutsidePoDateRange, poDateRuleHint, woMonthsFor } from "@/features/purchase/po/po-date-rule-hint";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import { PoEditorSections } from "./po-editor-sections";
+import { buildDefaultValues } from "./po-editor-defaults";
 import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
-import { PoLineEditor } from "./po-line-editor";
-import { POChargesEditor } from "./po-charges-editor";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
-import { previewChargesFromForm } from "@/features/purchase/po/po-charge-preview";
-import { previewChargeAmounts, round2, summarizeChargeScopes } from "@/features/purchase/po/po-charge-scope";
 import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "@/features/purchase/po/po-discount";
-import { POPaymentTermsEditor } from "./po-payment-terms-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { createConflictMessage, isVersionConflict } from "./po-create-conflict";
 import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
@@ -50,14 +38,13 @@ import { PoCorrectionPanel } from "./po-correction-panel";
 import { ItemLabelsContext, itemLabel, toLabelMap } from "./po-rm-labels";
 import { PoUnsavedReview } from "./po-unsaved-review";
 import { useStaleDraftReload } from "./use-stale-draft-reload";
-import { formSubtotal } from "./po-form-subtotal";
 import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierItemSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
-import { PoFormSection } from "./po-form-section";
+import { useDraftAction } from "./use-draft-action";
 import { PoFormFooter } from "./po-form-footer";
-import { PoFormSummary } from "./po-form-summary";
-import { PoBlockerStrip } from "../po-blocker-strip";
+import { PoDraftBlockers } from "../po-draft-requirements";
+import { PoDraftRecords } from "../po-detail-records";
 import { submitBlockerCount } from "@/features/purchase/po/po-blocker-text";
 import type { PoPreviewContext } from "../po-print";
 import { poPermission, type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
@@ -66,6 +53,12 @@ type PurchaseOrderEditorProps = {
     /** The saved draft (edit mode). Without it the page is in create mode until its first save. */
     initial?: ResponsePurchaseOrderDTO;
     category?: PurchaseOrderCategory;
+    previewTotal?: string;
+    continuous?: boolean;
+    onBusyChange?: (busy: boolean) => void;
+    approvalPolicy?: ReturnType<typeof usePurchaseApprovalPolicy>;
+    onPublish?: (saved: ResponsePurchaseOrderDTO) => void;
+    onDraftPreview?: (value: { total: string; date: string }) => void;
     onDirtyChange?: (dirty: boolean) => void;
     onCancel?: () => void;
     /** "Pratinjau PO" (T42, BR15): the values on the page plus the names the print needs. The button stays disabled without it. */
@@ -82,7 +75,7 @@ type PurchaseOrderEditorProps = {
 
 const toReplaceBody = (body: PurchaseOrderDraftBody, version: number): RequestPurchaseOrderDraftReplaceDTO => ({ ...body, expected_version: version });
 
-export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted, initialFocus, onInitialFocusDone }: PurchaseOrderEditorProps) {
+export function PurchaseOrderEditor({ initial, category, onDraftPreview, previewTotal, continuous, onBusyChange, approvalPolicy, onPublish, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted, initialFocus, onInitialFocusDone }: PurchaseOrderEditorProps) {
     const { create, replace } = useFormPurchaseOrder();
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const queryClient = useQueryClient();
@@ -110,14 +103,11 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });
-    const {
-        suppliers, selectedSupplier, suppliersLoading, suppliersError, refetchSuppliers, setSupplierSearch,
-        supplierSlug, currency, rates, ratesLoading, ratesError, isForeignCurrency,
-        masterRate, hasMasterRate, applyMasterRate, markRateTyped, clearRateForNewCurrency,
-    } = useSupplierCurrencySync(form, category);
+    const supplier = useSupplierCurrencySync(form, category);
+    const { suppliers, selectedSupplier } = supplier;
     useRevalidateFieldErrors(form);
-    const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
-    const { onSupplierItemTransitionChange, blockSubmitWhileTransitioning } = useSupplierItemSubmitGuard(form, fields);
+    const lines = useFieldArray({ control: form.control, name: "items" });
+    const { onSupplierItemTransitionChange, blockSubmitWhileTransitioning } = useSupplierItemSubmitGuard(form, lines.fields);
     const { isDirty } = form.formState;
     // `isDirty` also compares FE-only fields that effects fill (the master price of a line), so a saved form would still count as
     // changed. The tracked dirty fields only hold what the buyer changed.
@@ -151,30 +141,11 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
         onReloaded: (fresh) => { setKnownVersion(fresh.version); setConflict(false); setBlockers(fresh.blockers); },
     });
     const items = form.watch("items");
-    // PO date rule (BR2, BR3): WO months come from the allocations the form still holds, read from the PO detail.
-    const poDateHint = poDateRuleHint(
-        woMonthsFor(items.flatMap((item) => item.allocations.map((allocation) => allocation.work_order_id)), (initial?.items ?? []).flatMap((item) => item.allocations)),
-        currentPeriodMonth(new Date()),
-    );
     // form.watch() returns the same array mutated in place, so a memo keyed on it never refreshes: snapshot the rows each render.
     const correctionSlice = { items: items.map((item) => ({ ...item })) };
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const chargeCategories = useChargeCategorySelector();
-    const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
-    const rateText = useWatch({ control: form.control, name: "exchange_rate" });
-    const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
-    const displayCurrency = currency || "IDR";
-    const supplierCurrency = form.watch("supplier_currency");
-    const calculatedGrandTotal = formSubtotal(items);
-    const subtotal = Number.isFinite(calculatedGrandTotal) ? calculatedGrandTotal : 0;
-    // Preview only (FD09): a discount row lowers the total; the server computes the saved totals (po-discount BR12).
-    const previewCharges = previewChargesFromForm(watchedCharges, chargeCategories.bySlug);
-    const chargePreview = summarizeChargeScopes(subtotal, previewCharges, negotiatedRate ?? 1);
-    const vatPreview = round2(previewChargeAmounts(subtotal, previewCharges, negotiatedRate ?? 1)
-        .reduce((sum, row, index) => (previewCharges[index]?.treatment === "INPUT_VAT" ? sum + row.amount : sum), 0));
-    const grandTotalDisplay = formatCurrencyAmount(chargePreview.total, displayCurrency);
-    const grandTotalIdrDisplay = negotiatedRate !== undefined ? formatCurrencyAmount(chargePreview.totalIdr, "IDR") : null;
     const { incompleteNotes, markIncomplete } = useIncompleteKeys(form, initial?.completeness_missing, watchedCharges);
 
     /** Maps a refused save onto the page. Every typed value stays (BR8). Returns after the message is shown. */
@@ -261,13 +232,17 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
         onSaved?.(result.saved, result.created);
     };
 
-    /** "Ajukan Persetujuan": the save of the mode first, then the submit with the saved version (ui.md → Manual PO page). */
+    const approvalEnabled = approvalPolicy?.policy?.po_approval_enabled ?? true;
     const onSubmitApproval = async (values: PurchaseOrderFormValues) => {
-        // The server refuses a submit without the policy revision once a policy is saved (BR18, BR19). The revision is read fresh
-        // (staleTime 0, as the submit dialog's source) before the save, so a missing policy stops the whole action.
+        // Recheck the displayed mode before saving. The server checks the revision again (BR18, BR19).
         let policyRevision: string;
         try {
-            policyRevision = (await queryClient.query(poQueries.approvalPolicy())).revision;
+            const policy = await queryClient.query(poQueries.approvalPolicy());
+            if (policy.po_approval_enabled !== approvalEnabled) {
+                setError({ message: "Pengaturan persetujuan PO berubah. Periksa kembali tindakan yang tersedia." });
+                return;
+            }
+            policyRevision = policy.revision;
         } catch {
             setError({ message: "Pengaturan persetujuan PO belum dimuat. Coba lagi." });
             return;
@@ -275,6 +250,10 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
         const result = await persist(values);
         if (result === null) return;
         const { saved, created } = result;
+        if (!approvalEnabled) {
+            onPublish?.(saved);
+            return;
+        }
         // The command hook reads its slug at render: a first save sets it before the send (FS12, flushSync).
         if (saved.slug !== submitSlug) flushSync(() => setSubmitSlug(saved.slug));
         createdBySubmit.current = created ? saved : null;
@@ -331,56 +310,30 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
         command.discard();
     }, [submitFailureMessage]);
 
-    const submitSave = form.handleSubmit(onSave);
-    const submitApproval = form.handleSubmit(onSubmitApproval);
-    // Charges and terms editors read the same form; the summary shows each charge with the pair that the save gives it.
     // The API refuses a submit under act-as (403 ACT_AS_BLOCKED), so the button is hidden there (ui.md, BR12).
     const actAs = useAtomValue(isActAsAtom);
-    const canSubmit = !actAs && has(poPermission(savedPo?.category ?? category ?? "LOCAL", "order"));
-    const pending = create.isPending || replace.isPending || command.isSaving;
+    const poCategory = savedPo?.category ?? category ?? "LOCAL";
+    const canOrder = !actAs && has(poPermission(poCategory, "order"));
+    const canPublish = has(poPermission(poCategory, "publish"));
+    const saving = create.isPending || replace.isPending || command.isSaving;
+    const { running, run } = useDraftAction(form.handleSubmit, saving || submitUncertain || conflict, onBusyChange);
+    const pending = running || saving;
 
     return (
         <ItemLabelsContext.Provider value={itemLabels}>
-        <Form methods={form} onSubmit={(event) => void submitSave(event)} className="flex flex-col gap-5">
+        <Form methods={form} onSubmit={(event) => { event.preventDefault(); void run(onSave); }} className="flex min-w-0 flex-col gap-4
+            [&_label.uppercase]:text-xs [&_label.uppercase]:font-medium [&_label.uppercase]:normal-case
+            [&_textarea]:min-h-16 [&_textarea]:scroll-mb-24 [&_input]:scroll-mb-24 [&_[role=region]_button]:scroll-mb-24
+            max-md:[&_input]:min-h-11 max-md:[&_button[role=combobox]]:min-h-11">
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
-                {/* While the outcome of the submit is uncertain the whole form is read-only (DS-M07). */}
-                <fieldset disabled={submitUncertain} className="contents">
+                <fieldset disabled={pending || submitUncertain} aria-busy={pending} className="contents">
+                <div id="po-form-requirements" tabIndex={-1} className="scroll-mb-24 empty:hidden">
+                    <PoDraftBlockers blockers={blockers} mode={{ kind: "editor", onFocus: focusField }} />
+                </div>
                 <PoCorrectionPanel />
-                <PoFormSection id="po-form-supplier" title="Informasi Supplier">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        <div>
-                            {/* The supplier cannot change on a replace (po.service.ts:2306-2310). */}
-                            <EnhancedCreatableCombobox name="supplier_slug" label="Supplier" placeholder="Pilih supplier dari master data" options={supplierOptions} isLoading={suppliersLoading} isError={suppliersError} refetch={refetchSuppliers} onSearchChange={setSupplierSearch} allowCreate={false} disabled={savedPo !== undefined} required />
-                        </div>
-                        <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" description={poDateHint.helper} isDateDisabled={(day) => isOutsidePoDateRange(poDateHint, day)} error={form.formState.errors.po_date} required /></div>
-                        <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
-                    </div>
-                    {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} dateError={form.formState.errors.exchange_rate_date?.message} />}
-                    <TextareaForm name="notes" control={form.control} label="Catatan" placeholder="Opsional..." maxLength={500} />
-                </PoFormSection>
-
-                <PoFormSection id="po-form-items" title="Item Bahan Baku">
-                    {fields.map((field, index) => (
-                        <PoLineEditor key={field.id} index={index} onRemove={() => remove(index)} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={savedPo !== undefined} lineId={field.id} onSupplierItemTransitionChange={onSupplierItemTransitionChange} />
-                    ))}
-                    <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => append(defaultLine())}>+ Tambah Baris</Button>
-                    <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
-                </PoFormSection>
-
-                <PoFormSection id="po-form-pricing" title="Harga dan Pajak">
-                    <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
-                </PoFormSection>
-
-                <PoFormSection id="po-form-payment" title="Pembayaran dan Pengiriman">
-                    <div className="max-w-sm">
-                        <DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" description="ETA" placeholder="Pilih tanggal (opsional)" clearable error={form.formState.errors.expected_delivery_date} />
-                    </div>
-                    <POPaymentTermsEditor payableTotal={chargePreview.supplierPayable} currency={displayCurrency} />
-                </PoFormSection>
-
-                <PoFormSection id="po-form-summary" title="Ringkasan">
-                    <PoFormSummary currency={displayCurrency} scopes={chargePreview} vat={vatPreview} showReason={savedPo !== undefined} />
-                </PoFormSection>
+                <PoEditorSections onDraftPreview={onDraftPreview} savedPo={savedPo} initial={initial} supplier={supplier} supplierOptions={supplierOptions}
+                    lines={lines} onSupplierItemTransitionChange={onSupplierItemTransitionChange}
+                    watchedCharges={watchedCharges} chargeCategories={chargeCategories} />
 
                 {conflict && <PoConflictNotice draft reloading={reloading} failed={reloadFailed} onReload={reloadAfterConflict} />}
 
@@ -402,21 +355,26 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
                     </ul>
                 )}
 
-                <PoBlockerStrip blockers={blockers} mode={{ kind: "editor", onFocus: (action, line) => void focusField(action, line) }} />
+                {savedPo && <PoDraftRecords po={savedPo} />}
 
+                {canOrder && !approvalEnabled && !canPublish && <p className="text-sm text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
                 <PoFormFooter
+                    summary={previewTotal && `${items.length} item · ${previewTotal}`}
+                    exitLabel={continuous && savedPo && !hasUserChanges ? "Lihat Detail" : "Batal"}
                     saveLabel={savedPo ? "Simpan Draf" : "Buat Draf"}
                     pending={pending}
                     blocked={conflict}
-                    canSubmit={canSubmit}
-                    submitBlocked={submitBlockerCount(blockers) > 0}
+                    canSubmit={canOrder && (approvalEnabled || canPublish)}
+                    publishing={!approvalEnabled}
+                    policyPending={approvalPolicy && (!approvalPolicy.isReady || approvalPolicy.isError)}
+                    blockerCount={submitBlockerCount(blockers)}
                     onCancel={onCancel ?? (() => undefined)}
                     onPreview={onPreview ? () => onPreview(form.getValues(), {
                         supplier: selectedSupplier ? { code: selectedSupplier.code, name: selectedSupplier.name } : savedPo?.supplier,
                         itemLabels,
                         chargeMasters: chargeCategories.bySlug,
                     }) : undefined}
-                    onSubmitApproval={() => void submitApproval()}
+                    onSubmitApproval={() => void run(onSubmitApproval)}
                 />
                 </fieldset>
                 {submitUncertain && (

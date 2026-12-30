@@ -122,6 +122,40 @@ afterEach(() => {
 });
 
 describe("tab Termin: rows and labels (BR24, AC36)", () => {
+    test("one feed and one action per eligible term across tablet and desktop layouts", () => {
+        vi.stubGlobal("innerWidth", 390);
+        feed = { ...feedOf(page([term(), term({ term_slug: "term-3", term_number: 3 })], 80)), hasNextPage: true };
+        renderTab({ permissions: [...READ, poPermission("LOCAL", "pay")] });
+        const cards = screen.getAllByRole("article");
+        expect(cards).toHaveLength(2);
+        expect(cards[0]?.textContent).toContain("2 / 3");
+        expect(cards[1]?.textContent).toContain("3 / 3");
+        expect(cards[1]?.textContent).toContain("Hari ini");
+        expect(cards[1]?.textContent).toContain("Rp40.000.000");
+        expect(screen.queryByRole("table")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Muat lagi" }));
+        expect(fetchNextPage).toHaveBeenCalledTimes(1);
+        for (const width of [1024, 1023]) {
+            act(() => {
+                vi.stubGlobal("innerWidth", width);
+                window.dispatchEvent(new Event("resize"));
+            });
+            expect(screen.queryAllByRole("article")).toHaveLength(width === 1024 ? 0 : 2);
+            expect(screen.getAllByRole("button", { name: "Catat Pembayaran" })).toHaveLength(2);
+            expect(FakeObserver.instances.filter((observer) => !observer.disconnected)).toHaveLength(1);
+        }
+        fireEvent.click(screen.getAllByRole("button", { name: "Catat Pembayaran" })[1]!);
+        expect(detailMock).toHaveBeenLastCalledWith("po-a");
+    });
+
+    test("a phone shows an unscheduled PO without exposing payment to a reader", () => {
+        vi.stubGlobal("innerWidth", 320);
+        feed = feedOf(page([term({ status: "NOT_SCHEDULED", term_slug: null, term_number: null, term_count: 0, due_date: null, days_to_due: null })]));
+        renderTab();
+        expect(screen.getByRole("article").textContent).toContain("Belum Dijadwalkan");
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+    });
+
     test("reads the feed with the query of the page", () => {
         renderTab();
         expect(feedMock).toHaveBeenCalledWith({ set: "open" }, undefined);

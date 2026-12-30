@@ -1,4 +1,4 @@
-import { PackageSearch, RotateCcw } from "lucide-react";
+import { RotateCcw, Search } from "lucide-react";
 import { PURCHASE_TRACKING_PO_HISTORY_STATUS } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -35,52 +35,56 @@ export function TrackingList() {
     // The category is a view, not a filter: Reset leaves it as it is.
     const filtered = Boolean(search.search || search.status || search.tracking_status || search.indicator || table.search);
 
-    return (
-        <div className="flex w-full flex-col gap-5">
-            <div className="flex items-start gap-3">
-                <div className="rounded-md bg-primary/10 p-2.5 text-primary"><PackageSearch className="size-5" aria-hidden="true" /></div>
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">PO Tracking</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">Pantau produksi, pengiriman, dan penerimaan PO yang sudah dipesan.</p>
-                </div>
+    const controls = (
+        <>
+            <div className="relative w-full sm:w-80">
+                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                    aria-label={SEARCH_LABELS[tab]}
+                    placeholder={tab === "open" ? "Cari nomor PO, referensi, atau BL" : SEARCH_LABELS[tab]}
+                    value={table.search}
+                    maxLength={100}
+                    onChange={(event) => table.setSearch(event.target.value)}
+                    className="h-11 border-muted-foreground bg-card pl-9 text-xs md:text-xs lg:h-9"
+                />
             </div>
+            {tab === "history" && (
+                // `Selesai` and `Dibatalkan` (BR1). The old `status` of an older link is cleared by any choice.
+                <Select value={search.tracking_status ?? ALL} onValueChange={(value) => table.patch({ tracking_status: PURCHASE_TRACKING_PO_HISTORY_STATUS.find((item) => item === value), status: undefined })}>
+                    <SelectTrigger aria-label="Status" className="w-full bg-card text-xs max-lg:data-[size=default]:h-11 sm:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL}>Semua status</SelectItem>
+                        {PURCHASE_TRACKING_PO_HISTORY_STATUS.map((status) => <SelectItem key={status} value={status}>{TRACKING_PO_STATUS[status].label}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+            )}
+            {filtered && <Button variant="outline" className="h-11 text-xs lg:h-9" onClick={table.reset}><RotateCcw className="size-4" />Reset</Button>}
+        </>
+    );
 
-            <PurchaseOrderCategoryRadio category={categories.active} categories={categories.options} onCategoryChange={(category) => table.patch({ category })} />
+    return (
+        <div className="flex w-full min-w-0 flex-col">
+            <h1 className="mb-2 text-2xl font-bold tracking-tight text-primary max-sm:text-xl">PO Tracking</h1>
+            <PurchaseOrderCategoryRadio compact category={categories.active} categories={categories.options} onCategoryChange={(category) => table.patch({ category })} />
 
-            <Tabs value={tab} onValueChange={(next) => table.setTab(TRACKING_LIST_TABS.find((candidate) => candidate === next) ?? "open")}>
-                <TabsList>
-                    {TRACKING_LIST_TABS.map((value) => <TabsTrigger key={value} value={value}>{TRACKING_LIST_TAB_LABELS[value]}</TabsTrigger>)}
+            <Tabs className="mt-4 min-w-0 border-b bg-card px-2 sm:px-3" value={tab} onValueChange={(next) => table.setTab(TRACKING_LIST_TABS.find((candidate) => candidate === next) ?? "open")}>
+                <TabsList aria-label="Daftar PO" className="h-auto w-full justify-between gap-1 rounded-none bg-transparent p-0 sm:justify-start sm:gap-4">
+                    {TRACKING_LIST_TABS.map((value) => (
+                        <TabsTrigger key={value} value={value}
+                            className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-1 text-xs text-muted-foreground focus-visible:ring-inset sm:text-[13px] data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-none">
+                            {TRACKING_LIST_TAB_LABELS[value]}
+                        </TabsTrigger>
+                    ))}
                 </TabsList>
             </Tabs>
 
-            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-end">
-                <div className="flex flex-col gap-1.5">
-                    <label htmlFor="tracking-search" className="text-[10px] font-extrabold uppercase text-muted-foreground">{SEARCH_LABELS[tab]}</label>
-                    <Input
-                        id="tracking-search"
-                        placeholder={`${SEARCH_LABELS[tab]}…`}
-                        value={table.search}
-                        maxLength={100}
-                        onChange={(event) => table.setSearch(event.target.value)}
-                        className="h-9 bg-card text-xs sm:w-72"
-                    />
-                </div>
-                {tab === "history" && (
-                    // `Selesai` and `Dibatalkan` (BR1). The old `status` of an older link is cleared by any choice.
-                    <Select value={search.tracking_status ?? ALL} onValueChange={(value) => table.patch({ tracking_status: PURCHASE_TRACKING_PO_HISTORY_STATUS.find((item) => item === value), status: undefined })}>
-                        <SelectTrigger aria-label="Status" className="h-9 w-full bg-card text-xs md:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value={ALL}>Semua status</SelectItem>
-                            {PURCHASE_TRACKING_PO_HISTORY_STATUS.map((status) => <SelectItem key={status} value={status}>{TRACKING_PO_STATUS[status].label}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                )}
-                {filtered && <Button variant="outline" className="h-9 text-xs" onClick={table.reset}><RotateCcw className="size-4" />Reset</Button>}
-            </div>
-
-            {tab === "open" && <TrackingOpenList search={search} onSelectCard={table.patch} />}
-            {tab === "production" && <TrackingProductionList search={search} filtered={filtered} />}
-            {tab === "history" && <TrackingHistoryList search={search} />}
+            {tab === "open" ? (
+                <TrackingOpenList search={search} onSelectCard={table.patch} controls={controls} />
+            ) : tab === "production" ? (
+                <TrackingProductionList search={search} filtered={filtered} controls={controls} />
+            ) : (
+                <TrackingHistoryList search={search} controls={controls} />
+            )}
         </div>
     );
 }

@@ -1,0 +1,107 @@
+import { useState, type ReactNode } from "react";
+import { ChevronDown, Package } from "lucide-react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { Button } from "@/components/ui/button";
+import { Card, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn, formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
+import { PO_REVISION_LINE_MARKER, recommendationRevisionLineSlugs } from "../po-blocker-text";
+import { poDetailDate } from "../po-detail-date";
+import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
+import { usePurchaseOrderProdevSources } from "../use.po";
+import { PoItemTypeChip } from "./po-item-type-chip";
+import { manualMarker, priorityText, PurchaseOrderLinesTable } from "./po-lines-table";
+import { PurchaseOrderProdevNote } from "./po-prodev-note";
+
+type Props = {
+    po: ResponsePurchaseOrderDTO;
+    corrected: { lineSlugs: string[]; chargeIndexes: number[] };
+};
+
+const labels = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
+
+function Value({ column, children }: { column: 1 | 2 | 3 | 4; children: ReactNode }) {
+    return <TableCell className={cn("flex justify-between gap-2 px-0 py-1 text-right text-sm tabular-nums whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5",
+        column === 4 && "font-semibold max-md:mt-1 max-md:border-t max-md:pt-2", column === 1 && "md:text-center")}>
+        <span aria-hidden className="text-left font-normal text-muted-foreground md:hidden">{labels[column]}</span>
+        <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
+    </TableCell>;
+}
+
+function Summary({ po, corrected }: Props) {
+    const items = po.items ?? [];
+    const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
+    const revisions = recommendationRevisionLineSlugs(po.blockers);
+    return <Table aria-label="Item PO" className="max-md:block md:table-fixed">
+        <TableHeader className="bg-background max-md:sr-only">
+            <TableRow>{labels.map((label, index) => (
+                <TableHead key={label} scope="col" className={cn("h-11 px-3 text-xs font-semibold tracking-normal whitespace-normal normal-case xl:px-5 xl:text-[13px]",
+                    index === 0 ? "w-[28%] xl:w-[34%]" : index === 1 ? "text-center" : "text-right")}>{label}</TableHead>
+            ))}</TableRow>
+        </TableHeader>
+        <TableBody className="max-md:block">
+            {items.map((line) => {
+                const detail = po.line_details?.[line.slug];
+                const reason = po.item_extras?.[line.slug]?.manual_reason;
+                const marker = detail && manualMarker(detail, line.manual_qty);
+                return <TableRow key={line.slug} className="max-md:block max-md:p-4">
+                    <TableCell className="flex items-center gap-3 px-0 pt-0 pb-3 text-sm whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5">
+                        <div className="flex items-center gap-3">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary md:max-xl:hidden"><Package className="size-5" aria-hidden /></span>
+                            <div className="min-w-0 [overflow-wrap:anywhere]">
+                                <span className="font-semibold">{lineItemName(line)}</span><PoItemTypeChip type={line.item?.type} />
+                                <span className="mt-0.5 block text-xs font-medium text-muted-foreground">{lineSku(line)}</span>
+                                {detail && (po.priority_summary === "MIXED" || detail.priority_origin === "WORK_ORDER") &&
+                                    <span className="block text-xs">{priorityText(detail)}</span>}
+                                {marker && (po.source !== "MANUAL" || detail?.allocated_qty !== null) &&
+                                    <span className="block text-xs text-muted-foreground">{marker}</span>}
+                                {corrected.lineSlugs.includes(line.slug) && <span className="block text-xs text-warning">Dikoreksi</span>}
+                                {revisions.has(line.slug) && <span className="block text-xs text-warning">{PO_REVISION_LINE_MARKER}</span>}
+                                {reason && <span className="block text-xs text-muted-foreground">Catatan qty: {reason}</span>}
+                                <PurchaseOrderProdevNote projections={sources.get(line.slug)} />
+                            </div>
+                        </div>
+                    </TableCell>
+                    <Value column={1}>{line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}</Value>
+                    <Value column={2}>
+                        {formatQuantity(line.ordered_qty)} {lineUnitName(line)}
+                        {itemUnitEquivalent(line) && <span className="block text-xs text-muted-foreground">{itemUnitEquivalent(line)}</span>}
+                        {po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL" && (
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                                <span className="block">Dibatalkan {formatQuantity(line.cancelled_qty)}</span>
+                                <span className="block font-semibold">Open {formatQuantity(line.open_qty)}</span>
+                            </span>
+                        )}
+                        {detail?.above_allocation && <span role="status" className="block text-xs text-warning">Qty melebihi kebutuhan WO</span>}
+                    </Value>
+                    <Value column={3}>{formatUnitPrice(line.unit_price, po.currency)}</Value>
+                    <Value column={4}>
+                        {formatCurrencyAmount(line.line_total, po.currency)}
+                        {po.currency !== "IDR" && <span className="block text-xs font-normal text-muted-foreground">{formatIdr(line.line_total_idr)}</span>}
+                    </Value>
+                </TableRow>;
+            })}
+        </TableBody>
+    </Table>;
+}
+
+export function PoDetailItems({ po, corrected }: Props) {
+    const [expanded, setExpanded] = useState(false);
+    const items = po.items ?? [];
+    return <Card className="gap-0 py-0 shadow-none">
+        <div className="flex flex-wrap items-center gap-2 border-b border-muted px-4 py-2 md:px-5">
+            <CardTitle role="heading" aria-level={2} className="text-base font-semibold md:text-lg">Item PO</CardTitle>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-primary">{items.length}</span>
+            {items.length > 0 && <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} aria-controls="po-line-content"
+                className="ml-auto h-10 px-0 text-[13px] text-primary hover:bg-transparent hover:underline" onClick={() => setExpanded(!expanded)}>
+                {expanded ? "Tutup Rincian" : "Lihat Rincian"} <ChevronDown aria-hidden className={expanded ? "rotate-180" : ""} />
+            </Button>}
+        </div>
+        <div id="po-line-content" className="@container/lines min-w-0">
+            {!items.length ? <p className="p-5 text-sm text-muted-foreground">Belum ada item PO.</p> : expanded ?
+                <PurchaseOrderLinesTable items={items} currency={po.currency} totals={po} charges={po.charges} corrected={corrected}
+                    itemExtras={po.item_extras} recommendationLines={po.recommendation_lines} lineDetails={po.line_details}
+                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <Summary po={po} corrected={corrected} />}
+        </div>
+    </Card>;
+}

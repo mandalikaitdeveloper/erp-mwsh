@@ -86,11 +86,24 @@ describe("column Jenis (AC28, AC32, AC34)", () => {
 });
 
 describe("revision row (BR21)", () => {
+    it("keeps the revision kind, requester and detail anchor on a phone", () => {
+        vi.stubGlobal("innerWidth", 390);
+        try {
+            renderTable([revisionRow("REVISION")]);
+            const card = within(screen.getByRole("article"));
+            expect(card.getByText("Revisi")).toBeTruthy();
+            expect(card.getByText("Staff A")).toBeTruthy();
+            expect(card.getByRole("link").getAttribute("href")).toBe("/purchase/po/po-rev#revisi");
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it("shows the requester name and the request time of the revision", () => {
         renderTable([revisionRow("REVISION")]);
 
         expect(screen.getByText("Staff A")).toBeTruthy();
-        expect(screen.getByText(new Date("2027-01-10T03:00:00.000Z").toLocaleString("id-ID"))).toBeTruthy();
+        expect(screen.getByText("10 Jan 2027, 10.00 WIB")).toBeTruthy();
     });
 
     it("falls back to the requester email when the name is null", () => {
@@ -121,7 +134,7 @@ describe("filter Jenis (FD04)", () => {
         Element.prototype.releasePointerCapture = () => undefined;
         Element.prototype.scrollIntoView = () => undefined;
         const setKind = vi.fn();
-        render(<PurchaseApprovalFilterBar state={state({ setKind })} />);
+        render(<PurchaseApprovalFilterBar columnSettings={null} state={state({ setKind })} />);
 
         fireEvent.keyDown(screen.getByRole("combobox", { name: "Jenis" }), { key: "Enter" });
         const list = await screen.findByRole("listbox");
@@ -132,7 +145,7 @@ describe("filter Jenis (FD04)", () => {
     });
 
     it("shows the kind of the URL as the selected value", () => {
-        render(<PurchaseApprovalFilterBar state={state({ kind: "CANCEL_REMAINDER" })} />);
+        render(<PurchaseApprovalFilterBar columnSettings={null} state={state({ kind: "CANCEL_REMAINDER" })} />);
 
         expect(screen.getByRole("combobox", { name: "Jenis" }).textContent).toBe("Cancel Sisa");
     });

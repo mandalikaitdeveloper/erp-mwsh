@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 // PU1 T44 (draft-po-management): the detail section "Riwayat" reads the paged history of the PO (BR13, BR20).
-// AC16 (price change row), AC31 (empty reason), AC35 (generated from the Recommendation); append mode, empty and error states.
+// AC16 (price change row), AC31 (empty reason), AC35 (generated from the Recommendation); page controls, empty and error states.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ResponsePurchaseOrderHistoryDTO, ResponsePurchaseOrderHistoryRowDTO } from "@erp/shared/purchase/po/po-draft.schema";
 
+import { expectField, openActivity } from "./po-history-assertions";
+async function expand(title: string) {
+    const item = (await screen.findByText(title)).closest("li")!;
+    return within(item).queryByRole("button") ? openActivity(title) : item;
+}
+
 const historyMock = vi.fn();
 vi.mock("@/features/purchase/po/po.service", () => ({ history: (...args: unknown[]) => historyMock(...args) }));
 
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { ApiClientError } from "@/lib/api";
 import { PoHistorySection } from "@/features/purchase/po/components/po-history-section";
 
 const renderSection = (props: { currency?: "IDR" | "USD"; lineLabels?: Record<string, string> } = {}) =>
@@ -35,11 +43,11 @@ beforeEach(() => {
 });
 
 describe("PoHistorySection", () => {
-    test("AC16: one row 'Draft diubah' shows the price change and the actor", async () => {
+    test("AC16: one row 'Harga satuan diubah' shows the price change and the actor", async () => {
         historyMock.mockResolvedValue(page([row({ changes: [{ field: "unit_price", line_slug: "poi-1", before: "1500.0000", after: "1450.0000" }] })]));
         renderSection();
-        const item = (await screen.findByText("Draft diubah")).closest("li")!;
-        expect(item.textContent).toContain("Harga: Rp1.500 → Rp1.450");
+        const item = await expand("Harga satuan diubah");
+        expectField("Harga", "Rp1.500", "Rp1.450");
         expect(item.textContent).toContain("Budi Buyer");
         expect(screen.getAllByRole("listitem")).toHaveLength(1);
     });
@@ -47,28 +55,30 @@ describe("PoHistorySection", () => {
     test("AC16: a line change names the line when the detail knows it", async () => {
         historyMock.mockResolvedValue(page([row({ changes: [{ field: "ordered_qty", line_slug: "poi-1", before: "10.0000", after: "12.0000" }] })]));
         renderSection({ lineLabels: { "poi-1": "RM-001 · Alkohol" } });
-        const item = (await screen.findByText("Draft diubah")).closest("li")!;
-        expect(item.textContent).toContain("RM-001 · Alkohol · Jumlah: 10 → 12");
+        await expand("Jumlah pesanan diubah");
+        expectField("RM-001 · Alkohol · Jumlah", "10", "12");
     });
 
     test("AC31: an empty reason shows no reason line; a date shows as a day", async () => {
         historyMock.mockResolvedValue(page([row({ reason: null, changes: [{ field: "expected_delivery_date", line_slug: null, before: "2027-01-10", after: "2027-01-15" }] })]));
         renderSection();
-        const item = (await screen.findByText("Draft diubah")).closest("li")!;
-        expect(item.textContent).toContain("Estimasi Tiba: 10 Jan 2027 → 15 Jan 2027");
+        const item = await expand("Draf diubah");
+        expectField("Estimasi Tiba", "10 Jan 2027", "15 Jan 2027");
         expect(within(item).queryByText(/Alasan/)).toBeNull();
     });
 
     test("a filled reason shows on its own line", async () => {
         historyMock.mockResolvedValue(page([row({ reason: "Harga baru dari supplier" })]));
         renderSection();
-        expect(await screen.findByText("Alasan: Harga baru dari supplier")).toBeDefined();
+        await expand("Draf diubah");
+        expect(screen.getByText("Alasan perubahan")).toBeDefined();
+        expect(screen.getByText("Harga baru dari supplier")).toBeDefined();
     });
 
     test("AC35: a generated draft shows the Manager SC and the unit label", async () => {
         historyMock.mockResolvedValue(page([row({ type: "DRAFT_GENERATED", actor: "system", actor_name: null, unit_label: "FP_LOCAL Desember 2026", approver_name: "Manager SC" })]));
         renderSection();
-        const item = (await screen.findByText("Dibuat otomatis dari Rekomendasi")).closest("li")!;
+        const item = await expand("Dibuat otomatis dari Rekomendasi");
         expect(item.textContent).toContain("Manager SC");
         expect(item.textContent).toContain("FP_LOCAL Desember 2026");
     });
@@ -85,9 +95,9 @@ describe("PoHistorySection", () => {
             ],
         })]));
         renderSection();
-        const item = (await screen.findByText("Draft dibuat")).closest("li")!;
-        expect(item.querySelectorAll("p")).toHaveLength(2);
-        expect(item.textContent).toContain("Mata Uang: — → IDR");
+        const item = await expand("Draf dibuat");
+        expect(within(item).getAllByRole("rowheader")).toHaveLength(1);
+        expectField("Mata Uang", "—", "IDR");
         expect(item.textContent).not.toContain("Alasan Priority");
         expect(item.textContent).not.toContain("Biaya Tambahan");
         expect(item.textContent).not.toContain("[]");
@@ -97,8 +107,8 @@ describe("PoHistorySection", () => {
         const stored = JSON.stringify({ id: "28b4", sku: "QA-1", name: "KERTAS A" });
         historyMock.mockResolvedValue(page([row({ type: "DRAFT_UPDATED", changes: [{ field: "item", line_slug: "poi-1", before: null, after: stored }] })]));
         renderSection();
-        const item = (await screen.findByText("Draft diubah")).closest("li")!;
-        expect(item.textContent).toContain("Item: — → QA-1 · KERTAS A");
+        const item = await expand("Draf diubah");
+        expectField("Item", "—", "QA-1 · KERTAS A");
         expect(item.textContent).not.toContain("{");
     });
 
@@ -110,29 +120,118 @@ describe("PoHistorySection", () => {
             { field: "payment_terms", line_slug: null, before: null, after: terms },
         ] })]));
         renderSection();
-        const item = (await screen.findByText("Draft dibuat")).closest("li")!;
-        expect(item.textContent).toContain("Biaya Tambahan: — → Ongkir Rp250.000, Diskon 5%");
-        expect(item.textContent).toContain("Termin Pembayaran: — → 50% jatuh tempo 10 Jan 2027, 50% jatuh tempo 10 Feb 2027");
+        const item = await expand("Draf dibuat");
+        expectField("Biaya Tambahan", "—", "Ongkir Rp250.000\nDiskon 5%");
+        expectField("Termin Pembayaran", "—", "50% · 10 Jan 2027\n50% · 10 Feb 2027");
         expect(item.textContent).not.toContain("[");
     });
 
     test("a supplier slug stays as stored", async () => {
         historyMock.mockResolvedValue(page([row({ type: "DRAFT_CREATED", changes: [{ field: "supplier", line_slug: null, before: null, after: "pt-jjx-tech-indonesia" }] })]));
         renderSection();
-        expect((await screen.findByText("Draft dibuat")).closest("li")!.textContent).toContain("Supplier: — → pt-jjx-tech-indonesia");
+        await expand("Draf dibuat");
+        expectField("Supplier", "—", "pt-jjx-tech-indonesia");
     });
 
-    test("'Muat lebih banyak' loads page 2 and hides itself on the last page", async () => {
-        historyMock
-            .mockResolvedValueOnce(page([row({ id: "h1", type: "DRAFT_CREATED" })], 25, 1))
-            .mockResolvedValueOnce(page([row({ id: "h2", type: "SUBMITTED" })], 25, 2));
+    test("only the three newest activities appear, and opening a second change closes the first", async () => {
+        historyMock.mockResolvedValue(page([1, 2, 3, 4].map((n) => row({
+            id: String(n), actor_name: "Buyer " + n, changes: [{ field: "notes", line_slug: null, before: null, after: "Note " + n }],
+        }))));
         renderSection();
-        await screen.findByText("Draft dibuat");
-        fireEvent.click(screen.getByRole("button", { name: "Muat lebih banyak" }));
-        await screen.findByText("Diajukan");
+        await screen.findByText("Buyer 1");
+        expect(screen.getAllByRole("listitem")).toHaveLength(3);
+        expect(screen.queryByText("Buyer 4")).toBeNull();
+        const [one, two] = screen.getAllByRole("button", { name: /Buyer/ });
+        expect(one!.getAttribute("aria-expanded")).toBe("false");
+        fireEvent.click(one!);
+        expect(screen.getByRole("columnheader", { name: "Sebelum" })).toBeDefined();
+        expect(screen.getByRole("cell", { name: "Note 1" })).toBeDefined();
+        fireEvent.click(two!);
+        expect(one!.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByRole("cell", { name: "Note 1" })).toBeNull();
+        expect(screen.getByRole("cell", { name: "Note 2" })).toBeDefined();
+        fireEvent.click(two!);
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(historyMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("the full history pages independently and reuses cached pages", async () => {
+        const entries = Array.from({ length: 23 }, (_, i) => row({ id: String(i), actor_name: "Buyer " + (i + 1) }));
+        historyMock.mockResolvedValueOnce(page(entries.slice(0, 20), 23)).mockResolvedValueOnce(page(entries.slice(20), 23, 2));
+        renderSection();
+        const open = await screen.findByRole("button", { name: "Lihat semua riwayat" });
+        fireEvent.click(open);
+        const sheet = within(await screen.findByRole("dialog", { name: "Riwayat PO" }));
+        expect(sheet.getAllByRole("listitem")).toHaveLength(20);
+        expect(historyMock).toHaveBeenCalledTimes(1);
+        fireEvent.click(sheet.getByRole("button", { name: "Halaman berikutnya" }));
+        await sheet.findByText("Buyer 23");
+        expect(sheet.getByText("21–23 dari 23 aktivitas")).toBeDefined();
+        expect(sheet.getAllByRole("listitem")).toHaveLength(3);
+        expect(sheet.getByRole("button", { name: "Halaman berikutnya" }).hasAttribute("disabled")).toBe(true);
+        fireEvent.click(sheet.getByRole("button", { name: "Halaman sebelumnya" }));
+        expect(sheet.getByText("Buyer 1")).toBeDefined();
+        fireEvent.click(sheet.getByRole("button", { name: "Halaman berikutnya" }));
+        await sheet.findByText("Buyer 23");
         expect(historyMock.mock.calls).toEqual([["po-a", { page: 1, take: 20 }], ["po-a", { page: 2, take: 20 }]]);
-        await waitFor(() => expect(screen.queryByRole("button", { name: "Muat lebih banyak" })).toBeNull());
-        expect(screen.getAllByRole("listitem")).toHaveLength(2);
+        fireEvent.keyDown(document, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    });
+
+    test("Back closes history without leaving the PO route", async () => {
+        historyMock.mockResolvedValue(page([1, 2, 3, 4].map((n) => row({ id: String(n) }))));
+        const history = createMemoryHistory({ initialEntries: ["/"] });
+        const routeTree = createRootRoute({ component: () => <PoHistorySection slug="po-a" currency="IDR" /> });
+        const router = createRouter({ routeTree, history });
+        render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+        fireEvent.click(await screen.findByRole("button", { name: "Lihat semua riwayat" }));
+        await screen.findByRole("dialog");
+        expect(history.length).toBe(2);
+        history.back();
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(history.location.href).toBe("/");
+        expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    });
+
+    test("a failed next page retains the current page and can retry", async () => {
+        const entries = Array.from({ length: 20 }, (_, i) => row({ id: String(i), actor_name: "Buyer " + (i + 1) }));
+        historyMock.mockResolvedValueOnce(page(entries, 21)).mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce(page([row({ id: "21", actor_name: "Buyer 21" })], 21, 2));
+        renderSection();
+        fireEvent.click(await screen.findByRole("button", { name: "Lihat semua riwayat" }));
+        const sheet = within(await screen.findByRole("dialog"));
+        fireEvent.click(sheet.getByRole("button", { name: "Halaman berikutnya" }));
+        await sheet.findByRole("alert");
+        expect(sheet.getByText("Buyer 1")).toBeDefined();
+        fireEvent.click(sheet.getByRole("button", { name: "Coba lagi" }));
+        await sheet.findByText("Buyer 21");
+        expect(historyMock).toHaveBeenCalledTimes(3);
+    });
+
+    test("a refused next page hides cached records and the archive", async () => {
+        const entries = Array.from({ length: 20 }, (_, i) => row({ id: String(i) }));
+        historyMock.mockResolvedValueOnce(page(entries, 21)).mockRejectedValueOnce(new ApiClientError(403, "forbidden"));
+        renderSection();
+        fireEvent.click(await screen.findByRole("button", { name: "Lihat semua riwayat" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Halaman berikutnya" }));
+        await screen.findByText("Riwayat tidak dapat dimuat");
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.queryByText("Budi Buyer")).toBeNull();
+        expect(screen.queryByText("forbidden")).toBeNull();
+    });
+
+    test("a fee addition summarizes the difference and preserves both values", async () => {
+        const fee = { label: "Bea Masuk", charge_type: "PERCENT", percent_value: 20 };
+        const discount = { label: "Diskon", charge_type: "PERCENT", percent_value: 50 };
+        historyMock.mockResolvedValue(page([row({ changes: [{
+            field: "charges", line_slug: null, before: JSON.stringify([fee]), after: JSON.stringify([fee, discount]),
+        }] })]));
+        renderSection();
+        await screen.findByText("Diskon 50% ditambahkan");
+        expect(screen.queryByRole("button", { name: "Lihat semua riwayat" })).toBeNull();
+        openActivity("Biaya tambahan diubah");
+        expectField("Biaya Tambahan", "Bea Masuk 20%", "Bea Masuk 20%\nDiskon 50%");
     });
 
     test("no rows: the empty text", async () => {
@@ -147,7 +246,7 @@ describe("PoHistorySection", () => {
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("Riwayat tidak dapat dimuat");
         fireEvent.click(within(alert).getByRole("button", { name: "Coba Lagi" }));
-        expect(await screen.findByText("Draft diubah")).toBeDefined();
+        expect(await screen.findByText("Draf diubah")).toBeDefined();
         expect(historyMock).toHaveBeenCalledTimes(2);
     });
 
@@ -169,9 +268,9 @@ describe("PoHistorySection draft-flexibility rows", () => {
             ],
         })]));
         renderSection({ lineLabels: { "poi-1": "RM-001 · Alkohol" } });
-        const item = (await screen.findByText("Draft dipisah")).closest("li")!;
+        const item = await expand("Draft dipisah");
         expect(item.textContent).toContain("Draft baru: DPO-011, dpo-012");
-        expect(item.textContent).toContain("RM-001 · Alkohol · Jumlah: 10.000 → 6.000");
+        expectField("RM-001 · Alkohol · Jumlah", "10.000", "6.000");
         expect(item.textContent).not.toContain("split_to");
         expect(item.textContent).not.toContain("{");
     });
@@ -182,7 +281,7 @@ describe("PoHistorySection draft-flexibility rows", () => {
             changes: [{ field: "split_from", line_slug: null, before: null, after: JSON.stringify({ slug: "dpo-010", po_label: "DPO-010" }) }],
         })]));
         renderSection();
-        const item = (await screen.findByText("Draft dipisah")).closest("li")!;
+        const item = await expand("Draft dipisah");
         expect(item.textContent).toContain("Dipisah dari DPO-010");
         expect(item.textContent).not.toContain("{");
     });
@@ -197,7 +296,7 @@ describe("PoHistorySection draft-flexibility rows", () => {
             ],
         })]));
         renderSection({ lineLabels: { "poi-2": "Tutup Botol", "poi-3": "Label" } });
-        const item = (await screen.findByText("Draft digabung")).closest("li")!;
+        const item = await expand("Draft digabung");
         expect(item.textContent).toContain("Tutup Botol dari DPO-002");
         expect(item.textContent).toContain("Label dari DPO-003");
         expect(item.textContent).not.toContain("origin_slug");
@@ -215,9 +314,10 @@ describe("PoHistorySection draft-flexibility rows", () => {
             }],
         })]));
         renderSection();
-        const item = (await screen.findByText("Supplier diganti")).closest("li")!;
+        const item = await expand("Supplier diganti");
         expect(item.textContent).toContain("HELICONIA → SINAR");
-        expect(item.textContent).toContain("Catatan: Harga lebih murah");
+        expect(within(item).getByText("Catatan")).toBeDefined();
+        expect(within(item).getByText("Harga lebih murah")).toBeDefined();
         expect(item.textContent).not.toContain("{");
     });
 
@@ -231,7 +331,7 @@ describe("PoHistorySection draft-flexibility rows", () => {
             ],
         })]));
         renderSection();
-        const item = (await screen.findByText("Supplier diganti")).closest("li")!;
+        const item = await expand("Supplier diganti");
         expect(item.textContent).toContain("Baris dipindah: Botol 30 ml");
         expect(item.textContent).toContain("Dipindah ke dpo-011");
     });
@@ -243,13 +343,14 @@ describe("PoHistorySection transaction-control types (ui.md → History type tex
     const show = async (title: string, over: Partial<ResponsePurchaseOrderHistoryRowDTO>, lineLabels?: Record<string, string>) => {
         historyMock.mockResolvedValue(page([row(over)]));
         renderSection({ lineLabels });
-        return (await screen.findByText(title)).closest("li")!;
+        return expand(title);
     };
 
     test("REVISION_REQUESTED shows 'Revisi diajukan' with its type and reason", async () => {
         const item = await show("Revisi diajukan", { type: "REVISION_REQUESTED", reason: "Harga naik", changes: [at("type", "AMEND"), at("revision_slug", "rev-1")] });
         expect(item.textContent).toContain("Jenis: Revisi");
-        expect(item.textContent).toContain("Alasan: Harga naik");
+        expect(within(item).getByText("Alasan perubahan")).toBeDefined();
+        expect(within(item).getByText("Harga naik")).toBeDefined();
         expect(item.textContent).not.toContain("rev-1");
     });
 
@@ -258,7 +359,8 @@ describe("PoHistorySection transaction-control types (ui.md → History type tex
         ["REVISION_WITHDRAWN", "Revisi ditarik"],
     ] as const)("%s shows '%s' with its reason", async (type, title) => {
         const item = await show(title, { type, reason: "Qty salah" });
-        expect(item.textContent).toContain("Alasan: Qty salah");
+        expect(within(item).getByText("Alasan perubahan")).toBeDefined();
+        expect(within(item).getByText("Qty salah")).toBeDefined();
     });
 
     test("SPLIT_APPLIED names the number of PO B, SPLIT_CREATED the number of PO A", async () => {
@@ -266,14 +368,16 @@ describe("PoHistorySection transaction-control types (ui.md → History type tex
             type: "SPLIT_APPLIED", reason: "Pisah kiriman",
             changes: [at("split_to", JSON.stringify({ po_id: "1", slug: "po-b", po_number: "PO/RM/2027/01/001-B" })), at("revision_no", 1)],
         });
-        expect(applied.textContent).toContain("Alasan: Pisah kiriman");
+        expect(within(applied).getByText("Alasan perubahan")).toBeDefined();
+        expect(within(applied).getByText("Pisah kiriman")).toBeDefined();
         expect(applied.textContent).not.toContain("po-b");
     });
 
     test("SPLIT_CREATED shows 'Dibuat dari split <nomor PO A>'", async () => {
-        await show("Dibuat dari split PO/RM/2027/01/001-A", {
+        const created = await show("Dibuat dari split PO/RM/2027/01/001-A", {
             type: "SPLIT_CREATED", changes: [at("split_from", JSON.stringify({ po_id: "2", slug: "po-a", po_number: "PO/RM/2027/01/001-A" }))],
         });
+        expect(within(created).queryByRole("button")).toBeNull();
     });
 
     test("WORK_ORDERS_RETURNED shows the WO ids, quantities, and the reason", async () => {
@@ -282,7 +386,8 @@ describe("PoHistorySection transaction-control types (ui.md → History type tex
             changes: [at("work_orders", JSON.stringify([{ work_order_id: 1, quantity: "100.0000" }, { work_order_id: 3, quantity: "30.0000" }]))],
         });
         expect(item.textContent).toContain("WO 1: 100, WO 3: 30");
-        expect(item.textContent).toContain("Alasan: Qty berubah");
+        expect(within(item).getByText("Alasan perubahan")).toBeDefined();
+        expect(within(item).getByText("Qty berubah")).toBeDefined();
     });
 
     test("AC26: DRAFT_ADJUSTED shows '<item>: <before> → <after>', the source, and the unit reason", async () => {
@@ -290,10 +395,11 @@ describe("PoHistorySection transaction-control types (ui.md → History type tex
             type: "DRAFT_ADJUSTED", reason: "Revisi Recommendation RM Lokal Jan 2027",
             changes: [at("ordered_qty", "20.0000", { before: "50.0000", line_slug: "poi-5" }), at("source", "RECOMMENDATION_REVISION")],
         }, { "poi-5": "RM-005 · Botol" });
-        expect(item.textContent).toContain("RM-005 · Botol: 50 → 20");
+        expectField("RM-005 · Botol", "50", "20");
         expect(item.textContent).not.toContain("Jumlah");
         expect(item.textContent).toContain("Sumber: Revisi Recommendation");
-        expect(item.textContent).toContain("Alasan: Revisi Recommendation RM Lokal Jan 2027");
+        expect(within(item).getByText("Alasan perubahan")).toBeDefined();
+        expect(within(item).getByText("Revisi Recommendation RM Lokal Jan 2027")).toBeDefined();
     });
 
     test("BR19: AMENDED and REMAINDER_CANCELLED show 'Rev <n>' in front only with revision_no", async () => {

@@ -120,15 +120,15 @@ describe("PO Delivery: query and tabs (AC44, BR25)", () => {
         try {
             renderList({ tab: "in_transit" });
             expect(screen.getAllByRole("row")).toHaveLength(2);
-            expect(cellsOfRow(1)[3]?.textContent).toBe("BL-A");
-            expect(cellsOfRow(1)[9]?.textContent).toBe("Dalam Perjalanan");
+            expect(cellsOfRow(1)[2]?.textContent).toBe("BL-A");
+            expect(cellsOfRow(1)[3]?.textContent).toBe("Dalam Perjalanan");
             expect(screen.queryByText("BL-B")).toBeNull();
             cleanup();
             renderList({ tab: "all" });
             expect(screen.getAllByRole("row")).toHaveLength(3);
-            expect([cellsOfRow(1)[3]?.textContent, cellsOfRow(1)[9]?.textContent]).toEqual(["BL-A", "Dalam Perjalanan"]);
-            expect([cellsOfRow(2)[3]?.textContent, cellsOfRow(2)[9]?.textContent]).toEqual(["BL-B", "Tiba"]);
-            expect(cellsOfRow(2)[7]?.textContent).toBe("05/04/2027");
+            expect([cellsOfRow(1)[2]?.textContent, cellsOfRow(1)[3]?.textContent]).toEqual(["BL-A", "Dalam Perjalanan"]);
+            expect([cellsOfRow(2)[2]?.textContent, cellsOfRow(2)[3]?.textContent]).toEqual(["BL-B", "Tiba"]);
+            expect(cellsOfRow(2)[6]?.textContent).toBe("05/04/2027");
         } finally {
             feedMock.mockImplementation(() => feed);
         }
@@ -190,9 +190,30 @@ describe("PO Delivery: filters (DS-G01)", () => {
 describe("PO Delivery: rows (BR25, AC33)", () => {
     const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
 
+    test.each([320, 768])("keeps shipments distinct with their return context at %i px", (width) => {
+        vi.stubGlobal("innerWidth", width);
+        feed = feedOf(parseList([
+            delivery({ slug: "ship-a", status: "LATE", late_days: 2, quantity_flags: ["SHORTAGE"] }),
+            delivery({ slug: "ship-b", reference: "BL-779", arrived_on: "2027-04-08T00:00:00.000Z", status: "ARRIVED" }),
+        ]));
+        const search = { tab: "all", category: "LOCAL", search: "BL" };
+        renderList(search);
+        const cards = screen.getAllByRole("article");
+        expect(cards).toHaveLength(2);
+        const first = within(cards[0]!);
+        expect(first.getByText("BL-778")).toBeTruthy();
+        expect(first.getByText("Terlambat 2 hari")).toBeTruthy();
+        expect(first.getByText("Ada kekurangan")).toBeTruthy();
+        expect(first.getByText("05/04/2027")).toBeTruthy();
+        expect(JSON.parse(first.getByRole("link").getAttribute("data-search") ?? "null")).toEqual(search);
+        expect(within(cards[1]!).getByText("BL-779")).toBeTruthy();
+        expect(within(cards[1]!).getByText("08/04/2027")).toBeTruthy();
+        expect(screen.queryByRole("table")).toBeNull();
+    });
+
     test("shows the columns of ui.md, the PO number first", () => {
         renderList();
-        expect(headers()).toEqual(["Nomor PO", "Supplier", "Metode", "No. Referensi / BL", "Tanggal Kirim", "Lama Kirim", "ETA", "ATA", "Ketepatan", "Status", "Hasil QC"]);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "No. Referensi / BL", "Status", "ETA", "Ketepatan", "ATA", "Metode", "Tanggal Kirim", "Lama Kirim", "Hasil QC"]);
     });
 
     test("AC33: shows a row with ship date, transit days, ETA, no ATA, and the status", () => {
@@ -200,14 +221,14 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
         const cells = cellsOfRow(1);
         expect(cells[0]?.textContent).toBe("PO-202611-0001");
         expect(cells[1]?.textContent).toBe("Supplier A");
-        expect(cells[2]?.textContent).toBe("Laut (SEA)");
-        expect(cells[3]?.textContent).toBe("BL-778");
-        expect(cells[4]?.textContent).toBe("01/03/2027");
-        expect(cells[5]?.textContent).toBe("35 hari");
-        expect(cells[6]?.textContent).toBe("05/04/2027");
-        expect(cells[7]?.textContent).toBe("-");
-        expect(cells[8]?.textContent).toBe("-");
-        expect(cells[9]?.textContent).toBe("Dalam Perjalanan");
+        expect(cells[7]?.textContent).toBe("Laut (SEA)");
+        expect(cells[2]?.textContent).toBe("BL-778");
+        expect(cells[8]?.textContent).toBe("01/03/2027");
+        expect(cells[9]?.textContent).toBe("35 hari");
+        expect(cells[4]?.textContent).toBe("05/04/2027");
+        expect(cells[6]?.textContent).toBe("-");
+        expect(cells[5]?.textContent).toBe("-");
+        expect(cells[3]?.textContent).toBe("Dalam Perjalanan");
         expect(cells[10]?.textContent).toBe("-");
     });
 
@@ -218,10 +239,10 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
         ]));
         renderList({ tab: "all" });
         expect(screen.getAllByRole("link", { name: "PO-202611-0001" })).toHaveLength(2);
-        expect(cellsOfRow(1)[8]?.textContent).toBe("Terlambat 2 hari");
-        expect(cellsOfRow(2)[6]?.textContent).toBe("05/04/2027");
-        expect(cellsOfRow(2)[7]?.textContent).toBe("08/04/2027");
-        expect(cellsOfRow(2)[8]?.textContent).toBe("Terlambat 3 hari");
+        expect(cellsOfRow(1)[5]?.textContent).toBe("Terlambat 2 hari");
+        expect(cellsOfRow(2)[4]?.textContent).toBe("05/04/2027");
+        expect(cellsOfRow(2)[6]?.textContent).toBe("08/04/2027");
+        expect(cellsOfRow(2)[5]?.textContent).toBe("Terlambat 3 hari");
     });
 
     // AC47, AC48 (BR34): one case per outcome of the column Ketepatan, text and tone.
@@ -238,14 +259,14 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
     ])("%s shows %s", (_name, overrides, text, tone) => {
         feed = feedOf(parseList([delivery({ status: "ARRIVED", late_days: 0, ...overrides })]));
         renderList({ tab: "all" });
-        const pill = within(cellsOfRow(1)[8] as HTMLElement).getByText(text);
+        const pill = within(cellsOfRow(1)[5] as HTMLElement).getByText(text);
         expect(pill.className).toContain(tone);
     });
 
     test("a shipment in transit past its ETA shows Terlambat N hari from late_days, in the warning tone", () => {
         feed = feedOf(parseList([delivery({ status: "LATE", late_days: 4, arrived_on: null })]));
         renderList();
-        const pill = within(cellsOfRow(1)[8] as HTMLElement).getByText("Terlambat 4 hari");
+        const pill = within(cellsOfRow(1)[5] as HTMLElement).getByText("Terlambat 4 hari");
         expect(pill.className).toContain("bg-warning/10");
     });
 
@@ -255,8 +276,8 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
             delivery({ slug: "b", status: "ARRIVED", arrived_on: "2027-04-05T00:00:00.000Z", eta_date: null, late_days: null, arrival_status: null, arrival_deviation_days: null }),
         ]));
         renderList({ tab: "all" });
-        expect(cellsOfRow(1)[8]?.textContent).toBe("-");
-        expect(cellsOfRow(2)[8]?.textContent).toBe("-");
+        expect(cellsOfRow(1)[5]?.textContent).toBe("-");
+        expect(cellsOfRow(2)[5]?.textContent).toBe("-");
     });
 
     test("the PO number is the PO Delivery detail link", () => {
@@ -281,7 +302,7 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
         feed = feedOf(parseList([delivery({ transit_days: null, shipped_on: null, eta_date: null, late_days: null, status: "NOT_SHIPPED", reference: null })]));
         renderList({ tab: "all" });
         const cells = cellsOfRow(1);
-        expect([cells[3]?.textContent, cells[4]?.textContent, cells[5]?.textContent, cells[6]?.textContent, cells[8]?.textContent]).toEqual(["-", "-", "-", "ETA belum diisi", "-"]);
+        expect([cells[2]?.textContent, cells[8]?.textContent, cells[9]?.textContent, cells[4]?.textContent, cells[5]?.textContent]).toEqual(["-", "-", "-", "ETA belum diisi", "-"]);
     });
 
     test.each([
@@ -292,7 +313,7 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
     ])("status %s shows %s in its tone", (status, label, tone) => {
         feed = feedOf(parseList([delivery({ status })]));
         renderList({ tab: "all" });
-        const pill = within(cellsOfRow(1)[9] as HTMLElement).getByText(label);
+        const pill = within(cellsOfRow(1)[3] as HTMLElement).getByText(label);
         expect(pill.className).toContain(tone);
     });
 });
@@ -304,7 +325,7 @@ describe("PO Delivery: infinite loading (BR28)", () => {
         expect(screen.queryByRole("button", { name: /Halaman (berikutnya|sebelumnya)/ })).toBeNull();
         act(() => liveObserver()?.fire(true));
         expect(fetchNextPage).toHaveBeenCalledTimes(1);
-        expect(screen.getByText("120 hasil")).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Pengiriman (120)" })).toBeTruthy();
     });
 });
 
@@ -339,7 +360,7 @@ describe("PO Delivery: states (DS-G06)", () => {
         feed = { ...feedOf(parseList()), isError: true, error: new ApiClientError(status, "x", null) };
         renderList();
         expect(screen.queryByRole("link", { name: "PO-202611-0001" })).toBeNull();
-        expect(screen.queryByText(/hasil$/)).toBeNull();
+        expect(screen.queryByRole("heading", { name: /Pengiriman \(/ })).toBeNull();
         expect(screen.getByRole("alert").textContent).toContain("Daftar pengiriman tidak tersedia");
         expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
     });
