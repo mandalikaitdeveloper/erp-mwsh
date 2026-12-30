@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase, apps/web/src/components/ui/table, apps/we
 Skill: frontend-security-review
 Findings: F3 obscured the warning for a failed background read. F4 confused an invalid page with an empty inbox.
 Remediation: Show retry below the header. Distinguish an expired page from no approvals.
-Re-review: security-quality: PASS (164 changed files, 1 security scope(s))
+Re-review: security-quality: PASS (167 changed files, 1 security scope(s))
 Status: PASS
 
 ### Coverage (owasp.md)
