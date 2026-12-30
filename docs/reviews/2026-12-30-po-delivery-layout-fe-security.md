@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/tracking/components, apps/web/src/test/pur
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the T2 follow-up at 863c5de14. All 654 Tracking UI tests passed.
+Re-review: Checked the T2 follow-up at 863c5de14. All 654 Tracking UI tests passed. security-quality: PASS (157 changed files, 1 security scope(s))
 Status: PASS
 
 ## Coverage

@@ -51,6 +51,7 @@ Use the existing deletion audit page, shared table controls and read hooks. Leav
 | GREEN | T2 | codex:gpt-6 | e3acd4de9 → 19dd39254 | test:ui po-deletion-audit and test:logic po-deletion-audit po-list-loaders | 0 | Ten UI and ten logic tests passed |
 | Visual | T1–T2 | codex:gpt-6 | 19dd39254 | Local Chromium and image comparison | 0 | Ten pairs and navigation checks passed |
 | Security | T1–T2 | codex:gpt-6 | 19dd39254 → 0795d6494 | frontend-security-review and check:security | 0 | [No findings](../reviews/2026-12-30-po-draft-logs-layout-fe-security.md) |
+| Self-review FE | T1–T2 | codex:gpt-6 | 19dd39254 | web gate and test:ui --maxWorkers=2 | 0 | 8,018 UI tests across 531 files passed. |
 
 ## Record
 
@@ -69,6 +70,8 @@ These checks used browser viewports. They did not use physical devices.
 
 - The web gate passed for the T2 sources. All 13 architecture and 8,263 active logic tests passed.
 - Type checking passed. The six skipped tests and four unrelated warnings matched the baseline.
+- The full web UI run passed 8,018 tests in 531 files. Host load at launch was 3.10, 4.40 and 4.24.
+- That run started before the PO Delivery button follow-up. The Delivery plan records its separate Tracking suite.
 - Strict parity, the tracked route tree, verify-greps and the security scan passed.
 - Routes, configuration, dependencies and shared contracts did not change. Build and dependency audit did not apply.
 - The FE self-review covered accessible labels, keyboard navigation, list state, audit visibility, permissions and error recovery.
