@@ -30,10 +30,10 @@ Use the existing deletion audit page, shared table controls and read hooks. Leav
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-30 (Plan stop, list and detail)
 - Execution mode: 1
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
