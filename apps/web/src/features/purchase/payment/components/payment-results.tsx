@@ -26,12 +26,18 @@ function CardList({ children, loaded, loadMore }: { children: ReactNode; loaded:
     );
 }
 
+export function PaymentSupplier({ name }: { name: string }) {
+    return <span className="block w-28 2xl:w-36 whitespace-normal font-medium [overflow-wrap:anywhere]">{name}</span>;
+}
+
+export const paymentActionClass = "h-11 w-full border-primary/50 px-2 text-xs text-primary lg:h-9 lg:w-auto";
+
 const noop = () => undefined;
 
 /** The shared DataTable of the page lists: infinite (`loadMore`), no pager, no column toolbar, no saved layout. */
 export function PaymentDataTable<TData>({ title, tableId, columns, data, getRowId, loadMore, renderCard }: {
-    title?: string;
-    renderCard?: (row: TData) => ReactNode;
+    title: string;
+    renderCard: (row: TData) => ReactNode;
     tableId: string;
     columns: ColumnDef<TData>[];
     data: TData[];
@@ -39,7 +45,7 @@ export function PaymentDataTable<TData>({ title, tableId, columns, data, getRowI
     loadMore: LoadMoreState;
 }) {
     const narrow = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 1024, () => false);
-    const cards = narrow && renderCard ? (
+    const cards = narrow ? (
         <CardList loaded={data.length} loadMore={loadMore}>
             {data.map((row) => (
                 <article key={getRowId(row)} className="min-w-0 space-y-2 rounded-md border bg-card px-3 pb-3 text-xs [overflow-wrap:anywhere]">
@@ -49,7 +55,7 @@ export function PaymentDataTable<TData>({ title, tableId, columns, data, getRowI
         </CardList>
     ) : undefined;
     return (
-        <div className="min-w-0 [&_td]:px-2 [&_td]:py-2 [&_td]:text-xs [&_td]:text-foreground [&_th]:px-2 [&_th]:py-2.5 [&_tbody]:bg-card [&_span.rounded-full]:text-[10px] [&_span.rounded-full]:font-semibold [&_span.rounded-full]:normal-case [&_span.rounded-full]:tracking-normal">
+        <div className="min-w-0 [&_td]:px-1.5 2xl:[&_td]:px-2 [&_td]:py-2 [&_td]:text-xs [&_td]:text-foreground [&_th]:px-2 max-2xl:[&_[data-column-grip]]:hidden max-2xl:[&_th]:tracking-normal max-2xl:[&_th>div]:-mx-1 [&_th]:py-2.5 [&_tbody]:bg-card [&_span.rounded-full]:px-1.5 [&_span.rounded-full]:text-[10px] [&_span.rounded-full]:font-semibold [&_span.rounded-full]:normal-case [&_span.rounded-full]:tracking-normal">
             <DataTable
                 tableId={tableId}
                 columns={columns}

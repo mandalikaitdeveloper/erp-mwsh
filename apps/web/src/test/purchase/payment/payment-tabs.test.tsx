@@ -159,6 +159,18 @@ describe("tab Riwayat Pembayaran (BR23, BR24)", () => {
         expect([link.textContent, link.getAttribute("data-to"), link.getAttribute("data-slug")]).toEqual(["PO-A", "/purchase/po/$slug", "po-a"]);
     });
 
+    test("the phone keeps cancelled notes and equivalents read-only", () => {
+        vi.stubGlobal("innerWidth", 390);
+        paymentsFeed = feedOf([paymentPage([payment({ status: "CANCELLED", cancel_note: "Dobel input", currency: "USD", amount: 500, amount_idr: 8_000_000 })])]);
+        renderHistory();
+        const card = within(screen.getByRole("article"));
+        expect(card.getByText("Dibatalkan")).toBeTruthy();
+        expect(card.getByText("Dobel input")).toBeTruthy();
+        expect(card.getByText("$500,00")).toBeTruthy();
+        expect(card.getByText("Rp8.000.000")).toBeTruthy();
+        expect(card.queryByRole("button")).toBeNull();
+    });
+
     test("an IDR row shows the date, the amount, a dash for the equivalent, Aktif, and the note", () => {
         renderHistory();
         const cells = cellsOfRow(1);
@@ -235,6 +247,20 @@ describe("tab Monitoring Invoice (BR9, BR23, AC27)", () => {
         expect(cellsOfRow(1)[5]?.textContent).toContain("Invoice Belum Ada");
         expect(cellsOfRow(1)[6]?.textContent).toBe("–");
         expect(document.body.textContent).not.toMatch(/Terlambat/);
+    });
+
+    test("only an eligible tablet card opens upload for its term and keeps legacy invoice details", () => {
+        vi.stubGlobal("innerWidth", 768);
+        const upload = vi.fn();
+        termsFeed = feedOf([termPage([
+            term({ invoices: [{ slug: "d2", invoice_number: null, invoice_date: null, title: "scan lama.pdf" }] }),
+            term({ term_slug: null, term_number: null, term_count: 0, status: "NOT_SCHEDULED" }),
+        ])]);
+        renderInvoices([...READ, poPermission("LOCAL", "document")], upload);
+        expect(screen.getAllByRole("article")).toHaveLength(2);
+        expect(screen.getByText("scan lama.pdf")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Unggah Invoice" }));
+        expect(upload).toHaveBeenCalledWith(expect.objectContaining({ term_slug: "term-2" }));
     });
 
     test("the invoice cell shows the number and the date, and the old document without fields", () => {
