@@ -58,6 +58,7 @@ Entry per role:
 | `/production/result` | Receive list, with the tabs "Perlu Tindakan Saya" and "Semua" | `production:result:read` | none | planned |
 | `/production/result/$slug` | Receive form, and the received output after it | `production:result:read` | Terima Hasil, Laporkan Hitungan Beda (`…:receive`) | planned |
 | `/production/material-request/new` (P2) | The proposal uses the new Kebutuhan of BR35. No new element | existing (P2) | none | no change |
+| Product form of the item module (changed) | "Isi per kardus" of a product. `ARC` decides the field | `item:fg:read` | Simpan (`item:fg:write`) | planned |
 
 In this file, `…` stands for `production:result`.
 
@@ -82,6 +83,8 @@ In this file, `…` stands for `production:result`.
 | Own output, own BA | The action is hidden for the user who typed the result or asked for the BA. One muted line gives the reason | DS-O03; README BR27, BR33 |
 | Labels | "Urungkan Mulai Produksi" undoes a start. "Laporkan Hitungan Beda" gives an output back. "Buka Lagi" reopens a result. P1 and P2 already use "Kembalikan" and "Batalkan Permintaan" for other actions | DS-W; ux-writing.md |
 | Carton item | No screen. The setting has a first value, and `ARC` decides its place | README BR18, For `ARC` |
+| Number of cartons | Filled in when the user types the output, because the team counts full cartons only. A line below the field shows the content and the loose pieces. The field stays open for a change | README BR62, BR64 |
+| Content per carton | One number at the product, whole and 1 or more, or empty. No new screen: the field stands in the product form | README BR61; AC77 |
 | Leftover fields | A block "Racikan" of the result form, below the oil. Both ml fields stand open but are optional, so a run without a leftover costs no click | README BR48, Q23 |
 | Source | A combobox, not a table. Each option shows the date, the age, the ratio, and the rest, so the user can choose the oldest | README BR51 to BR56 |
 | Ml of a Sisa racik | Text with "Ubah", as the Terpakai of a packaging line. It asks no reason, because no stock moves | README BR54; **SA choice, user can change it** |
@@ -90,7 +93,7 @@ In this file, `…` stands for `production:result`.
 | Throw away | A confirmation with the ml and the reason. The ml starts with the whole rest, the usual case | README BR58; **SA choice, user can change it** |
 | Status pill | "Sedang Diproduksi" `info`, "Menunggu Gudang FG" `warning`, "Hitungan Beda" `destructive`, "Selesai" `success`. A BA: "Menunggu Persetujuan" `warning`, "Disetujui" `success`, "Ditolak" `destructive`, "Dibatalkan" neutral. The text always shows | DS-C08; P1 `ui.md` |
 
-User decisions: the list mode and the first tab (Q12), the entry of the oil (Q5, Q17), and the start with its own button (Q14). For P4: the optional fields (Q23) and the tab (Q25).
+User decisions: the list mode and the first tab (Q12), the entry of the oil (Q5, Q17), and the start with its own button (Q14). For P4: the optional fields (Q23) and the tab (Q25). For P6: the filled number of cartons (Q28), but not in a rework (Q29).
 OQ2 of the README decides if the result form gets a phone layout first. Until then, it follows the responsive rules of `docs/DESIGN.md`.
 
 ## Elements
@@ -136,7 +139,7 @@ Task: the staff of GP starts a request, sees what it made, and corrects it. Floo
 ```wireframe
 Kembali @muted | PP-202612-00001 | Menunggu Gudang FG | Buka Lagi @muted
 PP120E-NO1 | Produksi biasa | 400 pcs | 22 Des 2026 | Gudang Produksi
-Hasil Produksi | 373 dari 400 pcs | 11 kardus | Selesai 22 Des 2026, 15.40, oleh R1
+Hasil Produksi | 373 dari 400 pcs | 10 kardus isi 36, sisa 13 pcs | Selesai 22 Des 2026, 15.40, oleh R1
 Barang | Standar | Rusak Vendor | Rusak Produksi | Terpakai | Selisih @table
 SPRY-G120 | 373 pcs | 0 | 20 | 393 pcs | 20 pcs
 FO-NO1 | 18.202,4 ml | – | – | 18.000 ml | −202,4 ml
@@ -160,7 +163,7 @@ Riwayat | waktu, pengguna, perubahan, alasan @table
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Head | Output and quantity, cartons, time and name of the finish. After the receipt also the count, the time, and the name of the receiver | `GET` result (ARC) | `…:read` | AC19, AC20, AC26 |
+| Head | Output and quantity, cartons as in BR64, time and name of the finish. After the receipt also the count, the time, and the name of the receiver | `GET` result (ARC) | `…:read` | AC19, AC20, AC26, AC76 |
 | Table | Per item: Standar, Rusak vendor, Rusak produksi, Terpakai, Selisih, note, the lines per Bagian and kind, and the reason of a changed Terpakai. A Bahan pengganti has a line of its own | – | `…:read`, with access to GP | AC9, AC10, AC43, AC69 |
 | Text below an oil with a Selisih | "Racikan juga bisa dipakai untuk Sisa racik, jadi selisih bibit bukan selalu kesalahan." | – | `…:read` | AC43 |
 | Block "Racikan" of a Produksi biasa | "Sisa Racikan", "Tumpah", and the rest, each in ml or "–". The Racikan lama: source, ml, and "Kadar beda" | open → the source | `…:read`, with access to GP | AC55, AC56 |
@@ -204,7 +207,8 @@ Route `/production/request/$slug/result`. Task: the staff of GP records one requ
 ```wireframe
 Kembali ke PP-202612-00001 @muted | Hasil Produksi: PP-202612-00001 | Sedang Diproduksi | Urungkan Mulai Produksi @muted
 PP120E-NO1 | Produksi biasa | Rencana 400 pcs | 22 Des 2026 | Gudang Produksi
-Hasil (pcs): 373 | Jumlah Kardus: 11
+Hasil (pcs): 373 | Jumlah Kardus: 10
+10 kardus isi 36, sisa 13 pcs @muted
 Bibit
 Barang | Terpakai | Kebutuhan Resep | Setara Racikan | Bibit Hari Ini @table
 FO-NO1 | 45*400 → 18.000 ml | 19.520 ml | 45 liter | Diterima 23.000, dikembalikan 0, sisa 5.000 ml
@@ -231,7 +235,8 @@ Racikan Terpakai: 260 ml, Ubah
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | "Hasil (pcs)" | Whole number from 0 to the quantity. Starts empty | type → calculate each Terpakai | `…:write` | AC1, AC8, AC9 |
-| "Jumlah Kardus" | Whole number of 0 or more. Starts empty | type | `…:write` | AC17, AC54 |
+| "Jumlah Kardus" | Whole number of 0 or more. The output fills it in. It starts empty in a Rework and for a product without "Isi per kardus" | type | `…:write` | AC17, AC54, AC72 to AC75 |
+| Line below "Jumlah Kardus" | "10 kardus isi 36, sisa 13 pcs". After a change by the user: "Hitungan sistem: 9 kardus isi 36, sisa 16 pcs". In a Rework: "Kardus yang berisi beberapa produk dihitung sekali saja, di salah satu produk." | – | `…:write` | AC72, AC73, AC75 |
 | Oil: "Terpakai" | Field for ml, or a calculation with `+` and `*`. The result stands below it. Starts empty. Hidden in a Sisa racik | type | `…:write` | AC12, AC13, AC50, AC53 |
 | Oil: "Kebutuhan Resep", "Setara Racikan" | The Kebutuhan in ml. The litres of mix, empty before an entry | – | `…:write` | AC51 |
 | Oil: "Bibit Hari Ini" | Received, returned, used in other results, used here, and the rest. A rest below 0 is marked | – | `…:write` | AC14, AC15, AC53 |
@@ -266,7 +271,7 @@ Leaving the page with an unsaved entry asks "Buang perubahan?".
 
 ```wireframe
 Selesaikan produksi PP-202612-00001?
-PP120E-NO1, hasil 373 dari 400 pcs, 11 kardus. Stok Gudang Produksi langsung berkurang.
+PP120E-NO1, hasil 373 dari 400 pcs, 10 kardus. Stok Gudang Produksi langsung berkurang.
 Hasil kurang 27 pcs dari rencana. Permintaan ini tidak menunggu sisanya.
 Stok permintaan lain berkurang:
 PP-202612-00002 (23 Des) | SPRY-G120 3 pcs @table
@@ -344,7 +349,7 @@ Route `/production/result/$slug`. Task: the staff of Gudang FG counts one output
 
 ```wireframe
 Kembali ke Terima Hasil Produksi @muted | PP-202612-00001 | Menunggu Gudang FG
-PP120E-NO1 | 22 Des 2026 | Gudang Produksi → Gudang FG | 11 kardus
+PP120E-NO1 | 22 Des 2026 | Gudang Produksi → Gudang FG | 10 kardus isi 36, sisa 13 pcs
 Hitung barangnya dulu, lalu isi jumlahnya. @muted
 Hasil dari Gudang Produksi: 373 pcs
 Jumlah Dihitung (pcs)
@@ -353,7 +358,7 @@ Terima Hasil @primary
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Facts | FG, production date, both Warehouses, output, cartons, time of the finish | `GET` output (ARC). The answer has no material and no reject | `…:read` | AC26 |
+| Facts | FG, production date, both Warehouses, output, cartons as in BR64, time of the finish | `GET` output (ARC). The answer has no material and no reject | `…:read` | AC26, AC76 |
 | "Jumlah Dihitung (pcs)" | Whole number of 0 or more. It starts empty and is required | type | `…:receive`, not a user who typed the result | AC26, AC27, AC28 |
 | "Terima Hasil" | The count, the version, and an idempotency key. Shows while the field is empty or equal to the output | save → receive (ARC). The stock of Gudang FG rises at once | same | AC26, AC41 |
 | "Laporkan Hitungan Beda" | The count and the version. Takes the place of "Terima Hasil" when the count differs | `ConfirmDialog` → give back (ARC) | same | AC27, AC41 |
@@ -375,6 +380,8 @@ The recorder and the approver also hold `production:request:read`, because they 
 | Open the receive list and the receive form | allow, own Gudang FG | deny without access to Gudang FG | deny without access to Gudang FG | allow, own Gudang FG | deny without access to Gudang FG |
 | Receive an output, report a different count | deny | deny | deny | allow, own Gudang FG, not a user who typed the result | deny |
 | Create a request for the rest | deny | deny | deny | deny | allow, own GP |
+
+Only a user with `item:fg:write` changes "Isi per kardus" of a product (AC77). None of the five actors has this key by the role alone.
 
 ## List loading mode (user decision, FD04)
 
@@ -427,6 +434,7 @@ The leftover tab uses the keys of the P1 list: `view` = `leftover_mix`, `search`
 | Buang | `ConfirmDialog` with "Jumlah Dibuang (ml)" and "Alasan" | "Buang sisa racikan PP-202612-00011?" "V2P-ONL, FO-ONL 50%, umur 5 hari, sisa 500 ml. Tidak bisa dibatalkan." [Batal] [Buang] |
 | Undo of a start whose Racikan is used | `Alert` in the dialog | "PP-202612-00013 memakai racikan ini. Ganti asal racikannya dulu." After a throwing away: "Sebagian sisa racikan ini sudah dibuang, jadi mulai produksi tidak bisa diurungkan." |
 | Hasil | at the field | "Isi hasil produksi.", "Isi bilangan bulat dari 0 sampai 400." |
+| Isi per kardus | at the field of the product form | "Isi bilangan bulat, minimal 1." |
 | Jumlah Kardus | at the field | "Isi jumlah kardus. Isi 0 jika tidak ada.", "Isi bilangan bulat, minimal 0." |
 | Oil | at the field | "Isi pemakaian bibit.", "Isi angka lebih dari 0, atau hitungan seperti 8*400.", "Bibit 0 hanya bisa jika memakai racikan lama.", "Maksimal 2 angka di belakang koma." |
 | Rejects | at the field | "Isi 0 atau lebih." |
