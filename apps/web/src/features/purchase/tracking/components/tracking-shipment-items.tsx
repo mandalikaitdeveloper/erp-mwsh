@@ -38,17 +38,17 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
     // S4-2a (BR13, AC46): the lookup lists the main Warehouses only, so an FG item line picks the main FG Warehouse.
     const rowOptions = destinations === null ? [] : [...destinations.fgOptions];
     return (
-        <Table>
-            <TableHeader>
+        <Table className="table-fixed [&_td]:px-2 [&_td]:py-2 [&_td]:text-xs [&_th]:px-2 [&_th]:whitespace-normal">
+            <TableHeader className="max-md:sr-only">
                 <TableRow>
                     <TableHead>Item PO</TableHead>
                     <TableHead className="text-right tabular-nums">Kuantitas</TableHead>
-                    <TableHead>Satuan</TableHead>
+                    <TableHead className="w-16">Satuan</TableHead>
                     <TableHead className="text-right tabular-nums">Sisa dapat dikirim</TableHead>
-                    {showDestination && <TableHead>Tujuan</TableHead>}
+                    {showDestination && <TableHead className="w-48">Tujuan</TableHead>}
                 </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="max-md:block">
                 {items.map((item) => {
                     const index = rowSlugs.indexOf(item.slug);
                     if (index === -1) return null;
@@ -58,25 +58,26 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                     // BR27: the count surplus of another shipment does not lower the room. A received shipment cannot change any more.
                     const showSurplusHint = !isStale && savedShipment?.arrived_on == null && surplus > 0 && shippable > 0;
                     return (
-                        <TableRow key={item.slug}>
+                        <TableRow key={item.slug} className="max-md:grid max-md:grid-cols-2 max-md:items-start max-md:py-1">
                             {/* Cells are nowrap by default; the name and the field message wrap so the table fits the sheet. */}
-                            <TableCell className="whitespace-normal">
+                            <TableCell className="whitespace-normal max-md:col-span-full">
                                 <div className="flex flex-col">
-                                    <span className="text-sm font-bold break-words">
+                                    <span className="text-xs font-semibold break-words">
                                         {trackingItemName(item)}
                                         <PoItemTypeChip type={item.item?.type} />
                                     </span>
                                     {item.item && <span className="font-mono text-[11px] text-muted-foreground break-words">{trackingItemSku(item)}</span>}
                                 </div>
                             </TableCell>
-                            <TableCell className="whitespace-normal text-right">
+                            <TableCell className="min-w-0 whitespace-normal text-right max-md:row-span-2">
+                                <span className="mb-1 block text-left text-muted-foreground md:hidden">Kuantitas</span>
                                 <FormField
                                     control={control}
                                     name={`items.${index}.quantity`}
                                     render={({ field }) => (
                                         <FormItem>
                                             <FormControl>
-                                                <Input {...field} inputMode="decimal" disabled={disabled} aria-label={`Kuantitas ${trackingItemName(item)}`} className="ml-auto w-32 text-right tabular-nums" />
+                                                <Input {...field} inputMode="decimal" disabled={disabled} aria-label={`Kuantitas ${trackingItemName(item)}`} className="ml-auto w-full max-w-32 text-right max-md:max-w-none tabular-nums" />
                                             </FormControl>
                                             {showSurplusHint && (
                                                 <FormDescription className="ml-auto max-w-56 text-xs">
@@ -88,10 +89,15 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                                     )}
                                 />
                             </TableCell>
-                            <TableCell className="text-sm">{item.unit ?? "—"}</TableCell>
-                            <TableCell className="text-right tabular-nums">{isStale ? UNAVAILABLE : `${formatQuantity(shippable)}${item.unit ? ` ${item.unit}` : ""}`}</TableCell>
+                            <TableCell className="whitespace-normal max-md:text-right">
+                                <span className="text-muted-foreground md:hidden">Satuan · </span>{item.unit ?? "—"}
+                            </TableCell>
+                            <TableCell className="whitespace-normal text-right tabular-nums">
+                                <span className="block text-muted-foreground md:hidden">Sisa yang dapat dikirim</span>
+                                {isStale ? UNAVAILABLE : `${formatQuantity(shippable)}${item.unit ? ` ${item.unit}` : ""}`}
+                            </TableCell>
                             {showDestination && (
-                                <TableCell className="whitespace-normal">
+                                <TableCell className="min-w-0 whitespace-normal max-md:col-span-full [&_button]:w-full [&_button]:min-w-0 [&_button]:max-w-full [&_label]:sr-only max-md:[&_label]:not-sr-only">
                                     {isFinishedGoodsLine(item) ? (
                                         <SelectForm control={control} name={`item_destinations.${item.slug}`} label={`Tujuan ${trackingItemName(item)}`} disabled={disabled} options={rowOptions} placeholder="Sama dengan Gudang tujuan" />
                                     ) : <span className="text-muted-foreground">—</span>}

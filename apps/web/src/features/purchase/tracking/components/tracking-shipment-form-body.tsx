@@ -8,6 +8,7 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
@@ -309,33 +310,36 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
 
     return (
         <Sheet open={open} onOpenChange={requestOpenChange}>
-            <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-2xl">
-                <SheetHeader className="border-b border-border p-4 pr-12">
-                    <SheetTitle className="text-base font-bold text-foreground">{readOnly ? "Lihat Pengiriman" : isNew ? "Tambah Pengiriman" : "Ubah Pengiriman"} · {detail.po_number ?? detail.slug}</SheetTitle>
-                    <SheetDescription>{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan catatan koreksi." : "Ubah data pengiriman."}</SheetDescription>
+            <SheetContent className={cn(
+                "w-full gap-0 overflow-hidden bg-card p-0 sm:max-w-3xl [&>button]:right-1 [&>button]:top-1 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center",
+                import.meta.env.DEV && "[&_[data-slot=sheet-footer]]:pr-16",
+            )}>
+                <SheetHeader className="gap-1 border-b px-4 py-3 pr-12 sm:pl-5">
+                    <SheetTitle className="text-base font-semibold text-foreground [overflow-wrap:anywhere] sm:text-lg">{readOnly ? "Lihat Pengiriman" : isNew ? "Tambah Pengiriman" : "Ubah Pengiriman"} · {detail.po_number ?? detail.slug}</SheetTitle>
+                    <SheetDescription className="text-xs">{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan catatan koreksi." : "Ubah data pengiriman."}</SheetDescription>
                 </SheetHeader>
 
             {readOnly && !uncertain ? (
                 <>
-                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">
                     {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
                     {isNew ? <p className="text-sm text-muted-foreground">Pengiriman baru tidak dapat ditambahkan pada PO ini.</p> : <TrackingShipmentSummary shipment={shipment} items={detail.items} />}
                     {/* A confirmed rejection (for example PO_NOT_EDITABLE after the PO became read-only) stays visible here too. */}
                     {form.formState.errors.root && <p role="alert" className="mt-3 text-sm text-destructive">{form.formState.errors.root.message}</p>}
                 </div>
-                <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => requestOpenChange(false)}>Tutup</Button></SheetFooter>
+                <SheetFooter className="flex-row justify-end border-t px-4 py-3 sm:px-5 max-lg:[&_button]:h-11"><Button type="button" variant="outline" onClick={() => requestOpenChange(false)}>Tutup</Button></SheetFooter>
                 </>
             ) : (
                 <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-                    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 [overflow-wrap:anywhere] sm:px-5">
                     {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
                     {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
                     {isStale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
                     {uncertain && <TrackingShipmentUncertainNotice description={outcomeDescription} checking={checkingData} onCheckData={() => void checkData()} />}
                     {received && <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">{RECEIVED_NOTE}</p>}
-                    <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
-                        <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                    <fieldset disabled={locked} className="m-0 min-w-0 space-y-4 border-0 p-0 [&_label]:text-xs [&_label]:font-medium [&_label]:normal-case max-lg:[&_input]:min-h-11 max-lg:[&_button[role=combobox]]:min-h-11 max-lg:[&_button[aria-haspopup=dialog]]:min-h-11 [&_span.uppercase]:normal-case [&_span.uppercase]:text-xs [&_span.uppercase]:font-medium">
+                        <h2 className="mb-3 text-base font-semibold">Pengiriman</h2>
+                        <div className="grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-2 [&>div]:min-w-0">
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
                             {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
                             <InputForm control={form.control} name="reference" label="No. Referensi / BL" description={REFERENCE_HINT} maxLength={100} error={form.formState.errors.reference} />
@@ -361,22 +365,22 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                                 />
                             ) : (
                                 <div className="space-y-1.5">
-                                    <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Lama Pengiriman (hari)</span>
+                                    <span className="block text-xs font-medium text-muted-foreground">Lama Pengiriman (hari)</span>
                                     <p className="text-sm text-muted-foreground">Pengiriman lama tanpa tanggal kirim: lama pengiriman tidak dapat diisi.</p>
                                 </div>
                             )}
-                            <div className="space-y-1.5">
-                                <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">ETA</span>
-                                <p data-testid="shipment-eta" className="flex h-9 items-center text-sm tabular-nums">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-background px-3 py-2 sm:col-span-2">
+                                <span className="block text-xs font-medium text-muted-foreground">ETA</span>
+                                <p data-testid="shipment-eta" className="flex flex-wrap items-center text-sm font-semibold tabular-nums">
                                     {etaView.date === "" ? "—" : formatTrackingDay(etaView.date)}
                                     {etaView.legacy && <>{" "}<span className="ml-1 text-muted-foreground">{LEGACY_ETA_LABEL}</span></>}
                                 </p>
-                                <p className="text-xs text-muted-foreground">Tanggal Kirim + Lama Pengiriman. Lewat ETA tanpa tiba = terlambat.</p>
+                                <p className="text-xs text-muted-foreground">ETA dihitung dari tanggal kirim dan lama pengiriman. Jika belum tiba setelah ETA, pengiriman terlambat.</p>
                             </div>
                         </div>
 
-                        <section aria-label="Item pengiriman" className="flex flex-col gap-2">
-                            <h2 className="text-sm font-bold text-foreground">Item PO</h2>
+                        <section aria-label="Item pengiriman" className="flex min-w-0 flex-col gap-3 border-t pt-4">
+                            <h2 className="text-base font-semibold">Item PO</h2>
                             <TrackingShipmentItems
                                 control={form.control}
                                 items={shipmentSheetItems(base.detail.items, base.shipment)}
@@ -399,7 +403,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                                 label="Catatan"
                                 required={noteRequired}
                                 maxLength={500}
-                                placeholder="Wajib diisi jika ETA diubah"
+                                placeholder="Tulis catatan pengiriman"
                                 error={form.formState.errors.note}
                             />
                             <p className="text-xs text-muted-foreground">Wajib jika Tanggal Kirim atau Lama Pengiriman diubah. Catatan menjadi alasan revisi ETA.</p>
@@ -413,7 +417,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                     {uncertain ? (
                         <TrackingShipmentUncertainFooter saving={saving} canResend={outcome.canResend} onCancel={() => requestOpenChange(false)} onResend={() => void resend()} />
                     ) : (
-                        <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
+                        <SheetFooter className="flex-row justify-end border-t px-4 py-3 sm:px-5 max-lg:[&_button]:h-11">
                             <Button type="button" variant="outline" disabled={saving} onClick={() => requestOpenChange(false)}>Batal</Button>
                             <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale || noDocumentAccess}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
                         </SheetFooter>

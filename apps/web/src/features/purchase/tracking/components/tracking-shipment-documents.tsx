@@ -55,7 +55,7 @@ function StoredDocuments({ documents, canDelete, onDelete }: {
     const required = documents.filter((entry) => entry.document_type === "PACKING_LIST");
     return (
         <div className="flex flex-col gap-1.5">
-            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Dokumen tersimpan</p>
+            <p className="text-xs font-medium text-muted-foreground">Dokumen tersimpan</p>
             <ul aria-label="Dokumen tersimpan" className="flex flex-col gap-1">
                 {documents.map((entry) => {
                     const address = trackingDocumentAddress(entry.url);
@@ -63,9 +63,9 @@ function StoredDocuments({ documents, canDelete, onDelete }: {
                     const isLastRequired = entry.document_type === "PACKING_LIST" && required.length <= 1;
                     const readOnly = entry.document_type === "DELIVERY_NOTE";
                     return (
-                        <li key={entry.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
+                        <li key={entry.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 max-lg:[&_a]:min-h-11 max-lg:[&_button]:min-h-11">
                             <div className="min-w-0">
-                                <p className="truncate text-xs font-bold">{`${entry.file_name} · ${KIND_LABEL[entry.document_type]}`}</p>
+                                <p className="text-xs font-semibold [overflow-wrap:anywhere]">{`${entry.file_name} · ${KIND_LABEL[entry.document_type]}`}</p>
                                 <p className="text-[11px] text-muted-foreground">{formatFileSize(entry.size)}</p>
                             </div>
                             <div className="flex shrink-0 items-center gap-1">
@@ -120,8 +120,8 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
     };
 
     return (
-        <section aria-label="Dokumen dan tujuan" className="flex flex-col gap-3">
-            <h2 className="text-sm font-bold text-foreground">Dokumen dan tujuan</h2>
+        <section aria-label="Dokumen dan tujuan" className="flex min-w-0 flex-col gap-3 border-t pt-4">
+            <h2 className="text-base font-semibold">Dokumen dan tujuan</h2>
             {stored.length > 0 && (
                 <StoredDocuments documents={stored} canDelete={canDelete && !locked && !disabled && deleting.ready} onDelete={setToDelete} />
             )}
@@ -151,7 +151,7 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                         </p>
                     )}
                     <div className="space-y-1.5">
-                        <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Gudang tujuan</span>
+                        <span className="block text-xs font-medium text-muted-foreground">Gudang tujuan</span>
                         <div data-testid="shipment-destination" className="flex min-h-9 flex-wrap items-center gap-x-2 text-sm">
                             {destinationName !== null ? (
                                 <span className="font-bold">{destinationName}</span>
