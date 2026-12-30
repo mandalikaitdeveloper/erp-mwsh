@@ -40,11 +40,35 @@ The approved mockup changes the [previous section order](../modules/purchase/tra
 - Team mode: team
 - Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=n/a
 
+## Record
+
+QA report: n/a — Fast tier
+
+Use the existing ERP shell and editor. The compact warning retains the full cause and owner list.
+Keep the disabled edit control while approval is pending. Published items show cancelled and open quantities without expansion.
+The first detail checks caught 13 mismatches. Subsequent tests covered ready and pending states, history targets and quantity refresh.
+The full UI run began before the final corrections. See the original result and the focused rerun separately below.
+The web gate passed before the last presentation fixes. It reported 8,257 passing logic tests and six existing skips.
+The final web check reported 13 passing architecture tests, zero convention errors, six existing warnings and a successful type check.
+No route, configuration, dependency or shared contract changed. The web build and dependency audit were outside scope.
+
+Compare the same draft at 1440 × 900, 768 × 900 and 390 × 844 in Chromium.
+The five columns match the approved item, arrival date, quantity, unit price and subtotal. Phones stack the same values.
+The expanded item table fits at 320 px. The separate QC table still scrolls within its container.
+Checks used a local database copy for draft, ordered, partially received, received and cancelled states.
+Browser fixtures covered ready, pending approval and long labels. No purchase commands ran.
+The comparison stays local. This hand-off excludes a push and external screenshot uploads.
+
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-
-## Record
-
-QA report: n/a — Fast tier
+| task | T1 | codex:gpt-6 | b126894b7 → d4f63b148 | Detail tests and Chromium | 0 | Header, section focus, permissions, requirements and editor links. L018. |
+| task | T2 | codex:gpt-6 | b126894b7 → d4f63b148 | PO component and cancellation tests | 0 | Items, totals, terms, documents and refreshed quantities. L030. |
+| task | T3 | codex:gpt-6 | d4f63b148 → 94c1b6167 | Web gate and browser comparison | 0 | Read-only browser checks, keyboard, touch and history navigation. L033. |
+| self-review FE | T1–T3 | codex:gpt-6 | d4f63b148 → 94c1b6167 | Compare the approved mockup and action matrix | 0 | Preserved the ERP shell, permissions, former detail fields and cancelled summary. |
+| security | T3 | codex:gpt-6 | d4f63b148 → 15873db8f | bun run check:security | 0 | [PASS](../reviews/2026-12-30-po-detail-layout-fe-security.md), 60 files, one scope. |
+| verify | T3 full UI | codex:gpt-6 | b126894b7 → d4f63b148 | bun run --cwd apps/web test:ui --maxWorkers=2 | 1 | 7,930 passed, 32 failed across four files during edits. |
+| verify | T3 affected UI | codex:gpt-6 | d4f63b148 → d4f63b148 | test:ui po.cancel-dialog.integration po-detail po-actions po-list-table po-number-history approval-progress-section signed-document-card po-charge-breakdown po-lines po-badges --maxWorkers=2 | 0 | All 363 passed across 20 files, including all four failed files. No second full run per L033. |
+| verify | T3 final check | codex:gpt-6 | d4f63b148 → d4f63b148 | bun run --cwd apps/web check and verify-greps | 0 | Types and architecture passed. No new warnings or grep hits. |
+| cleanup | T3 | codex:gpt-6 | 15873db8f → 15873db8f | Remove the disposable database and stop isolated QA services | 0 | ERP detail returned HTTP 200. The mockup and local ERP remain available. |
