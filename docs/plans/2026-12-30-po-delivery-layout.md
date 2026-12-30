@@ -32,10 +32,10 @@ Use ERP tokens and shared UI components. Keep all changes local.
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-30 (Plan stop, flow §5)
 - Execution mode: 1
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
@@ -51,7 +51,7 @@ Use ERP tokens and shared UI components. Keep all changes local.
 
 Local baseline screenshots: `.design-board/qa/po-audit-1216/delivery-before-*.png`. No shipment changes submitted.
 
-Verification: pending approval.
+Verification: pending execution.
 
 QA report: pending FE hand-off.
 
