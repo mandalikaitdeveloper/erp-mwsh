@@ -31,11 +31,30 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
         const root = header?.parentElement;
         const main = header?.closest("main");
         if (!header || !root) return;
-        const resize = () => root.style.setProperty("--object-page-header-h", `${header.offsetHeight}px`);
+        const keepFieldVisible = () => {
+            const field = document.activeElement;
+            if (!editing || !main || !field || !root.contains(field) || !field.matches("input, textarea, [role=combobox]")) return;
+            const bounds = field.getBoundingClientRect();
+            const viewport = window.visualViewport;
+            const top = Math.max(header.getBoundingClientRect().bottom, viewport?.offsetTop ?? 0) + 12;
+            const bottom = Math.min(root.querySelector("footer")?.getBoundingClientRect().top ?? window.innerHeight,
+                viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - 12;
+            if (bounds.top < top || bounds.bottom > bottom) {
+                main.scrollBy({ top: bounds.top - top - Math.max(0, (bottom - top - bounds.height) / 2) });
+            }
+        };
+        const resize = () => {
+            root.style.setProperty("--object-page-header-h", `${header.offsetHeight}px`);
+            keepFieldVisible();
+        };
         resize();
         const targets = [...sections].reverse().map(({ id }) => document.getElementById(id)).filter((el) => el !== null);
         const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
         observer?.observe(header);
+        if (editing && main) {
+            observer?.observe(main);
+            window.visualViewport?.addEventListener("resize", keepFieldVisible);
+        }
         function sync() {
             if (!main || !header || !root) return;
             if (!editing && !pinned && !more) {
@@ -54,6 +73,7 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
         return () => {
             main?.removeEventListener("scroll", sync);
             observer?.disconnect();
+            window.visualViewport?.removeEventListener("resize", keepFieldVisible);
         };
     }, [sections, pinned, more, compact, editing]);
 
