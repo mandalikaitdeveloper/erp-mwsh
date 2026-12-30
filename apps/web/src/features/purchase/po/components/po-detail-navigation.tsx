@@ -9,15 +9,17 @@ import type { ObjectPageSectionLink } from "@/components/layout/object-page";
 type Props = {
     sections: readonly ObjectPageSectionLink[];
     identity: ReactNode;
-    actions?: ReactNode;
+    actions?: ReactNode | ((section?: string) => ReactNode);
     total?: ReactNode;
+    editing?: boolean;
+    initialSection?: string;
     facts?: (more: boolean) => ReactNode;
 };
 
-export function PoDetailNavigation({ sections, identity, actions, total, facts }: Props) {
-    const editing = !facts;
+export function PoDetailNavigation({ sections, identity, actions, total, facts, editing = false, initialSection }: Props) {
+    const hasFacts = !!facts;
     const ref = useRef<HTMLElement>(null);
-    const [active, setActive] = useState(sections[0]?.id);
+    const [active, setActive] = useState<string>();
     const [compact, setCompact] = useState(false);
     const [pinned, setPinned] = useState(false);
     const [more, setMore] = useState(false);
@@ -33,7 +35,10 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
         if (!header || !root) return;
         const keepFieldVisible = () => {
             const field = document.activeElement;
-            if (!editing || !main || !field || !root.contains(field) || !field.matches("input, textarea, [role=combobox]")) return;
+            if (!editing || !main || !field || !root.contains(field) || !field.matches("input, textarea, button, [role=combobox]")) return;
+            const region = field.closest("[role=region]");
+            if (!region) return;
+            if (sections.some(({ id }) => id === region.id)) setActive(region.id);
             const bounds = field.getBoundingClientRect();
             const viewport = window.visualViewport;
             const top = Math.max(header.getBoundingClientRect().bottom, viewport?.offsetTop ?? 0) + 12;
@@ -53,11 +58,12 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
         observer?.observe(header);
         if (editing && main) {
             observer?.observe(main);
+            root.addEventListener("focusin", keepFieldVisible);
             window.visualViewport?.addEventListener("resize", keepFieldVisible);
         }
         function sync() {
             if (!main || !header || !root) return;
-            if (!editing && !pinned && !more) {
+            if (hasFacts && !pinned && !more) {
                 if (main.scrollTop > 112) setCompact(true);
                 else if (main.scrollTop < 12) setCompact(false);
             }
@@ -66,19 +72,27 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
             const edge = header.getBoundingClientRect().bottom + 32;
             const last = main.scrollTop > 0 && main.scrollTop + main.clientHeight >= main.scrollHeight - 2;
             const anchor = last && targets.find((el) => `#${el.id}` === window.location.hash && el.getBoundingClientRect().top >= edge - 32);
+            const field = editing && document.activeElement?.closest("[role=region]");
+            if (field instanceof HTMLElement && targets.includes(field) && field.getBoundingClientRect().bottom > edge &&
+                document.activeElement && document.activeElement.getBoundingClientRect().top >= edge - 32 &&
+                document.activeElement.getBoundingClientRect().bottom <= main.getBoundingClientRect().bottom) {
+                setActive(field.id);
+                return;
+            }
             const section = last ? anchor || sections.at(-1) : targets.find((el) => el.getBoundingClientRect().top <= edge);
-            setActive(section?.id ?? sections[0]?.id);
+            setActive(main.scrollTop > 0 ? section?.id : undefined);
         }
         main?.addEventListener("scroll", sync, { passive: true });
         return () => {
             main?.removeEventListener("scroll", sync);
             observer?.disconnect();
+            root.removeEventListener("focusin", keepFieldVisible);
             window.visualViewport?.removeEventListener("resize", keepFieldVisible);
         };
-    }, [sections, pinned, more, compact, editing]);
+    }, [sections, pinned, more, compact, editing, hasFacts]);
 
     function jump(id: string) {
-        if (!editing && !pinned) { setCompact(true); setMore(false); }
+        if (facts && !pinned) { setCompact(true); setMore(false); }
         if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         frame.current = requestAnimationFrame(() => {
             const target = document.getElementById(id);
@@ -96,17 +110,17 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
         });
     }
     const followHash = useEffectEvent(() => {
-        const id = window.location.hash.slice(1);
+        const id = initialSection ?? window.location.hash.slice(1);
         if (sections.some((section) => section.id === id)) jump(id);
     });
     useLayoutEffect(() => {
-        if (!editing) followHash();
+        if (!editing || initialSection) followHash();
         if (!editing) window.addEventListener("hashchange", followHash);
         return () => {
             window.removeEventListener("hashchange", followHash);
             if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         };
-    }, [editing]);
+    }, [editing, initialSection]);
 
     const control = (label: string, icon: ReactNode, onClick: () => void, pressed: boolean, pin = false) => (
         <Tooltip><TooltipTrigger asChild>
@@ -118,12 +132,12 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
     );
     return (
         <header ref={ref} data-compact={compact} className="group/detail sticky -top-4 z-20 -mx-4 -mt-4 border-b bg-card px-4 md:-top-6 md:-mx-6 md:-mt-6 md:px-6 [@media(max-height:500px)]:static">
-            <div className={cn("flex flex-wrap items-center justify-between gap-2 py-3 md:py-4", (compact || editing) && "md:py-2")}>
+            <div className={cn("flex flex-wrap items-center justify-between gap-2 py-3 md:py-4", (compact || !facts) && "md:py-2")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     {identity}
-                    {compact && <span className="text-sm font-semibold tabular-nums max-md:hidden">{total}</span>}
+                    {compact && <span className="text-sm font-semibold tabular-nums max-md:text-xs">{total}</span>}
                 </div>
-                {actions}
+                {typeof actions === "function" ? actions(active) : actions}
             </div>
             {facts && <div hidden={compact} className="max-h-[40dvh] overflow-y-auto">{facts(more)}</div>}
             <nav aria-label="Bagian PO" className="flex items-center gap-1 border-t border-muted">
@@ -158,9 +172,9 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
                         </DropdownMenuItem>)}
                     </DropdownMenuContent>
                 </DropdownMenu>
-                {!editing && control("Informasi PO", <Info aria-hidden />, () => { setMore(!more); setCompact(false); }, more)}
-                {!editing && !compact && control(pinned ? "Lepas sematan" : "Sematkan ringkasan", pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />, () => setPinned(!pinned), pinned, true)}
-                {!editing && control(compact ? "Tampilkan ringkasan" : "Ringkas header", compact ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />, () => {
+                {facts && control("Informasi PO", <Info aria-hidden />, () => { setMore(!more); setCompact(false); }, more)}
+                {facts && !compact && control(pinned ? "Lepas sematan" : "Sematkan ringkasan", pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />, () => setPinned(!pinned), pinned, true)}
+                {facts && control(compact ? "Tampilkan ringkasan" : "Ringkas header", compact ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />, () => {
                     setCompact(!compact); setMore(false); setPinned(false);
                 }, !compact)}
             </nav>

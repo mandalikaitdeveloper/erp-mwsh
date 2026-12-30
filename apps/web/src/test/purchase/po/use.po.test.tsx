@@ -143,6 +143,22 @@ describe("conditional PO reads", () => {
 describe("useFormPurchaseOrder", () => {
     beforeEach(() => createDraftMock.mockReset());
 
+    test("a saved correction is available to detail before the background refresh", async () => {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const key = purchasePoKeys.detail("po-a");
+        qc.setQueryData(key, { slug: "po-a", version: 1 });
+        const saved = { slug: "po-a", version: 2 };
+        replaceDraftMock.mockResolvedValueOnce(saved);
+        const { result } = renderHook(() => useFormPurchaseOrder(), {
+            wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+        });
+        await act(async () => {
+            await result.current.replace.mutateAsync({ slug: "po-a", body: { supplier_slug: "sup", expected_version: 1, items: [] } });
+        });
+        expect(qc.getQueryData(key)).toEqual(saved);
+        expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+
     test("create mutation invalidates purchase-po and forecast-rm roots", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-new" });
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -71,24 +71,24 @@ describe("PO detail blocker action links", () => {
             { cause: "PAYMENT_TERMS_INVALID", owners: ["PURCHASE_STAFF"], action: "SET_PAYMENT_TERMS", item_slugs: [] },
         ] });
         const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(searchOf(screen.getByRole("link", { name: "Lengkapi Draf" }))).toEqual({ focus: "FILL_ETA" });
-        expect(searchOf(screen.getByRole("link", { name: "Atur Termin" }))).toEqual({ focus: "SET_PAYMENT_TERMS" });
+        expect(searchOf(screen.getByRole("link", { name: "Lengkapi Draf" }))).toEqual({ edit: "po-charges", focus: "FILL_ETA" });
+        expect(searchOf(screen.getByRole("link", { name: "Atur Termin" }))).toEqual({ edit: "po-charges", focus: "SET_PAYMENT_TERMS" });
         heldPermissions.delete("purchase:po:local:write");
         rerender(<PurchaseOrderDetail po={po} />);
         expect(screen.queryByRole("link", { name: "Lengkapi Draf" })).toBeNull();
         expect(screen.queryByRole("link", { name: "Atur Termin" })).toBeNull();
     });
 
-    test("a DRAFT with ETA_MISSING shows 'Isi ETA' as a link to the edit route with focus=FILL_ETA", () => {
+    test("a DRAFT with ETA_MISSING shows 'Isi ETA' as a link to detail edit mode with focus=FILL_ETA", () => {
         render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "ETA_MISSING", owners: ["PURCHASE_STAFF"], action: "FILL_ETA", item_slugs: [] }] })} />, { wrapper });
         const link = screen.getByRole("link", { name: "Isi ETA" });
-        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug/edit");
-        expect(searchOf(link)).toEqual({ focus: "FILL_ETA" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug");
+        expect(searchOf(link)).toEqual({ edit: "po-charges", focus: "FILL_ETA" });
     });
 
     test("a line cause carries the first slug as line", () => {
         render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "LINES_INCOMPLETE", owners: ["PURCHASE_STAFF"], action: "COMPLETE_LINES", item_slugs: ["poi-rm-a", "poi-b"] }] })} />, { wrapper });
-        expect(searchOf(screen.getByRole("link", { name: "Lengkapi qty dan harga baris" }))).toEqual({ focus: "COMPLETE_LINES", line: "poi-rm-a" });
+        expect(searchOf(screen.getByRole("link", { name: "Lengkapi qty dan harga baris" }))).toEqual({ edit: "po-lines", focus: "COMPLETE_LINES", line: "poi-rm-a" });
     });
 
     // PU2 T17 (ui.md → PO detail, AC7): the action of SUPPLIER_INACTIVE is the link to the Ganti Supplier page.

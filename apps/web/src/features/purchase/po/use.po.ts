@@ -518,7 +518,10 @@ export function useFormPurchaseOrder() {
         { slug: string; body: RequestPurchaseOrderDraftReplaceDTO }
     >({
         mutationFn: ({ slug, body }) => poService.replaceDraft(slug, body),
-        onSuccess: (_data, { slug }) => {
+        onSuccess: (saved, { slug }) => {
+            // Detail can reopen before the background read finishes. Never roll back a newer response.
+            queryClient.setQueryData<ResponsePurchaseOrderDTO>(purchasePoKeys.detail(slug), (current) =>
+                current && current.version > saved.version ? current : saved);
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
             void invalidate();
         },

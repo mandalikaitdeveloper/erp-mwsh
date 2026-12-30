@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildDefaultValues } from "@/features/purchase/po/components/form/po-editor-defaults";
+import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
 import { buildPurchaseOrder, rmItemOption, rmLineSeed } from "../fixtures";
 
@@ -35,7 +35,7 @@ describe("a wizard save keeps the stored charges, terms, and flags", () => {
         const values = buildDefaultValues();
         values.supplier_slug = "sup-a";
         const rmA = rmItemOption("rm-a");
-        values.items = [{ ...values.items[0]!, item_id: rmA.item_id, unit_id: rmA.unit.id, ordered_qty: "10", unit_price: "5" }];
+        values.items = [{ ...defaultLine(), item_id: rmA.item_id, unit_id: rmA.unit.id, ordered_qty: "10", unit_price: "5" }];
         const body = toPurchaseOrderRequest(values);
         expect(body.charges).toEqual([]);
         expect(body.payment_terms).toEqual([]);

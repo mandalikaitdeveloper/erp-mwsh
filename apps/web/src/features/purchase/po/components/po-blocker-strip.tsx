@@ -47,7 +47,10 @@ function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | unde
     }
     if (mode.editSlug === null) return undefined;
     return (
-        <Link to="/purchase/po/$slug/edit" params={{ slug: mode.editSlug }} search={{ focus: action, line }} className="font-medium text-info underline underline-offset-2">
+        <Link to="/purchase/po/$slug" replace params={{ slug: mode.editSlug }} search={{
+            edit: action === "FILL_ETA" || action === "SET_PAYMENT_TERMS" ? "po-charges" : action === "UPDATE_RATE" ? "top" : "po-lines",
+            focus: action, line,
+        }} className="font-medium text-info underline underline-offset-2">
             {text}
         </Link>
     );

@@ -132,7 +132,11 @@ describe("PurchaseOrderFormPage create mode", () => {
             expect(screen.getByRole("heading", { name: title })).toBeDefined();
         }
         const nav = screen.getByRole("navigation", { name: "Bagian PO" });
-        expect(within(nav).getAllByRole("link")).toHaveLength(5);
+        expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual([
+            "Informasi Supplier", "Item PO", "Biaya dan Termin", "Ringkasan",
+        ]);
+        expect(screen.queryByRole("tab")).toBeNull();
+        expect(screen.queryByRole("combobox", { name: /^item baris 1$/i })).toBeNull();
         expect(within(nav).getByRole("link", { name: "Item PO" }).getAttribute("href")).toBe("#po-form-items");
         expect(screen.getByText("Boleh kosong saat menyimpan draf. Wajib diisi sebelum pengajuan.")).toBeDefined();
         for (const action of ["Batal", "Pratinjau PO", "Buat Draf", "Ajukan Persetujuan"]) {
@@ -148,8 +152,6 @@ describe("PurchaseOrderFormPage create mode", () => {
         createDraftMock.mockResolvedValue(manualDraft({ items: [], version: 1 }));
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
         await chooseSupplier();
-        // (the row button of an unsaved line is "Keluarkan", ui.md → Item PO)
-        fireEvent.click(screen.getByRole("button", { name: /keluarkan baris 1/i }));
         expect(screen.queryByRole("combobox", { name: /^item baris 1$/i })).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
@@ -164,7 +166,7 @@ describe("PurchaseOrderFormPage create mode", () => {
     test("AC10: a 400 on supplier_slug keeps the notes Urgent", async () => {
         createDraftMock.mockRejectedValue(apiError(400, { message: "Validasi gagal", details: [{ path: ["supplier_slug"], message: "Supplier wajib diisi" }] }));
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: /keluarkan baris 1/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Catatan" }));
         fireEvent.change(screen.getByLabelText(/^catatan$/i), { target: { value: "Urgent" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
@@ -179,6 +181,7 @@ describe("PurchaseOrderFormPage create mode", () => {
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
         await chooseSupplier();
         // RM B has no master price, so the price stays empty.
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         await chooseItem(1, "RM B");
 
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
@@ -192,8 +195,9 @@ describe("PurchaseOrderFormPage create mode", () => {
         createDraftMock.mockRejectedValue(apiError(400, { message: "Validasi gagal", details: [{ path: ["items", 1, "item_id"], message: "Item wajib dipilih" }] }));
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
         await chooseSupplier();
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         await chooseItem(1);
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
         expect(screen.getByRole("combobox", { name: /^item baris 2$/i })).toBeDefined();
 
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
@@ -206,6 +210,7 @@ describe("PurchaseOrderFormPage create mode", () => {
     test("a new manual line has a Priority select that defaults to Non-Priority", async () => {
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
 
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         const priority = screen.getByRole("combobox", { name: /^priority baris 1$/i });
         expect(priority.textContent).toMatch(/Non-Priority/);
     });
@@ -409,6 +414,7 @@ describe("PurchaseOrderFormPage Pratinjau PO (BR15, AC18)", () => {
     test("AC18: an unsaved form prints Draf, Belum disimpan, and the subtotal, and sends no request", async () => {
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
         await chooseSupplier();
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         await chooseItem(1, "RM B");
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "5" } });
         fireEvent.change(screen.getByLabelText(/^harga(?: satuan| \/ kg)$/i), { target: { value: "1000" } });

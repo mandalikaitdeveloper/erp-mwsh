@@ -21,10 +21,11 @@ Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow
 | Row state | One state below the PO identifier: "Revisi diminta" (Revision rows) or "<n> persyaratan belum terpenuhi" (Draft rows with blockers) | `list-and-table.md` → Columns ("one row state below the identifier"); README BR10 |
 | Bulk submit | Row selection only on the tabs "Draft" and "Revision". One selection action "Ajukan Persetujuan (<n>)" in the table toolbar. A confirm dialog, then a toast (all passed) or a "Hasil" dialog (any failed) | README BR12; `list-and-table.md` → Selection and bulk actions; SAP Fiori Processing Multiple Items (README Practice) |
 | Bulk bound | The action is disabled above 100 selected PO with the reason "Pilih maksimal 100 PO". A row checkbox is never disabled | README BR10, BR12; `list-and-table.md` ("never disable a row checkbox") |
-| Manual PO floorplan | Object page, one page, five sections in order, no step control and no nested dialog for a section. It replaces the wizard of flow-simplify Q15 and the financials side panel | README BR7; DS-F03 (one layout for display, edit, create); DS-F04 (line items → page, not a panel); DS-F05 (wizard optional) |
-| Create and edit | One component, two routes: `/purchase/po/new` (create) and `/purchase/po/$slug/edit` (edit). After the first save ("Buat Draf") the page replaces the URL with the edit route (`replace: true`, no new history entry), and the save button reads "Simpan Draf" from then on | `object-and-form.md` → Display, edit, create; DS-F03; DS-W01 |
+| Manual PO floorplan | One object page with contextual actions and four form sections. Keep history and approval records read-only. | DS-F03, DS-F04, [Navigation BR1](../po-draft-navigation/README.md) |
+| Detail corrections | Use the same detail path. "Simpan Draf" and "Batal" return to the original section. | Navigation BR2–BR3 |
+| Create and direct edit | First save replaces `/purchase/po/new` with `/purchase/po/$slug/edit`. Further saves keep the editor open. | Navigation BR4, DS-F03 |
 | Footer actions of the form | Keep draft save and permitted approval visible. Emphasize save when approval is blocked or unavailable. Use the overflow menu for secondary actions on narrow screens. | DS-B01, DS-B02, DS-B04, README BR7 |
-| Blockers | One `Alert` strip per screen region: detail (top of the draft content) and form (above the footer). Each row: cause, owner, action. A disabled action shows the count and opens the strip on focus or click | README BR10, BR11; DS-M01; recommendation BR24 pattern (`RecommendationBlockerStrip`) |
+| Blockers | One `Alert` strip per screen region: detail (top of the draft content) and form (above the supplier). Each row: cause, owner, action. A disabled action shows the count and opens the strip on focus or click | README BR10, BR11; DS-M01; recommendation BR24 pattern (`RecommendationBlockerStrip`) |
 | Shared strip component | The presentational strip moves to `apps/web/src/components/ui/` with text props; Purchase and Recommendation keep their own cause texts | README Reuse; Coding guideline 3 (second use moves to the shared place) |
 | Warning "Qty melebihi kebutuhan WO" | A field-level warning at the quantity cell of a WO line, not an error and not a blocker. The note field of the line shows beside it | README BR6; DS-M06 (one validation state per field); `object-and-form.md` → Validation ("a warning does not block") |
 | Pratinjau PO | Opens the existing print host with the values on the page. No request. The print shows "Draf", an empty PO number, and the label "Belum disimpan" when the page has unsaved changes | README BR15; `po-print.ts` (existing print host) |
@@ -52,7 +53,8 @@ flowchart LR
   form -->|"Buat Draf"| edit["/purchase/po/$slug/edit"]
   form -->|"Pratinjau PO"| print[["Print host"]]
   edit -->|"Ajukan Persetujuan"| detail
-  detail -->|"Ubah"| edit
+  detail -->|"Ubah Draf / Atur Termin"| correction["Edit in place"]
+  correction -->|"Simpan Draf / Batal"| detail
   detail -->|"Sumber (WO link)"| rec["Recommendation screen of the unit"]
 ```
 
@@ -154,37 +156,41 @@ Tutup
 | Table of failed drafts | per result with `outcome = FAILED`: PO (`po_number` or slug), cause text of `code`, and the missing keys of `missing[]` as cause texts (the blocker texts of the detail) | PO link → `/purchase/po/$slug` | read key | AC14 |
 | Tutup | – | close; the list refetches | – | – |
 
-### Manual PO page `/purchase/po/new` and `/purchase/po/$slug/edit`
+### PO draft form
 
-Use the PO object page in create and edit modes (DS-F03). Keep five sections in one form.
-Show the title, status, category, source and priority above the sticky section navigation.
+Use the same object page for corrections, direct editing and creation. Omit mode tabs.
+"Ubah Draf" enters edit mode on the detail path. Section links navigate within the form.
+Show "Informasi Supplier", "Item PO", "Biaya dan Termin" and "Ringkasan".
+Keep the saved PO identity, status, category and live total visible. Offer read-only records below the summary.
+Show "Buat PO" and start with an empty item list on creation. Allow the first save with a supplier alone.
+Keep direct edit links available. Show "Lihat Detail" for a saved, unchanged draft in continuous entry.
 At 768 px and above, use inline anchors. On smaller screens, use a section menu and one column.
-Use up to two field columns on tablets and three on wide desktops.
+Use up to two field columns on tablets and five per item on wide desktops.
 The back arrow uses the same discard guard as "Batal". Section navigation preserves edits without a route change.
 Below 1280 px, put "Pratinjau PO" in the footer menu. Below 768 px, include "Batal" and any submission requirements there.
 Show the saved blocker count when the buyer has order access. Focus the corresponding field from the requirements list.
 Keep draft save available while approval prerequisites remain unmet. Preserve the permission and act-as checks.
 
 ```wireframe
-PO Baru | Draf @muted | Work Order @muted | Mixed Priority @warning
+Buat PO | Baru @muted | Manual @muted
 Informasi Supplier: Supplier* | Tanggal PO* | Mata Uang | Kurs | Catatan
-Item PO (1) | Tambah Baris
-Table @table
+Item PO (0) | Tambah Item
+Belum ada item
+Biaya dan Termin
 Harga dan Pajak: Biaya Tambahan | Tanpa biaya tambahan | PPN | Non-PPN
 Pembayaran dan Pengiriman: ETA | Termin Pembayaran (persen, jatuh tempo)
 Ringkasan: Subtotal | Biaya | PPN | Total | Alasan Perubahan (opsional, edit saja)
-Alert: 3 persyaratan belum terpenuhi. Pemilik: Staff Purchase. @warning
-Batal | Pratinjau PO | Buat Draf (edit: Simpan Draf) | Ajukan Persetujuan @primary
+Batal | Pratinjau PO | Buat Draf @primary | Ajukan Persetujuan
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Header | title "PO Baru" (create) or the PO number with an uppercase slug fallback (edit); `status` pill; source badge (`source`); Priority badge (`priority_summary`) | read (edit) → `GET /api/app/purchase/po/:slug` | read key | AC8 |
+| Header | title "Buat PO" (create) or the PO number with an uppercase slug fallback (edit); `status` pill; source badge (`source`); Priority badge (`priority_summary`) | read (edit) → `GET /api/app/purchase/po/:slug` | read key | AC8 |
 | Section "Informasi Supplier" | `supplier_slug` (required, combobox with server search, existing lookup), `po_date`, `currency`, `exchange_rate`, `exchange_rate_date`, `notes`. On edit the supplier is plain text (it cannot change on a replace, `po.service.ts:2306-2310`) | – | `:write` | AC9, AC10 |
-| Section "Item PO" (editable lines) | per line: item (`item_id`, existing item options lookup), unit (`unit_id`), `ordered_qty` (may be empty), `unit_price` (may be empty), line total (preview), `priority` (select "Priority" / "Non-Priority" on a manual line; plain text of the snapshot on a WO line), line marker "Manual" on every line without allocation (fully manual lines included) and "Manual <manual_qty>" on a WO line with manual quantity (README BR3), `manual_reason` (shown on a WO line), `override_reason`, `notes`, `expected_delivery_date`, `sync_master_price` (hidden while the price is empty) | "Tambah Baris", "Keluarkan" (unsaved line, no confirm) | `:write` | AC6, AC23, AC25, AC26, AC28, AC34 |
+| Section "Item PO" (editable lines) | per line: item (`item_id`, existing item options lookup), unit (`unit_id`), `expected_delivery_date`, `ordered_qty` (may be empty), `unit_price` (may be empty), line total (preview), `priority` (select "Priority" / "Non-Priority" on a manual line; plain text of the snapshot on a WO line), line marker "Manual" on every line without allocation (fully manual lines included) and "Manual <manual_qty>" on a WO line with manual quantity (README BR3), `manual_reason` (shown on a WO line), `override_reason`, `notes`, `expected_delivery_date`, `sync_master_price` (hidden while the price is empty) | "Tambah Baris", "Keluarkan" (unsaved line, no confirm) | `:write` | AC6, AC23, AC25, AC26, AC28, AC34 |
 | Warning "Qty melebihi kebutuhan WO" | at the quantity cell when `ordered_qty` > the active allocated quantity of the line (`line_details.allocated_qty`) | – | – | AC28 |
-| Section "Harga dan Pajak" | `charges[]`, `no_additional_charges`, VAT choice (`vat_exempt` or a charge with treatment `INPUT_VAT`) | – | `:write` | AC27 |
-| Section "Pembayaran dan Pengiriman" | `expected_delivery_date`, `payment_terms[]` (percent and due date; the sum against `supplier_payable_amount`) | – | `:write` | AC11, AC27 |
+| Group "Harga dan Pajak" | `charges[]`, `no_additional_charges`, VAT choice (`vat_exempt` or a charge with treatment `INPUT_VAT`) | – | `:write` | AC27 |
+| Group "Pembayaran dan Pengiriman" | `expected_delivery_date`, `payment_terms[]` (percent and due date; the sum against `supplier_payable_amount`) | – | `:write` | AC11, AC27 |
 | Section "Ringkasan" | subtotal, charges, VAT, total, supplier payable (preview from `po-charge-scope.ts`; the server answer replaces it after save); `change_reason` (optional, edit mode only, max 500) | – | `:write` | AC18, AC31 |
 | Blocker strip | `blockers[]` of the last read: cause, owners, action | read → `GET /api/app/purchase/po/:slug` (after each save) | read key | AC11, AC12 |
 | Batal (ghost) | – | → previous page; a changed form asks "Buang perubahan?" `[Batal] [Buang]` (existing guard `use.po-unsaved-guard.ts`) | – | – |
@@ -218,10 +224,10 @@ Rincian Akuntansi
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Header | `status`, supplier, date, `source`, `priority_summary`, payment status and totals | read → `GET /api/app/purchase/po/:slug` | read key | AC3, AC5, AC23, AC24 |
-| Requirements | Show the cause, owners and action for each blocker. Group missing shipping and terms under "Rincian persyaratan" for editors. | Field links open `/purchase/po/$slug/edit?focus=<field>&line=<item slug>`. The editor focuses the field and clears the parameters. "Ganti supplier" stays text. | read key (link: `:write`) | AC12, AC13 |
+| Requirements | Show the cause, owners and action for each blocker. Group missing shipping and terms under "Rincian persyaratan" for editors. | Field links use the detail path with a validated section, field action and optional item slug. "Ganti supplier" stays text. | read key (link: `:write`) | AC12, AC13 |
 | Lengkapi Draf / Atur Termin | Missing shipping and terms / missing terms | Focus shipping / focus terms. Existing terms use "Ubah Termin". | `:write` in draft | AC12 |
 | Ajukan Persetujuan | Primary when ready. A submit blocker disables the action and shows the count in the warning. | → existing submit dialog → `POST /api/app/purchase/po/:slug/submit` | `:order` outside act-as | AC12 |
-| Ubah Draf | Primary when blocked or when the order action is absent. Pending approval disables "Ubah". | → `/purchase/po/$slug/edit` | `:write` | AC13 |
+| Ubah Draf | Primary when blocked or when the order action is absent. Pending approval disables "Ubah". | → edit the same PO in place | `:write` | AC13 |
 | PO menunggu persetujuan | Locked draft and approval owner | "Lihat persetujuan" targets decision history when available. Otherwise, it targets progress. | read key | AC13 |
 | Item PO | Five columns at 768 px and above. Stack labeled values on phones. | "Lihat Rincian" opens the full line table. | read key | AC5, AC22, AC24 |
 | Hapus Draf (existing) | – | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | AC36 |

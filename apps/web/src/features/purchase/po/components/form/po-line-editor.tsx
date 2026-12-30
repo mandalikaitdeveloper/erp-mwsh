@@ -1,3 +1,5 @@
+import { Trash2 } from "lucide-react";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { useState, useEffect, useRef, useContext } from "react";
 import { ItemLabelsContext, itemLabel } from "./po-rm-labels";
 import { useFormContext } from "react-hook-form";
@@ -268,14 +270,15 @@ export function PoLineEditor({
         <article className="flex min-w-0 flex-col gap-3 border-border [&+article]:border-t [&+article]:pt-4" aria-labelledby={`po-line-${index + 1}`}>
             <header className="flex items-center justify-between gap-2">
                 <h3 id={`po-line-${index + 1}`} className="text-sm font-semibold text-foreground">Baris {index + 1}</h3>
+                <div className="ml-auto text-right text-sm font-semibold tabular-nums">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {subtotalIdrDisplay}</span>}</div>
                 {onRemove && (
-                    <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Keluarkan baris ${index + 1}`}>
-                        Keluarkan
+                    <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground hover:text-destructive md:size-9" onClick={onRemove} aria-label={`Keluarkan baris ${index + 1}`}>
+                        <Trash2 aria-hidden />
                     </Button>
                 )}
             </header>
 
-            <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] [&>*]:min-w-0">
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,.8fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.35fr)] [&>*]:min-w-0">
                 <div className="col-span-full flex flex-col gap-3 xl:col-span-1">
                     <EnhancedCreatableCombobox
                         name={`items.${index}.item_id`}
@@ -305,6 +308,10 @@ export function PoLineEditor({
                         required
                     />
                     {unitEquivalence !== null && <p className="mt-1.5 text-[11px] tabular-nums text-muted-foreground">{unitEquivalence}</p>}
+                </div>
+                <div>
+                    <DatePickerForm name={`items.${index}.expected_delivery_date`} control={control}
+                        label={`Estimasi tiba baris ${index + 1}`} placeholder="Pilih tanggal" clearable error={errors?.expected_delivery_date} />
                 </div>
                 {/* One grid cell: the chip must sit under the Qty input, not take the next column. */}
                 <div className="flex flex-col gap-1.5">
@@ -337,7 +344,7 @@ export function PoLineEditor({
                 <div className="col-span-full md:col-span-1">
                     <PoLinePriority index={index} isWorkOrderLine={isWorkOrderLine} />
                 </div>
-                <div className="col-span-full grid gap-3 empty:hidden md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
+                <div className="col-span-full grid gap-3 empty:hidden md:grid-cols-2 xl:col-span-4">
                     {/* A server gate error shows the field even when the local hint says no reason is needed (s1-F3). */}
                     {(reasonKind !== null || aboveAllocation || Boolean(errors?.manual_reason)) && (
                         <TextareaForm
@@ -361,8 +368,6 @@ export function PoLineEditor({
                     )}
                 </div>
             </div>
-
-            <p className="text-right text-sm font-medium tabular-nums text-muted-foreground">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2">≈ {subtotalIdrDisplay}</span>}</p>
         </article>
     );
 }

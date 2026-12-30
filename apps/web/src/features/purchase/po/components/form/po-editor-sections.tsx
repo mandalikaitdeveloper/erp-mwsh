@@ -1,4 +1,5 @@
-import { Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { NotebookPen, Package, Plus } from "lucide-react";
 import { PoCurrencySelect } from "./po-currency-select";
 import { PoExchangeRatePanel } from "./po-exchange-rate-panel";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
@@ -24,6 +25,7 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { defaultLine } from "./po-editor-defaults";
 
 type Props = {
+    onDraftPreview?: (value: { total: string; date: string }) => void;
     initial?: ResponsePurchaseOrderDTO;
     savedPo?: ResponsePurchaseOrderDTO;
     supplier: ReturnType<typeof useSupplierCurrencySync>;
@@ -34,7 +36,7 @@ type Props = {
     chargeCategories: ReturnType<typeof useChargeCategorySelector>;
 };
 
-export function PoEditorSections({ initial, savedPo, supplier, supplierOptions, lines, onSupplierItemTransitionChange, watchedCharges, chargeCategories }: Props) {
+export function PoEditorSections({ onDraftPreview, initial, savedPo, supplier, supplierOptions, lines, onSupplierItemTransitionChange, watchedCharges, chargeCategories }: Props) {
     const form = useFormContext<PurchaseOrderFormValues>();
     const { fields, append, remove } = lines;
     const items = form.watch("items");
@@ -64,9 +66,21 @@ export function PoEditorSections({ initial, savedPo, supplier, supplierOptions, 
     const grandTotalDisplay = formatCurrencyAmount(chargePreview.total, displayCurrency);
     const grandTotalIdrDisplay = negotiatedRate !== undefined ? formatCurrencyAmount(chargePreview.totalIdr, "IDR") : null;
 
+    const orderDate = form.watch("po_date");
+    const [notesOpen, setNotesOpen] = useState(Boolean(initial?.notes));
+    const showNotes = notesOpen || !!form.formState.errors.notes;
+    useEffect(() => {
+        onDraftPreview?.({ total: grandTotalDisplay, date: orderDate });
+    }, [onDraftPreview, grandTotalDisplay, orderDate]);
+
     return (
         <>
-            <PoFormSection id="po-form-supplier" title="Informasi Supplier">
+            <PoFormSection id="po-form-supplier" title="Informasi Supplier" action={
+                <Button type="button" variant="ghost" size="sm" className="h-10 px-1 text-primary"
+                    aria-expanded={showNotes} aria-controls="po-notes" onClick={() => setNotesOpen(!notesOpen)}>
+                    <NotebookPen aria-hidden /> {showNotes ? "Tutup Catatan" : form.watch("notes") ? "Catatan PO" : "Tambah Catatan"}
+                </Button>
+            }>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[1.25fr_1fr_1fr]">
                     <div className="min-w-0 md:col-span-2 xl:col-span-1">
                         {/* The supplier cannot change on a replace (po.service.ts:2306-2310). */}
@@ -85,31 +99,42 @@ export function PoEditorSections({ initial, savedPo, supplier, supplierOptions, 
                     <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
                 </div>
                 {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} dateError={form.formState.errors.exchange_rate_date?.message} />}
-                <TextareaForm name="notes" control={form.control} label="Catatan" rows={2} placeholder="Catatan PO (opsional)" maxLength={500} />
+                <div id="po-notes" hidden={!showNotes}><TextareaForm name="notes" control={form.control} label="Catatan" rows={2} placeholder="Catatan PO (opsional)" maxLength={500} /></div>
             </PoFormSection>
 
             <PoFormSection id="po-form-items" title="Item PO" count={fields.length} action={
-                <Button type="button" variant="ghost" size="sm" className="h-10 px-1 text-primary" onClick={() => append(defaultLine())}>
-                    <Plus aria-hidden /> Tambah Baris
+                <Button type="button" variant="outline" size="sm" className="h-10 text-primary" onClick={() => append(defaultLine())}>
+                    <Plus aria-hidden /> Tambah Item
                 </Button>
             }>
-                {fields.length === 0 && <p className="text-sm text-muted-foreground">Belum ada item. Pilih Tambah Baris untuk memasukkan item PO.</p>}
+                {fields.length === 0 && <div className="flex items-center gap-3 text-sm">
+                    <Package aria-hidden className="size-10 shrink-0 rounded-md bg-muted p-2.5 text-primary" />
+                    <div><p className="font-semibold">Belum ada item</p>
+                        <p className="text-xs text-muted-foreground">Tambahkan item sekarang atau simpan draf setelah memilih supplier.</p>
+                    </div>
+                </div>}
                 {fields.map((field, index) => (
                     <PoLineEditor key={field.id} index={index} onRemove={() => remove(index)} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={savedPo !== undefined} lineId={field.id} onSupplierItemTransitionChange={onSupplierItemTransitionChange} />
                 ))}
-                <p className="border-t pt-3 text-right text-base font-semibold text-foreground tabular-nums">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
+                {fields.length > 0 && <p className="border-t pt-3 text-right text-base font-semibold text-foreground tabular-nums">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>}
             </PoFormSection>
 
-            <PoFormSection id="po-form-pricing" title="Harga dan Pajak">
-                <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
-            </PoFormSection>
-
-            <PoFormSection id="po-form-payment" title="Pembayaran dan Pengiriman">
-                <div className="max-w-md">
-                    <DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" description="Boleh kosong saat menyimpan draf. Wajib diisi sebelum pengajuan."
-                        placeholder="Pilih tanggal" clearable error={form.formState.errors.expected_delivery_date} />
+            <PoFormSection id="po-form-costs" title="Biaya dan Termin">
+                <div className="grid min-w-0 gap-5 md:grid-cols-2">
+                    <div className="min-w-0 space-y-3">
+                        <h3 id="po-form-pricing" className="text-sm font-semibold">Harga dan Pajak</h3>
+                        <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
+                        <div className="flex flex-wrap justify-between gap-2 border-t pt-3 text-sm font-semibold tabular-nums">
+                            <span>Tagihan supplier</span><span>{formatCurrencyAmount(chargePreview.supplierPayable, displayCurrency)}</span>
+                        </div>
+                    </div>
+                    <div className="min-w-0 space-y-3 border-t pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
+                        <h3 id="po-form-payment" className="text-sm font-semibold">Pembayaran dan Pengiriman</h3>
+                        <DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" description="Boleh kosong saat menyimpan draf. Wajib diisi sebelum pengajuan."
+                            placeholder="Pilih tanggal" clearable error={form.formState.errors.expected_delivery_date} />
+                        <POPaymentTermsEditor payableTotal={chargePreview.supplierPayable} currency={displayCurrency} />
+                    </div>
                 </div>
-                <POPaymentTermsEditor payableTotal={chargePreview.supplierPayable} currency={displayCurrency} />
             </PoFormSection>
 
             <PoFormSection id="po-form-summary" title="Ringkasan">

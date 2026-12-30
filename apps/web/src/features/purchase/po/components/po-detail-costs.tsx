@@ -34,7 +34,7 @@ export function PoDetailCosts({ po, canEdit, corrected, children }: Props) {
         <Card className="gap-0 py-0 shadow-none">
             <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-2 border-b border-muted px-4 md:px-5">
                 <h2 className="text-base font-semibold md:text-lg">Biaya dan Termin</h2>
-                {draft && canEdit && <Link to="/purchase/po/$slug/edit" params={{ slug: po.slug }} search={{ focus: "SET_PAYMENT_TERMS" }}
+                {draft && canEdit && <Link to="/purchase/po/$slug" replace params={{ slug: po.slug }} search={{ edit: "po-charges", focus: "SET_PAYMENT_TERMS" }}
                     className="flex min-h-11 items-center gap-2 text-[13px] font-semibold text-primary hover:underline">
                     <Pencil aria-hidden className="size-4" />{terms.length ? "Ubah Termin" : "Atur Termin"}
                 </Link>}

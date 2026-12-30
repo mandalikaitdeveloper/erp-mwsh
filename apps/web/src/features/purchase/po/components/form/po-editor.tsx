@@ -42,7 +42,8 @@ import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierItemSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
 import { PoFormFooter } from "./po-form-footer";
-import { PoBlockerStrip } from "../po-blocker-strip";
+import { PoDraftBlockers } from "../po-draft-requirements";
+import { PoDraftRecords } from "../po-detail-records";
 import { submitBlockerCount } from "@/features/purchase/po/po-blocker-text";
 import type { PoPreviewContext } from "../po-print";
 import { poPermission, type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
@@ -51,6 +52,9 @@ type PurchaseOrderEditorProps = {
     /** The saved draft (edit mode). Without it the page is in create mode until its first save. */
     initial?: ResponsePurchaseOrderDTO;
     category?: PurchaseOrderCategory;
+    previewTotal?: string;
+    continuous?: boolean;
+    onDraftPreview?: (value: { total: string; date: string }) => void;
     onDirtyChange?: (dirty: boolean) => void;
     onCancel?: () => void;
     /** "Pratinjau PO" (T42, BR15): the values on the page plus the names the print needs. The button stays disabled without it. */
@@ -67,7 +71,7 @@ type PurchaseOrderEditorProps = {
 
 const toReplaceBody = (body: PurchaseOrderDraftBody, version: number): RequestPurchaseOrderDraftReplaceDTO => ({ ...body, expected_version: version });
 
-export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted, initialFocus, onInitialFocusDone }: PurchaseOrderEditorProps) {
+export function PurchaseOrderEditor({ initial, category, onDraftPreview, previewTotal, continuous, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted, initialFocus, onInitialFocusDone }: PurchaseOrderEditorProps) {
     const { create, replace } = useFormPurchaseOrder();
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const queryClient = useQueryClient();
@@ -311,8 +315,11 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
                 {/* While the outcome of the submit is uncertain the whole form is read-only (DS-M07). */}
                 <fieldset disabled={submitUncertain} className="contents">
+                <div id="po-form-requirements" tabIndex={-1} className="scroll-mb-24 empty:hidden">
+                    <PoDraftBlockers blockers={blockers} mode={{ kind: "editor", onFocus: focusField }} />
+                </div>
                 <PoCorrectionPanel />
-                <PoEditorSections savedPo={savedPo} initial={initial} supplier={supplier} supplierOptions={supplierOptions}
+                <PoEditorSections onDraftPreview={onDraftPreview} savedPo={savedPo} initial={initial} supplier={supplier} supplierOptions={supplierOptions}
                     lines={lines} onSupplierItemTransitionChange={onSupplierItemTransitionChange}
                     watchedCharges={watchedCharges} chargeCategories={chargeCategories} />
 
@@ -336,11 +343,11 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
                     </ul>
                 )}
 
-                <div id="po-form-requirements" tabIndex={-1} className="scroll-mb-24 empty:hidden">
-                    <PoBlockerStrip blockers={blockers} mode={{ kind: "editor", onFocus: (action, line) => void focusField(action, line) }} />
-                </div>
+                {savedPo && <PoDraftRecords po={savedPo} />}
 
                 <PoFormFooter
+                    summary={previewTotal && `${items.length} item · ${previewTotal}`}
+                    exitLabel={continuous && savedPo && !hasUserChanges ? "Lihat Detail" : "Batal"}
                     saveLabel={savedPo ? "Simpan Draf" : "Buat Draf"}
                     pending={pending}
                     blocked={conflict}

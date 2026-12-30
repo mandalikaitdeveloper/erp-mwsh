@@ -122,7 +122,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
         notes: null,
         no_additional_charges: false,
         vat_exempt: false,
-        items: [defaultLine()],
+        items: [],
         charges: [],
         payment_terms: [],
     };

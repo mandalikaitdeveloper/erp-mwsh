@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type PoFormFooterProps = {
+    summary?: string;
+    exitLabel: "Batal" | "Lihat Detail";
     saveLabel: "Buat Draf" | "Simpan Draf";
     pending: boolean;
     blocked: boolean;
@@ -24,20 +26,24 @@ function showRequirements() {
 }
 
 /** Only the draft save submits the form. Enter must never request approval. */
-export function PoFormFooter({ saveLabel, pending, blocked, canSubmit, blockerCount, onCancel, onPreview, onSubmitApproval }: PoFormFooterProps) {
+export function PoFormFooter({ summary, exitLabel, saveLabel, pending, blocked, canSubmit, blockerCount, onCancel, onPreview, onSubmitApproval }: PoFormFooterProps) {
     const busy = pending || blocked;
     const needsWork = blockerCount > 0;
+    const emphasizeSave = saveLabel === "Buat Draf" || !canSubmit || needsWork;
     return (
         <footer className={cn("sticky -bottom-4 z-10 -mx-4 -mb-4 flex min-w-0 flex-wrap items-center justify-end gap-2 border-t bg-card px-3 py-2 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6",
             // Leave room for the floating TanStack launcher on the local development server.
             import.meta.env.DEV && "pr-16 md:pr-16 max-[370px]:gap-1 max-[370px]:pl-1")}>
-            {canSubmit && needsWork && (
-                <Button type="button" variant="ghost" onClick={showRequirements} aria-controls="po-form-requirements"
-                    className="mr-auto hidden h-10 gap-1.5 px-1 text-xs text-warning md:inline-flex">
-                    <TriangleAlert aria-hidden /> {blockerCount} persyaratan
-                </Button>
-            )}
-            <Button type="button" className="hidden md:inline-flex" variant="ghost" onClick={onCancel}>Batal</Button>
+            <div className="mr-auto hidden min-w-0 flex-1 items-center gap-3 md:flex">
+                {summary && <span className="truncate text-sm font-semibold tabular-nums">{summary}</span>}
+                {canSubmit && needsWork && (
+                    <Button type="button" variant="ghost" onClick={showRequirements} aria-controls="po-form-requirements"
+                        className="h-10 gap-1.5 px-1 text-xs text-warning">
+                        <TriangleAlert aria-hidden /> {blockerCount} persyaratan
+                    </Button>
+                )}
+            </div>
+            <Button type="button" className="hidden md:inline-flex" variant="ghost" onClick={onCancel}>{exitLabel}</Button>
             <Button type="button" className="hidden xl:inline-flex" variant="outline" disabled={!onPreview} onClick={onPreview}>
                 <Eye aria-hidden /> Pratinjau PO
             </Button>
@@ -54,12 +60,12 @@ export function PoFormFooter({ saveLabel, pending, blocked, canSubmit, blockerCo
                         Lihat {blockerCount} persyaratan
                     </DropdownMenuItem>}
                     <DropdownMenuItem className="min-h-11" disabled={!onPreview} onSelect={onPreview}>Pratinjau PO</DropdownMenuItem>
-                    <DropdownMenuItem className="min-h-11 md:hidden" onSelect={onCancel}>Batal</DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-11 md:hidden" onSelect={onCancel}>{exitLabel}</DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-            <Button type="submit" variant={!canSubmit || needsWork ? "success" : "outline"} disabled={busy}
+            <Button type="submit" variant={emphasizeSave ? "default" : "outline"} disabled={busy}
                 className="max-md:h-11 max-md:px-2 max-md:text-xs">{pending ? "Menyimpan..." : saveLabel}</Button>
-            {canSubmit && <Button type="button" variant={needsWork ? "outline" : "default"} disabled={busy || needsWork}
+            {canSubmit && <Button type="button" variant={emphasizeSave ? "outline" : "default"} disabled={busy || needsWork}
                 className="max-md:h-11 max-md:px-2 max-md:text-xs" onClick={onSubmitApproval}>
                 Ajukan <span className="max-[410px]:sr-only">Persetujuan</span>
             </Button>}

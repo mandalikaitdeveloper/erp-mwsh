@@ -938,11 +938,11 @@ describe("PurchaseOrderDetail hand-offs", () => {
     });
 
     // PU1 T43 (BR7): the wizard is gone, so the edit page opens with no step. Replaces "Ubah Draf opens the wizard at the first step".
-    test("Ubah Draf opens the edit page with no step", () => {
+    test("Ubah Draf starts editing in detail with no step", () => {
         grantDraft();
         render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Draf" }));
-        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, replace: true });
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-a" }, search: { edit: "top" }, replace: true });
     });
 
     // PU1 T43 (N7): the detail has no financials sheet; the removal of "Kelola Biaya dan Termin" is proved in po-detail-blockers.test.tsx.
@@ -954,7 +954,7 @@ describe("PurchaseOrderDetail hand-offs", () => {
         const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
         expect(within(region).getByText("Tanggal kirim wajib diisi")).toBeDefined();
         expect(within(region).getByText("Termin pembayaran wajib diisi")).toBeDefined();
-        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit", "/purchase/po/$slug/edit"]);
+        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug", "/purchase/po/$slug"]);
         expect(within(region).queryByRole("button", { name: "Lengkapi" })).toBeNull();
     });
 

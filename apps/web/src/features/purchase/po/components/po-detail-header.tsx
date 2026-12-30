@@ -21,7 +21,7 @@ type PoDetailHeaderProps = {
     po: ResponsePurchaseOrderDTO;
     listRoute: string;
     /** Page actions at the right of the title. */
-    actions?: ReactNode;
+    actions?: ReactNode | ((section?: string) => ReactNode);
     sections?: readonly PoDetailSectionLink[];
     onEditNumber?: () => void;
 };
@@ -81,7 +81,7 @@ export function PoDetailHeader({ po, listRoute, actions, sections = [], onEditNu
                 <span className="font-bold text-foreground">{po.supplier.name}</span> · {po.supplier.code} · {new Date(po.po_date).toLocaleDateString("id-ID")}
                 {history}
             </>}
-            actions={actions}
+            actions={typeof actions === "function" ? actions() : actions}
             sections={sections}
             navigationLabel="Bagian PO"
         />

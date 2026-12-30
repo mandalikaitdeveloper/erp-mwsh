@@ -1,20 +1,14 @@
 import { useState } from "react";
 import { useAtomValue } from "jotai";
 import { isActAsAtom } from "@/features/auth/auth.store";
+import { draftReturnSection } from "../po-wizard-search";
 import { useNavigate } from "@tanstack/react-router";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
+import { PoDetailDocuments, PoDetailHistory } from "./po-detail-records";
 import { PoDetailItems } from "./po-detail-items";
 import { PoDetailCosts } from "./po-detail-costs";
 import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type PurchaseOrderReceiptItemDTO } from "./po-receipt-history";
-import { PurchaseOrderTimeline } from "./po-timeline";
-import { PoHistorySection } from "./po-history-section";
 import { PoSupplierChangesSection } from "./po-supplier-changes-section";
-import { PoSplitAbFamily } from "./po-split-ab-family";
-import { SignedDocumentCard } from "../signed-document/components/signed-document-card";
-import { ApprovalProgressSection } from "../signed-document/components/approval-progress-section";
-import { lineItemName, lineSku } from "../po-item-display";
-import { PurchaseOrderApprovalHistory } from "./po-approval-history";
 import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
 import { PoCorrectionOutcomes } from "./po-correction-outcomes";
 import { correctedAnchors, getPreviousOutcomes } from "../po-corrections";
@@ -121,8 +115,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     ...(hasRevisions ? [{ id: "po-revisions", label: "Revisi PO" }] : []),
     { id: "po-history", label: "Riwayat" },
   ];
-  // The edit page holds all five sections, charges and terms included (BR7, N7): the detail has no financials sheet.
-  const openEditor = () => void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, replace: true });
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -131,7 +123,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         listRoute={listRoute}
         sections={sections}
         onEditNumber={canAmend && po.status === "ORDERED" && po.number_change_block === null && po.number_series != null && (slot.attempt === null || slot.attempt.target.kind === "amend") ? () => setEditor("amend") : undefined}
-        actions={
+        actions={(section) => (
           <PurchaseOrderDetailActions
             po={po}
             canEdit={canEdit}
@@ -147,7 +139,9 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             canApprove={canApprove}
             showApprovalControls={showApprovalControls}
             onPrint={() => printDocument(po, setPrintError)}
-            onOpenEditor={openEditor}
+            onOpenEditor={() => void navigate({
+              to: "/purchase/po/$slug", params: { slug: po.slug }, search: { edit: draftReturnSection(section) }, replace: true,
+            })}
             onOrder={() => setEditor("submit")}
             onApprove={() => setEditor("approve")}
             onRequestCorrection={() => setRequestCorrectionOpen(true)}
@@ -160,7 +154,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             canReturnWorkOrders={canReturnWorkOrders}
             onReturnWorkOrders={() => setReturnWorkOrdersOpen(true)}
           />
-        }
+        )}
       />
 
       {/* BR21, U6: the waiting revision sits under the header; "#revisi" of the approval inbox lands here. */}
@@ -217,19 +211,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         />
       </PoDetailSection>}
 
-      {/* BR4, AC12: the active signed PO document; the line "PO Split A/B" names the other POs of a split family (BR26). */}
-      <PoDetailSection id="po-signed-document" label="Dokumen PO TTD CSCO">
-        <SignedDocumentCard poSlug={po.slug} document={po.signed_document} />
-        <PoSplitAbFamily split={po.split} currentSlug={po.slug} />
-      </PoDetailSection>
-
-      <PoDetailSection id="po-approval-progress" label="Progres Persetujuan">
-        <ApprovalProgressSection slug={po.slug} />
-      </PoDetailSection>
-
-      <PoDetailSection id="po-approval" label="Persetujuan">
-        <PurchaseOrderApprovalHistory po={po} />
-      </PoDetailSection>
+      <PoDetailDocuments po={po} />
 
       <PoDetailSection id="po-revisions" label="Revisi PO">
       {hasRevisions && (
@@ -243,19 +225,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       )}
       </PoDetailSection>
 
-      <PoDetailSection id="po-history" label="Riwayat">
-      <Card className="gap-0 py-0 shadow-none">
-        <CardHeader className="flex min-h-14 flex-row items-center justify-between border-b border-muted md:px-5 [.border-b]:pb-0">
-          <CardTitle className="text-base md:text-lg"><h2>Riwayat</h2></CardTitle>
-          <span className="text-xs text-muted-foreground">Versi data {po.version}</span>
-        </CardHeader>
-        <CardContent className="py-4 md:px-5">
-          {po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
-            ? <PoHistorySection slug={po.slug} currency={po.currency} lineLabels={Object.fromEntries((po.items ?? []).map((line) => [line.slug, `${lineSku(line)} · ${lineItemName(line)}`]))} />
-            : <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />}
-        </CardContent>
-      </Card>
-      </PoDetailSection>
+      <PoDetailHistory po={po} />
 
       {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => { if (open) setEditor("submit"); else closeEditor("submit"); }} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
       {activeEditor === "approve" && <ApproveDialog

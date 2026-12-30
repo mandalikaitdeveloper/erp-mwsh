@@ -66,3 +66,12 @@ A 390 × 515 viewport reproduced an off-screen focused field. The corrected inpu
 Chromium covered widths from 320 to 1920 px, field links, draft notes, adding and removing items, terms, keyboard navigation and discard.
 A resized browser simulated keyboard space. No physical device or live save was used. The comparison remains local.
 Create and edit keep their existing URLs. The detail and form share the navigation component. A full-form side panel would violate DS-F04.
+
+## Follow-up to T1–T3 (2026-12-30)
+
+The user confirmed [Q1=A and Q2=A](../modules/purchase/po-draft-navigation/README.md) and requested local implementation of the reviewed three-mode mockup.
+Continue the same frontend assignment and execution mode. Exclude all simulation controls and fixture data.
+
+- T1. Use the current detail route for draft corrections. Verify field focus, return after saving, cancellation and direct edit compatibility.
+- T2. Share the header and rearrange the existing form. Verify empty create, supplier-only save, item editing, terms and live totals.
+- T3. Verify with frontend tests, security checks and local browser interactions. Exercise writes only with simulated responses.

@@ -12,7 +12,7 @@ function Fact({ label, children, className }: { label: string; children: ReactNo
     </div>;
 }
 
-export function PurchaseOrderDetailSummary({ po, more }: { po: ResponsePurchaseOrderDTO; more: boolean }) {
+export function PurchaseOrderDetailSummary({ po, more, draftPreview }: { po: ResponsePurchaseOrderDTO; more: boolean; draftPreview?: { total: string; date: string } }) {
     const date = (value: Date | string) => new Date(value).toLocaleDateString("id-ID", { timeZone: "UTC" });
     return (
         <section id="po-facts" aria-label="Fakta utama" className="pb-4 text-sm md:pb-5">
@@ -22,7 +22,7 @@ export function PurchaseOrderDetailSummary({ po, more }: { po: ResponsePurchaseO
                         {po.supplier.name}
                         <span className="block text-xs font-normal text-muted-foreground xl:ml-2 xl:inline">{po.supplier.code}</span>
                     </Fact>
-                    <Fact label="Tanggal PO" className={more ? undefined : "hidden md:block"}>{poDetailDate(po.po_date)}</Fact>
+                    <Fact label="Tanggal PO" className={more ? undefined : "hidden md:block"}>{poDetailDate(draftPreview?.date ?? po.po_date)}</Fact>
                 </dl>
                 <div role="group" aria-label="Sumber dan versi" className={more ? "contents" : "hidden md:contents"}>
                     <dl className="flex flex-wrap gap-3 md:gap-x-6 xl:gap-x-10">
@@ -35,8 +35,8 @@ export function PurchaseOrderDetailSummary({ po, more }: { po: ResponsePurchaseO
                 </div>
                 <dl role="group" aria-label="Angka utama" className="ml-auto min-w-0 text-right tabular-nums">
                     <dt className="text-xs text-muted-foreground xl:text-[13px]">Total PO</dt>
-                    <dd className="text-lg font-semibold tracking-tight [overflow-wrap:anywhere] md:text-2xl">{formatCurrencyAmount(po.total_amount, po.currency)}</dd>
-                    {po.currency !== "IDR" && <>
+                    <dd className="text-lg font-semibold tracking-tight [overflow-wrap:anywhere] md:text-2xl">{draftPreview?.total ?? formatCurrencyAmount(po.total_amount, po.currency)}</dd>
+                    {!draftPreview && po.currency !== "IDR" && <>
                         <dt className="sr-only">Total IDR</dt>
                         <dd className="text-xs font-semibold">{formatIdr(po.total_amount_idr)}</dd>
                         <dd className="text-xs text-muted-foreground">{po.rate_locked
