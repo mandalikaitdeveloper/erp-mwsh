@@ -137,3 +137,23 @@ Keep the existing purchase plans, wire contract, authority for totals and permis
 | R4 | fe | FE | Editor focus and refresh (F1–F3) | PO navigation, form shell and tests | bug-fix, frontend-testing | Reproduce focus jumps and hidden retry. Check keyboard focus, clicks and stale reads in Chromium and Vitest. FU04, FU05. | – |
 | R5 | fe | FE | Lists, formatting and filters (F4–F6, F8–F9, F12) | PO, payment, tracking lists, table defaults, hooks and draft UI docs | frontend-testing | Reproduce empty pages and reset errors. Check paging, column reset, responsive views, values and filter drafts. DS-G06, FD08, FT05. | R4 |
 | R6 | fe | FE | Delivery and tracking (F7, F10–F11) | Shipment form, tracking summaries, journal, tests and UI docs | frontend-testing, frontend-verify | Check unit totals, journal coverage, shipment permissions, typecheck, UI suite and security. FA08, FA10, FD09. | R5 |
+
+### Independent review evidence
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review | R4–R6 | claude:opus high | f895d1d86 | Read-only CODE round 1 | 0 | [REVISE](../reviews/2026-12-30-purchasing-code-branch-r1.md). Accepted all three medium and nine low findings. |
+| task | R4 | codex:gpt-6 | 8e1706df9 → b70179477 | Editor UI and Chromium | 0 | Three failing tests became green. All 32 passed. Manual scroll stayed at zero. Desktop click added one row. Retry stayed visible at 390 and 1440 px. |
+| task | R5 | codex:gpt-6 | b70179477 → 0573fdf0c | List, payment and table UI | 0 | Reproduced expired inbox, column reset and time formatting failures. All 136 tests passed. Corrected the draft UI field list. |
+| task | R6 | codex:gpt-6 | 0573fdf0c → b256454a4 | Tracking logic and UI | 0 | 35 logic and 655 UI tests passed. The journal now tests the active preview. Shipment access and per-unit totals remain covered. |
+| review | R4–R6 | claude:opus high | 2dedc63b8 | Read-only CODE round 2 | 0 | [REVISE](../reviews/2026-12-30-purchasing-code-branch-r2.md). F1–F12 resolved. Accepted R2-F1. |
+| task | R5 | codex:gpt-6 | 2dedc63b8 → 392ce395f | Pager, draft logs and inbox UI | 0 | A failing expired-page test now checks the empty range and Previous destination. All 103 tests passed. |
+| task | R4 | codex:gpt-6 | 392ce395f → 0bba30722 | Navigation, form shell and Chromium | 0 | 34 UI tests passed after reproducing stale height and touch focus. Hash and both clicks leave a 16 px gap. One 390 px tap adds one row. |
+| security | R4–R6 | codex:gpt-6 | 0bba30722 → 129742a85 | check:security | 0 | [PASS](../reviews/2026-12-30-purchasing-corrections-fe-security.md). No new API calls, client authority or permission changes. |
+| review | R4–R6 | claude:opus high | 129742a85 | Read-only CODE round 3 | 0 | [APPROVED](../reviews/2026-12-30-purchasing-code-branch-r3.md). No outstanding finding. |
+| verify | R4–R6 | codex:gpt-6 | b256454a4 → 129742a85 | Web gate, final check, build and verify-greps | 0 | 8,263 logic tests passed with six existing skips. The final check passed 13 architecture tests and typecheck. Build passed. No grep hits. |
+| verify | R4–R6 | codex:gpt-6 | 129742a85 | Web UI suite | 0 | All 8,027 tests passed in 532 files on the final source. Seven workers ran with initial load averages of 10.29, 12.84 and 8.10. |
+
+The first complete UI run included two new red tests during the corrections. The final run covered both fixes.
+The last corrections changed UI and component tests only. The logic suite evidence above remains applicable.
+Chromium emulated touch at 390 px. Physical devices and iOS Safari remain untested. No PO transaction was submitted.
