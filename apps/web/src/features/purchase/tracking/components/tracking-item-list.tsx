@@ -30,9 +30,9 @@ export function TrackingItemList({ detail, view, writable, onEditBatch, onShip, 
     const [notice, setNotice] = useState<TrackingStatusNotice | null>(null);
     const [reloading, setReloading] = useState(false);
     return (
-        <TrackingSectionCard label="Item PO" compact={view === "production"}
-            action={view === "production" && <span className="text-xs text-muted-foreground">{detail.items.length} item</span>}
-            contentClassName={view === "production" ? "space-y-3 px-0" : "space-y-3"}>
+        <TrackingSectionCard label="Item PO"
+            action={<span className="text-xs text-muted-foreground">{detail.items.length} item</span>}
+            contentClassName="space-y-3 px-0">
             {notice !== null && (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-warning/25 bg-warning/10 p-3 text-warning">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
@@ -55,7 +55,7 @@ export function TrackingItemList({ detail, view, writable, onEditBatch, onShip, 
                     </div>
                 </div>
             )}
-            <ul aria-label="Item PO" className={view === "production" ? "@container m-0 list-none divide-y p-0" : "m-0 flex list-none flex-col gap-3 p-0"}>
+            <ul aria-label="Item PO" className="@container m-0 list-none divide-y p-0">
                 {detail.items.map((item) => (
                     <TrackingItemCard
                         key={item.slug}

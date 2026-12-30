@@ -6,7 +6,7 @@ import { arrivalOfDates, formatTrackingDate, formatTransitDays } from "../tracki
 import { TRACKING_ARRIVAL_TONE, TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingCountResultTable } from "./tracking-count-result-table";
 
-const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
+const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 max-w-full text-[11px] font-medium";
 const STEP_TONE = {
     info: "border-info/25 bg-info/10 text-info",
     success: "border-success/25 bg-success/10 text-success",
@@ -21,7 +21,7 @@ function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
 function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipmentDTO }) {
     const statusTone = shipment.arrived_on !== null ? TRACKING_STATUS_PILL_CLASSES.success : shipment.is_shipped ? TRACKING_STATUS_PILL_CLASSES.info : TRACKING_STATUS_PILL_CLASSES.neutral;
     return (
-        <div className="flex flex-col items-end gap-1">
+        <div className="max-sm:order-last max-sm:w-full flex min-w-0 flex-wrap items-center gap-1.5">
             <span className={`${PILL} ${statusTone}`}>{statusOf(shipment)}</span>
             {shipment.overdue_days !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>Terlambat {shipment.overdue_days} hari</span>}
             {shipment.missing_eta && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.neutral}`}>{TRACKING_MISSING_ETA_LABEL}</span>}
@@ -37,7 +37,7 @@ function DocumentFile({ document }: { document: StoredDocument }) {
     const address = trackingDocumentAddress(document.url);
     return (
         <li className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 truncate font-semibold">{document.file_name}</span>
+            <span className="min-w-0 font-semibold">{document.file_name}</span>
             {address !== null && (
                 <>
                     <Button asChild variant="ghost" size="sm">
@@ -96,26 +96,32 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
     // BR34: ATA − ETA of the shipment (a stored legacy ETA counts), from the detail dates.
     const arrival = arrivalOfDates(shipment.eta_date, shipment.arrived_on);
     return (
-        <article aria-label={`Pengiriman ${name}`} className="flex flex-col gap-3 rounded-md border border-border p-4">
-            <header className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex flex-col items-start gap-0.5">
-                    {shipment.reference !== null && <span className="text-[10px] font-extrabold uppercase text-muted-foreground">No. Referensi / BL</span>}
+        <article aria-label={`Pengiriman ${name}`} className="flex min-w-0 flex-col gap-3 px-3 py-4 [overflow-wrap:anywhere] sm:px-5 max-lg:[&_button]:min-h-11 max-lg:[&_a]:min-h-11 [&_td]:px-2 [&_td]:py-2 [&_th]:px-2">
+            <header className="flex flex-wrap items-center gap-2 sm:gap-4">
+                <div className="flex min-w-0 flex-col items-start gap-0.5">
+                    {shipment.reference !== null && <span className="text-xs font-medium text-muted-foreground">No. Referensi / BL</span>}
                     <span className="text-sm font-bold">{shipment.reference ?? "Tanpa referensi"}</span>
                     <span className="text-xs text-muted-foreground">{shipment.transport_method}</span>
                 </div>
                 <ShipmentStatus shipment={shipment} />
+                <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 [&_a]:h-auto [&_a]:min-h-8 [&_a]:whitespace-normal">
+                    {shipment.qc_incoming && canOpenIncoming && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link to="/qc/incoming/$slug" params={{ slug: shipment.qc_incoming.slug }} aria-label={`Buka dokumen QC ${shipment.qc_incoming.code}`}>{shipment.qc_incoming.code}</Link>
+                        </Button>
+                    )}
+                    {/* After `Terima Fisik` a writer still edits the transport, the reference, and the note; the sheet locks the rest. */}
+                    <Button type="button" variant="outline" size="sm" aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(shipment.slug)}>{canWrite ? "Ubah" : "Lihat"}</Button>
+                </div>
             </header>
-            <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+            <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5 [&_dd]:mt-0.5 [&_dd]:font-semibold">
                 <div><dt className="text-muted-foreground">Tanggal Kirim</dt><dd className="tabular-nums">{formatTrackingDate(shipment.shipped_on)}</dd></div>
                 <div><dt className="text-muted-foreground">Lama Kirim</dt><dd className="tabular-nums">{formatTransitDays(shipment.transit_days)}</dd></div>
                 <div><dt className="text-muted-foreground">ETA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.eta_date)}</dd></div>
                 <div><dt className="text-muted-foreground">ATA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.arrived_on)}</dd></div>
                 <div><dt className="text-muted-foreground">Ketepatan</dt><dd>{arrival === null ? "-" : <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[arrival.status]]}`}>{trackingArrivalLabel(arrival.status, arrival.days)}</span>}</dd></div>
             </dl>
-            <TrackingCountResultTable items={shipment.items} />
-            {shipment.documents !== undefined && <ShipmentDocuments documents={shipment.documents} />}
-            {shipment.note && <p className="text-xs text-muted-foreground">Catatan: {shipment.note}</p>}
-            <ol aria-label="Tahap pengiriman" className="flex flex-wrap gap-1.5">
+            <ol aria-label="Tahap pengiriman" className="grid grid-cols-2 gap-1.5 min-[400px]:flex min-[400px]:flex-wrap">
                 {shipmentSteps(shipment).map((step) => (
                     // The mark is part of the text, as in the ui.md wireframe ("Dibuat ✓ Dikirim ✓ Tiba ○"). The state word is for screen readers.
                     <li
@@ -128,15 +134,9 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
                     </li>
                 ))}
             </ol>
-            <footer className="flex flex-wrap items-center gap-2">
-                {shipment.qc_incoming && canOpenIncoming && (
-                    <Button asChild variant="outline" size="sm">
-                        <Link to="/qc/incoming/$slug" params={{ slug: shipment.qc_incoming.slug }} aria-label={`Buka dokumen QC ${shipment.qc_incoming.code}`}>{shipment.qc_incoming.code}</Link>
-                    </Button>
-                )}
-                {/* After `Terima Fisik` a writer still edits the transport, the reference, and the note; the sheet locks the rest. */}
-                <Button type="button" variant="ghost" size="sm" aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(shipment.slug)}>{canWrite ? "Ubah" : "Lihat"}</Button>
-            </footer>
+            <TrackingCountResultTable items={shipment.items} />
+            {shipment.documents !== undefined && <ShipmentDocuments documents={shipment.documents} />}
+            {shipment.note && <p className="text-xs text-muted-foreground">Catatan: {shipment.note}</p>}
         </article>
     );
 }

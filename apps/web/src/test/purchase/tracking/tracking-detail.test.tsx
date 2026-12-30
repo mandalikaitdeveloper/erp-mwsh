@@ -1129,7 +1129,9 @@ describe("TrackingDetail change history", () => {
         render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
         const section = screen.getByRole("region", { name: "Riwayat Perubahan" });
         expect(within(section).getByText("Pengiriman diubah")).toBeTruthy();
-        expect(within(section).getByText("Tanggal tiba: 10 Nov 2026 → 12 Nov 2026")).toBeTruthy();
+        fireEvent.click(within(section).getByRole("button", { name: /Pengiriman diubah/ }));
+        const row = within(section).getByRole("row", { name: /Tanggal tiba/ });
+        expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["10 Nov 2026", "12 Nov 2026"]);
         expect(within(section).getByText("Salah input tanggal")).toBeTruthy();
         expect(within(section).getByText("buyer@test.local")).toBeTruthy();
     });
@@ -1150,7 +1152,9 @@ describe("TrackingDetail change history", () => {
         const section = within(screen.getByRole("region", { name: "Riwayat Perubahan" }));
         expect(section.getByText(/10.00 WIB$/)).toBeTruthy();
         expect(section.getByText("Pengiriman: BL-001")).toBeTruthy();
-        expect(section.getByText("Bahan A (RM-A): 10 KG → 20 KG")).toBeTruthy();
+        fireEvent.click(section.getByRole("button", { name: /Pengiriman diubah/ }));
+        const row = section.getByRole("row", { name: /Bahan A \(RM-A\)/ });
+        expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["10 KG", "20 KG"]);
     });
 
     test("keeps the history of a cancelled PO visible (AC38)", () => {

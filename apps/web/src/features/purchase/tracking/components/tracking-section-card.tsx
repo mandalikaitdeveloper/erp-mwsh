@@ -9,7 +9,7 @@ type Props = {
     compact?: boolean;
 };
 
-/** PO Delivery retains the original spacing of its shared item and change sections. */
+/** Shared section heading and action area for PO Tracking and PO Delivery. */
 export function TrackingSectionCard({ label, action, children, contentClassName, compact = true }: Props) {
     return (
         <Card className={compact ? "min-w-0 gap-0 py-0 shadow-none" : "rounded-md border-border shadow-none"}>

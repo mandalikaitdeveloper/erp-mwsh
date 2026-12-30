@@ -78,14 +78,12 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
     // BR38: the shipment form opens for an item that may be shipped, in an editable PO, by a user who may send.
     const canOpenShipment = writable && canShip && mode === "EDIT" && canShipItem(item);
     const showShip = view === "delivery" && onShip !== undefined && canOpenShipment;
-    const compact = view === "production";
-    const hasActions = compact || showShip;
+    const production = view === "production";
+    const hasActions = production || showShip;
 
     return (
-        <li className={compact
-            ? "grid min-w-0 grid-cols-1 items-start gap-3 px-3 py-4 [overflow-wrap:anywhere] @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] @2xl:gap-x-6 @2xl:px-5 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_17rem] max-lg:[&_button]:min-h-11"
-            : "flex flex-col gap-3 rounded-md border border-border bg-card p-4"}>
-            <div className={compact ? "flex min-w-0 justify-between gap-2 @2xl:flex-col" : "flex items-start justify-between gap-3"}>
+        <li className={`grid min-w-0 grid-cols-1 items-start gap-3 px-3 py-4 [overflow-wrap:anywhere] @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] @2xl:gap-x-6 @2xl:px-5 max-lg:[&_button]:min-h-11 ${production ? "@5xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_17rem]" : "@5xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_6rem]"}`}>
+            <div className="flex min-w-0 justify-between gap-2 @2xl:flex-col">
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-mono text-[11px] font-bold text-muted-foreground">{trackingItemSku(item)}</span>
                     <span className="text-sm font-bold text-foreground">
@@ -94,18 +92,18 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
                     </span>
                     {item.quantity_flag && <TrackingQuantityFlags flags={[item.quantity_flag]} />}
                 </div>
-                <div className={compact ? "flex min-w-0 max-w-[44%] shrink-0 flex-col text-right @2xl:max-w-none @2xl:text-left" : "flex shrink-0 flex-col items-end text-right"}>
-                    <span className={compact ? "text-xs text-muted-foreground" : "text-[10px] font-extrabold uppercase text-muted-foreground"}>Dipesan</span>
+                <div className="flex min-w-0 max-w-[44%] shrink-0 flex-col text-right @2xl:max-w-none @2xl:text-left">
+                    <span className="text-xs text-muted-foreground">Dipesan</span>
                     <span className="text-sm font-bold tabular-nums">{formatTrackingQuantity(item.net_ordered_qty, item.unit)}</span>
                     {equivalent !== null && <span className="text-[11px] text-muted-foreground">{equivalent}</span>}
                     {item.cancelled_qty > 0 && <span className="text-[11px] text-muted-foreground">Dibatalkan {formatTrackingQuantity(item.cancelled_qty, item.unit)}</span>}
                 </div>
             </div>
-            <TrackingProgressBar item={item} compact={compact} />
-            <div className={compact ? "flex min-w-0 flex-col gap-2 @2xl:col-span-full @2xl:flex-row @2xl:items-center @2xl:justify-between @5xl:col-span-1 @5xl:flex-col @5xl:items-stretch @5xl:border-l @5xl:pl-4" : "contents"}>
-                {compact && batches.length === 0 && <ProductionPart item={item} />}
-                {hasActions && (
-                    <div role="group" aria-label={`Aksi ${name}`} className={compact ? "flex flex-wrap items-center justify-between gap-2" : "flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"}>
+            <TrackingProgressBar item={item} compact />
+            {hasActions && (
+                <div className="flex min-w-0 flex-col gap-2 @2xl:col-span-full @2xl:flex-row @2xl:items-center @2xl:justify-between @5xl:col-span-1 @5xl:flex-col @5xl:items-stretch @5xl:border-l @5xl:pl-4">
+                    {production && batches.length === 0 && <ProductionPart item={item} />}
+                    <div role="group" aria-label={`Aksi ${name}`} className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                             {showAdd && onEditBatch && (
                                 <Can perm={TRACKING_WRITE}>
@@ -116,7 +114,7 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
                             )}
                             {showShip && onShip && (
                                 <Can perm={TRACKING_WRITE}>
-                                    <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Kirim ${name}`} onClick={() => onShip(item)}>
+                                    <Button type="button" variant="outline" size="sm" className="h-8 shrink-0" aria-label={`Kirim ${name}`} onClick={() => onShip(item)}>
                                         Kirim
                                     </Button>
                                 </Can>
@@ -136,8 +134,8 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
                             </Button>
                         )}
                     </div>
-                )}
-            </div>
+                </div>
+            )}
             {view === "production" && batches.length > 0 && (
                 <div className="col-span-full flex min-w-0 flex-col gap-2">
                     {batches.map((batch) => (

@@ -12,7 +12,7 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
 import { PoDetailNavigation } from "@/features/purchase/po/components/po-detail-navigation";
-import { ObjectPageBackLink, type ObjectPageHeaderProps, ObjectPageHeader, ObjectPageSection } from "@/components/layout/object-page";
+import { type ObjectPageHeaderProps, ObjectPageSection } from "@/components/layout/object-page";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
 import { trackingItemLabel } from "../tracking-item-display";
@@ -67,14 +67,17 @@ const ACTIVE_PO_STATUSES: readonly ResponsePurchaseTrackingDetailDTO["status"][]
  * otherwise (ui.md → Screen flow S3). PO Delivery returns to its own list.
  */
 function BackToList({ view, listSearch, deliverySearch, status }: BackToListProps) {
-    if (view === "delivery") return <Link to="/purchase/delivery" search={deliverySearch}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
     const search: TrackingListSearch = listSearch.tab === undefined ? { ...listSearch, tab: ACTIVE_PO_STATUSES.includes(status) ? "production" : "history" } : listSearch;
-    return (
-        <Link to="/purchase/tracking" search={search} className="inline-flex size-11 shrink-0 items-center justify-center text-primary lg:h-9 lg:w-7">
+    const content = (
+        <>
             <ArrowLeft className="size-5" aria-hidden="true" />
             <span className="sr-only">Kembali ke Daftar</span>
-        </Link>
+        </>
     );
+    const className = "inline-flex size-11 shrink-0 items-center justify-center text-primary lg:h-9 lg:w-7";
+    return view === "delivery"
+        ? <Link to="/purchase/delivery" search={deliverySearch} className={className}>{content}</Link>
+        : <Link to="/purchase/tracking" search={search} className={className}>{content}</Link>;
 }
 
 function TrackingHeader({ backLink, title, titleProps, statuses, subtitle, note, sections = [], navigationLabel }: ObjectPageHeaderProps) {
@@ -167,13 +170,12 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
         return fresh.items.find((item) => item.slug === itemSlug) ?? null;
     };
 
-    const Header = view === "production" ? TrackingHeader : ObjectPageHeader;
     return (
-        <div className={view === "production" ? "flex w-full min-w-0 flex-col gap-4 [&>section]:min-w-0" : "flex w-full flex-col gap-5"}>
+        <div className="flex w-full min-w-0 flex-col gap-4 [&>section]:min-w-0">
             {refreshFailed && !savedRefreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
             {view === "delivery" && pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
-            <Header
+            <TrackingHeader
                 backLink={<BackToList view={view} listSearch={listSearch} deliverySearch={deliverySearch} status={detail.status} />}
                 title={detail.po_number ?? detail.slug}
                 titleProps={{ tabIndex: -1, "data-tracking-focus-fallback": true }}
@@ -206,7 +208,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                 </div>
             )}
 
-            <TrackingTotalsTiles items={detail.items} compact={view === "production"} />
+            <TrackingTotalsTiles items={detail.items} compact />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
                 <TrackingItemList
@@ -235,7 +237,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
             {view === "production" && <ObjectPageSection id="tracking-remark" label="Keterangan"><TrackingRemarkSection remark={detail.remark ?? null} canEdit={writable} onEdit={() => setRemarkOpen(true)} /></ObjectPageSection>}
 
             {view === "delivery" && <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable && pendingShipment === null} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => onShipmentEditorChange(slug ? { shipmentSlug: slug } : {})} savedRefreshFailed={savedRefreshFailed} savedRefreshRetrying={savedRefreshRetrying} onRetrySavedRefresh={onRetrySavedRefresh} /></ObjectPageSection>}
-            <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection compact={view === "production"} poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
+            <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection compact poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
             {view === "production" && editing && (
                 <TrackingBatchDialog
