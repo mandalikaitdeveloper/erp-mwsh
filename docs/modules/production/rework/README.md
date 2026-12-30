@@ -414,6 +414,9 @@ Change after the Ready (2026-12-29, approved by the user with the Ready of the g
 Change after the Ready (2026-12-29, approved by the user with the Ready of the reports): the damage of a rework gets a Bagian too (P3 BR60).
 - Changed: AC21 and the result form in `ui.md`. No rule changed. "Gagal" pieces have no Bagian, because they are products and not materials.
 
+Change after the Ready (2026-12-30, approved by the user with the cartons of P3): the number of cartons stays typed in a rework, because one carton can hold several products (P3 BR63).
+- In `ui.md`: a text above the day table. No rule or example changed.
+
 SA hand-off (2026-12-25, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 32 rules, 38 examples, and 8 abuse cases. Each user answer (Q1–Q16, A1–A20) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
 - **What is new for ERP:** a balance of RETURN per origin (BR2). A way from RETURN to GOOD (BR1). A finish that puts half-made pieces into RETURN (BR27). One save for a step of many requests (BR30). One new key, `production:rework:test`.
