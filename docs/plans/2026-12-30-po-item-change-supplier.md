@@ -20,6 +20,17 @@ Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/READ
 
 Coverage: BR1, BR2, BR3, BR5 (existing rules, no change).
 
+## Discovery
+
+The user asked for a best-practice check at the Plan stop (2026-12-30). The rules exist already: PU2 BR1–BR6 and its Practice list. No rule changes.
+
+- Practice: when one item needs another vendor, the buyer uses another document of that vendor and chooses per product row. (Odoo 18, Call for tenders, <https://www.odoo.com/documentation/18.0/applications/inventory_and_mrp/purchase/manage_deals/calls_for_tenders.html>; read through a page summary.) → N1, N3.
+- Practice: an approved order changes only through "Request change". (Microsoft Learn, Dynamics 365, <https://learn.microsoft.com/en-us/dynamics365/supply-chain/procurement/purchase-order-approval-confirmation>; the page does not name the vendor field.) → N1, N2.
+- Practice: an action that affects one row sits in the row, in the last column, with one action per row. (SAP Fiori, Action Placement, <https://www.sap.com/design-system/fiori-design-web/v1-154/foundations/best-practices/global-patterns/action-placement>; read as a search excerpt, the page answers 403.) It matches DS-G04. → N1.
+- Practice: an empty state links directly to the steps that fill it. (NN/g, <https://www.nngroup.com/articles/empty-state-interface-design/>) → N4.
+- Codebase: a revision of an ordered PO also refuses a supplier (`packages/shared/src/purchase/po/amend/amend.schema.test.ts:34`).
+- Not found: a primary source that describes a vendor change on a saved order line.
+
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
@@ -32,7 +43,7 @@ Coverage: BR1, BR2, BR3, BR5 (existing rules, no change).
 - Plan approved: PENDING
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:claude-opus-5-6, this session (user, 2026-12-30)
 - Code reviewer: none (Fast feature, flow §2.0); the Fast security check still runs
 - Review cap: n/a
 - Finish: stop before push
