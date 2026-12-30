@@ -6,10 +6,12 @@ import {
     Ban,
     Merge,
     MoreHorizontal,
+    Pencil,
     Printer,
     Send,
     Split,
     Trash2,
+    TriangleAlert,
     Undo2,
 } from "lucide-react";
 import { isActAsAtom } from "@/features/auth/auth.store";
@@ -133,15 +135,24 @@ export function PurchaseOrderDetailActions({
     const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMoreSplit || showMorePriority || showMoreReturnWorkOrders;
 
     return (
-        <div className="flex flex-wrap items-center gap-2 md:justify-end">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5 md:justify-end md:gap-2 [&>button]:h-11 [&>button]:gap-1.5 [&>button]:px-2 min-[370px]:[&>button]:px-3 lg:[&>button]:h-9 xl:[&>button]:text-[13px]">
+            {showDraftEdit && (
+                <Button size="sm" variant={!showDraftOrder || blockerCount > 0 ? "default" : "outline"} onClick={onOpenEditor}>
+                    <Pencil aria-hidden className="size-4 max-[370px]:hidden" /> Ubah Draf
+                </Button>
+            )}
             {showDraftOrder && (
-                <Button size="sm" disabled={!settingsReady || blockerCount > 0} onClick={onOrder}>
-                    <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                <Button size="sm" variant={blockerCount > 0 ? "outline" : "default"} disabled={!settingsReady || blockerCount > 0}
+                    className={blockerCount > 0 ? "group-data-[compact=true]/detail:hidden disabled:opacity-75" : undefined}
+                    aria-describedby={blockerCount > 0 ? "po-missing" : undefined} onClick={onOrder}>
+                    <Send aria-hidden className="size-4 max-[370px]:hidden" />
                     {publishing ? "Terbitkan PO" : "Ajukan Persetujuan"}
                 </Button>
             )}
             {showDraftOrder && blockerCount > 0 && (
-                <p className="text-xs text-muted-foreground">{blockerCount} persyaratan belum terpenuhi</p>
+                <Button asChild variant="ghost" size="sm" className="hidden h-11 bg-warning/5 px-2 text-warning group-data-[compact=true]/detail:inline-flex lg:h-9">
+                    <a href="#po-requirements"><TriangleAlert aria-hidden />{blockerCount} Persyaratan</a>
+                </Button>
             )}
             {showPublishNote && <p className="text-xs text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
             {showDraftOrder && settingsError && !settingsReady && (
@@ -151,11 +162,6 @@ export function PurchaseOrderDetailActions({
                         Coba lagi
                     </Button>
                 </>
-            )}
-            {showDraftEdit && (
-                <Button size="sm" variant="outline" onClick={onOpenEditor}>
-                    Ubah Draf
-                </Button>
             )}
             {showPendingEdit && (
                 <Button size="sm" variant="outline" disabled>

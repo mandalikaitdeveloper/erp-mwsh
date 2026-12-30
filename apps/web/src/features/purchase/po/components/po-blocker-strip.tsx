@@ -20,7 +20,11 @@ interface PoBlockerStripProps {
     mode?: PoBlockerMode;
 }
 
-const scrollToApproval = (): void => document.getElementById("po-approval")?.scrollIntoView({ behavior: "smooth", block: "start" });
+export function scrollToApproval() {
+    const history = document.getElementById("po-approval");
+    const target = history?.childElementCount ? history : document.getElementById("po-approval-progress");
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 /** The link or button of an action, or `undefined` when the action stays plain text. */
 function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | undefined, text: string, mode: PoBlockerMode | undefined): ReactNode | undefined {

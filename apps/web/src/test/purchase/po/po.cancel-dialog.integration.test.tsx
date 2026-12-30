@@ -185,6 +185,11 @@ async function expectAfter(step: FixtureStep) {
         return;
     }
     const line = after.items![0]!;
+    const summary = screen.getByRole("table", { name: "Item PO" });
+    const row = within(summary).getAllByRole("row")[1]!;
+    expect(within(row).getByText(`Dibatalkan ${formatQuantity(line.cancelled_qty)}`)).toBeDefined();
+    expect(within(row).getByText(`Open ${formatQuantity(line.open_qty)}`)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
     await waitFor(() => expect(linesTableCell("Dibatalkan")).toBe(formatQuantity(line.cancelled_qty)));
     expect(linesTableCell("Open")).toBe(formatQuantity(line.open_qty));
 }
@@ -344,6 +349,7 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
         save(dialog);
         await waitFor(() => expect(cancelCallsOf(po.slug)).toHaveLength(1));
         expect(await screen.findByText("Revisi menunggu persetujuan")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
         expect(linesTableCell("Dibatalkan")).toBe("0");
         expect(linesTableCell("Open")).toBe("0,01");
         expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan");

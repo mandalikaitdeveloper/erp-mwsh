@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { PoChargeBreakdownCard } from "@/features/purchase/po/components/po-charge-breakdown-card";
 import { buildPurchaseOrder } from "../fixtures";
 
@@ -36,21 +36,25 @@ describe("PoChargeBreakdownCard", () => {
 
         test("shows the Diskon line with a minus sign, read from charge_discount", () => {
             render(<PoChargeBreakdownCard po={withDiscount()} />);
+            fireEvent.click(screen.getByRole("button", { name: "Rincian Akuntansi" }));
             expect(screen.getByText("Diskon").nextSibling?.textContent).toBe("− Rp100");
         });
 
         test("shows the landed cost as the server sent it, with the deduction in it", () => {
             render(<PoChargeBreakdownCard po={withDiscount()} />);
+            fireEvent.click(screen.getByRole("button", { name: "Rincian Akuntansi" }));
             expect(screen.getByText("Landed cost").nextSibling?.textContent).toBe("Rp900");
         });
 
         test("shows the IDR equivalent of the discount for a foreign currency", () => {
             render(<PoChargeBreakdownCard po={withDiscount("USD")} />);
+            fireEvent.click(screen.getByRole("button", { name: "Rincian Akuntansi" }));
             expect(screen.getByText("Diskon").nextSibling?.textContent).toBe("− $100,00(− Rp1.600.000)");
         });
 
         test("shows no Diskon line when the PO has no discount (charge_discount is absent)", () => {
             render(<PoChargeBreakdownCard po={withTerms([555, 555])} />);
+            fireEvent.click(screen.getByRole("button", { name: "Rincian Akuntansi" }));
             expect(screen.queryByText("Diskon")).toBeNull();
         });
     });

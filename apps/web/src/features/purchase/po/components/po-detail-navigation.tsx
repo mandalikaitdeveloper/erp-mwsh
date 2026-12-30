@@ -1,0 +1,139 @@
+import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, Info, Pin, PinOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import type { ObjectPageSectionLink } from "@/components/layout/object-page";
+
+type Props = {
+    sections: readonly ObjectPageSectionLink[];
+    identity: ReactNode;
+    actions: ReactNode;
+    total: ReactNode;
+    facts: (more: boolean) => ReactNode;
+};
+
+export function PoDetailNavigation({ sections, identity, actions, total, facts }: Props) {
+    const ref = useRef<HTMLElement>(null);
+    const [active, setActive] = useState(sections[0]?.id);
+    const [compact, setCompact] = useState(false);
+    const [pinned, setPinned] = useState(false);
+    const [more, setMore] = useState(false);
+    const current = sections.find((section) => section.id === active) ?? sections[0];
+    // Near the end, several anchors can share one scroll position. Keep the selected link until the user scrolls.
+    const selectedTop = useRef<number | null>(null);
+    const frame = useRef<number | undefined>(undefined);
+
+    useLayoutEffect(() => {
+        const header = ref.current;
+        const root = header?.parentElement;
+        const main = header?.closest("main");
+        if (!header || !root) return;
+        const resize = () => root.style.setProperty("--object-page-header-h", `${header.offsetHeight}px`);
+        resize();
+        const targets = [...sections].reverse().map(({ id }) => document.getElementById(id)).filter((el) => el !== null);
+        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+        observer?.observe(header);
+        function sync() {
+            if (!main || !header || !root) return;
+            if (!pinned && !more) {
+                if (main.scrollTop > 112) setCompact(true);
+                else if (main.scrollTop < 12) setCompact(false);
+            }
+            if (selectedTop.current === main.scrollTop) return;
+            selectedTop.current = null;
+            const edge = header.getBoundingClientRect().bottom + 32;
+            const last = main.scrollTop > 0 && main.scrollTop + main.clientHeight >= main.scrollHeight - 2;
+            const anchor = last && targets.find((el) => `#${el.id}` === window.location.hash && el.getBoundingClientRect().top >= edge - 32);
+            const section = last ? anchor || sections.at(-1) : targets.find((el) => el.getBoundingClientRect().top <= edge);
+            setActive(section?.id ?? sections[0]?.id);
+        }
+        main?.addEventListener("scroll", sync, { passive: true });
+        return () => {
+            main?.removeEventListener("scroll", sync);
+            observer?.disconnect();
+        };
+    }, [sections, pinned, more, compact]);
+
+    function jump(id: string) {
+        if (!pinned) { setCompact(true); setMore(false); }
+        if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+        frame.current = requestAnimationFrame(() => {
+            const target = document.getElementById(id);
+            const main = ref.current?.closest("main");
+            if (!target || !main) return;
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "start" });
+            selectedTop.current = main.scrollTop;
+            setActive(id);
+        });
+    }
+    const followHash = useEffectEvent(() => {
+        const id = window.location.hash.slice(1);
+        if (sections.some((section) => section.id === id)) jump(id);
+    });
+    useLayoutEffect(() => {
+        followHash();
+        window.addEventListener("hashchange", followHash);
+        return () => {
+            window.removeEventListener("hashchange", followHash);
+            if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+        };
+    }, []);
+
+    const control = (label: string, icon: ReactNode, onClick: () => void, pressed: boolean, pin = false) => (
+        <Tooltip><TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={label} className={cn("size-10 text-primary", pin && "hidden md:inline-flex")}
+                aria-expanded={pin ? undefined : pressed} aria-pressed={pin ? pressed : undefined} aria-controls="po-facts" onClick={onClick}>
+                {icon}
+            </Button>
+        </TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
+    );
+    return (
+        <header ref={ref} data-compact={compact} className="group/detail sticky -top-4 z-20 -mx-4 -mt-4 border-b bg-card px-4 md:-top-6 md:-mx-6 md:-mt-6 md:px-6 [@media(max-height:500px)]:static">
+            <div className={cn("flex flex-wrap items-center justify-between gap-2 py-3 md:py-4", compact && "md:py-2")}>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    {identity}
+                    {compact && <span className="text-sm font-semibold tabular-nums max-md:hidden">{total}</span>}
+                </div>
+                {actions}
+            </div>
+            <div hidden={compact} className="max-h-[40dvh] overflow-y-auto">{facts(more)}</div>
+            <nav aria-label="Bagian PO" className="flex items-center gap-1 border-t border-muted">
+                <div className="hidden min-w-0 flex-1 gap-5 overflow-x-auto md:flex xl:gap-7" onKeyDown={(event) => {
+                    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                    const links = Array.from(event.currentTarget.querySelectorAll("a"));
+                    const index = links.findIndex((link) => link === event.target);
+                    event.preventDefault();
+                    links[(index + (event.key === "ArrowLeft" ? -1 : 1) + links.length) % links.length]?.focus();
+                }}>
+                    {sections.map(({ id, label }) => <a key={id} href={`#${id}`} onClick={(event) => {
+                        if (window.location.hash === `#${id}` && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) jump(id);
+                    }} aria-current={current?.id === id ? "location" : undefined}
+                    className="flex min-h-12 shrink-0 items-center border-b-2 border-transparent text-[13px] font-semibold text-muted-foreground outline-offset-[-3px] hover:text-primary aria-[current]:border-primary aria-[current]:text-primary">{label}</a>)}
+                </div>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="mr-auto h-11 min-w-0 px-1 text-[13px] text-primary md:hidden" aria-label={`Pilih bagian, ${current?.label}`}>
+                            <span className="truncate">{current?.label}</span><ChevronDown aria-hidden />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" onCloseAutoFocus={(event) => {
+                        if (document.activeElement?.matches("section[id]")) event.preventDefault();
+                    }}>
+                        {sections.map(({ id, label }) => <DropdownMenuItem key={id} asChild onSelect={() => jump(id)}>
+                            <a href={`#${id}`} className="min-h-11" aria-current={current?.id === id ? "location" : undefined}>{label}</a>
+                        </DropdownMenuItem>)}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+                {control("Informasi PO", <Info aria-hidden />, () => { setMore(!more); setCompact(false); }, more)}
+                {!compact && control(pinned ? "Lepas sematan" : "Sematkan ringkasan", pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />, () => setPinned(!pinned), pinned, true)}
+                {control(compact ? "Tampilkan ringkasan" : "Ringkas header", compact ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />, () => {
+                    setCompact(!compact); setMore(false); setPinned(false);
+                }, !compact)}
+            </nav>
+        </header>
+    );
+}

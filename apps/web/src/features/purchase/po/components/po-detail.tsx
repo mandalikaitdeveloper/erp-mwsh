@@ -2,15 +2,11 @@ import { useState } from "react";
 import { useAtomValue } from "jotai";
 import { isActAsAtom } from "@/features/auth/auth.store";
 import { useNavigate } from "@tanstack/react-router";
-import { AlertCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
-import { PurchaseOrderLinesTable } from "./po-lines-table";
-import { recommendationRevisionLineSlugs } from "../po-blocker-text";
-import { PoChargeBreakdownCard } from "./po-charge-breakdown-card";
+import { PoDetailItems } from "./po-detail-items";
+import { PoDetailCosts } from "./po-detail-costs";
 import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type PurchaseOrderReceiptItemDTO } from "./po-receipt-history";
-import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { PoHistorySection } from "./po-history-section";
 import { PoSupplierChangesSection } from "./po-supplier-changes-section";
@@ -114,13 +110,14 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   // Anchors only to sections that have content for this PO.
+  const receiving = po.status !== "DRAFT" && !pendingApproval;
   const sections: PoDetailSectionLink[] = [
-    { id: "po-signed-document", label: "Dokumen PO TTD CSCO" },
-    { id: "po-lines", label: "Baris PO" },
-    ...(po.status === "DRAFT" || po.status === "PENDING_APPROVAL" ? [] : [{ id: "po-receiving", label: "Penerimaan" }]),
+    { id: "po-lines", label: `Item PO (${po.items?.length ?? 0})` },
     { id: "po-charges", label: "Biaya dan Termin" },
-    { id: "po-approval-progress", label: "Progres Persetujuan" },
-    ...((po.approvals ?? []).length > 0 ? [{ id: "po-approval", label: "Persetujuan" }] : []),
+    ...(receiving ? [{ id: "po-receiving", label: "Penerimaan" }] : []),
+    { id: "po-signed-document", label: "Dokumen" },
+    { id: "po-approval-progress", label: "Persetujuan" },
+    ...((po.approvals ?? []).length > 0 ? [{ id: "po-approval", label: "Riwayat Persetujuan" }] : []),
     ...(hasRevisions ? [{ id: "po-revisions", label: "Revisi PO" }] : []),
     { id: "po-history", label: "Riwayat" },
   ];
@@ -128,7 +125,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const openEditor = () => void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, replace: true });
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <PoDetailHeader
         po={po}
         listRoute={listRoute}
@@ -173,106 +170,65 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         )}
       </PoDetailSection>
 
-      {/* An old read without `blockers` keeps the plain note; otherwise the strip below names the cause (BR11, DS-M01). */}
-      {pendingApproval && po.blockers === undefined && (
-        <Alert variant="default" className="border-warning/50 bg-warning/10 text-warning">
-          <AlertCircle className="size-4" />
-          <AlertDescription className="text-sm font-medium">
-            PO sedang menunggu approval. Tidak dapat diubah.
-          </AlertDescription>
-        </Alert>
-      )}
+      <PoDraftRequirements po={po} canEdit={canEdit}
+        canSubmit={canOrder && !actAs && settings.isReady && settings.poApprovalEnabled && slot.attempt === null} />
 
-      <PoDraftRequirements po={po} canEdit={canEdit} />
-
-      <PurchaseOrderDetailSummary po={po} />
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {printError}
         </p>
       )}
 
-      {/* BR4, AC12: the active signed PO document; the line "PO Split A/B" names the other POs of a split family (BR26). */}
-      <PoDetailSection id="po-signed-document" label="Dokumen PO TTD CSCO">
-      <SignedDocumentCard poSlug={po.slug} document={po.signed_document} />
-      <PoSplitAbFamily split={po.split} currentSlug={po.slug} />
-      </PoDetailSection>
-
       {/* BR21, AC31: the supplier changes sit above the lines in every status while the PO has such a row. */}
       <PoSupplierChangesSection changes={po.supplier_changes} />
 
-      <PoDetailSection id="po-lines" label="Baris PO">
-      <PurchaseOrderCorrectionsTable po={po} />
-      {pendingApproval && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
+      <PoDetailSection id="po-lines" label="Item PO">
+        <PurchaseOrderCorrectionsTable po={po} />
+        {pendingApproval && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
 
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader>
-          <CardTitle className="text-sm font-bold">Baris PO</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <PurchaseOrderLinesTable
-            items={po.items ?? []}
-            currency={po.currency}
-            totals={{
-              ordered_qty: po.ordered_qty,
-              net_received_qty: po.net_received_qty,
-              missing_qty: po.missing_qty,
-              cancelled_qty: po.cancelled_qty,
-              open_qty: po.open_qty,
-              total_amount: po.total_amount,
-              total_amount_idr: po.total_amount_idr,
-              subtotal_amount: po.subtotal_amount,
-              subtotal_amount_idr: po.subtotal_amount_idr,
-              supplier_payable_amount: po.supplier_payable_amount,
-              supplier_payable_amount_idr: po.supplier_payable_amount_idr,
-            }}
-            charges={po.charges ?? []}
-            corrected={corrected}
-            itemExtras={po.item_extras}
-            recommendationLines={po.recommendation_lines}
-            lineDetails={po.line_details}
-            revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)}
-          />
-        </CardContent>
-      </Card>
-
-      </PoDetailSection>
-
-      <PoDetailSection id="po-receiving" label="Penerimaan">
-      <PurchaseOrderQCCoverage po={po} />
-      <PoRejectFollowups po={po} onReload={() => refreshAfterConflict(po.slug)} />
-      <PurchaseOrderReceiptHistory
-        receipts={po.receipts ?? []}
-        canReverse={canReverse}
-        onReverse={setReversalTarget}
-      />
+        <PoDetailItems key={po.slug} po={po} corrected={corrected} />
       </PoDetailSection>
 
       <PoDetailSection id="po-charges" label="Biaya dan Termin">
-      <PoChargeBreakdownCard po={po} />
+        <PoDetailCosts po={po} canEdit={canEdit} corrected={corrected.chargeIndexes}>
+          <POPaymentTermsCard
+            po={po}
+            paymentActionsEnabled={paymentActionsEnabled}
+            documentActionsEnabled={paymentActionsEnabled}
+            paymentPermission={poPermission(po.category, "pay")}
+            documentPermission={poPermission(po.category, "document")}
+            onRecordPayment={() => setRecordPaymentOpen(true)}
+            onCancelPayment={(payment) => { setPaymentSaved(false); setCancelPaymentTarget(payment); }}
+            onAddDocument={setDocumentTarget}
+            correctedIndexes={corrected.termIndexes}
+            paymentSaved={paymentSaved}
+            onCloseSavedBanner={() => setPaymentSaved(false)}
+          />
+        </PoDetailCosts>
+      </PoDetailSection>
 
-       <POPaymentTermsCard
-         po={po}
-         paymentActionsEnabled={paymentActionsEnabled}
-         documentActionsEnabled={paymentActionsEnabled}
-         paymentPermission={poPermission(po.category, "pay")}
-         documentPermission={poPermission(po.category, "document")}
-         onRecordPayment={() => setRecordPaymentOpen(true)}
-         onCancelPayment={(payment) => { setPaymentSaved(false); setCancelPaymentTarget(payment); }}
-         onAddDocument={setDocumentTarget}
-         correctedIndexes={corrected.termIndexes}
-         paymentSaved={paymentSaved}
-         onCloseSavedBanner={() => setPaymentSaved(false)}
-       />
+      {receiving && <PoDetailSection id="po-receiving" label="Penerimaan">
+        <PurchaseOrderQCCoverage po={po} />
+        <PoRejectFollowups po={po} onReload={() => refreshAfterConflict(po.slug)} />
+        <PurchaseOrderReceiptHistory
+          receipts={po.receipts ?? []}
+          canReverse={canReverse}
+          onReverse={setReversalTarget}
+        />
+      </PoDetailSection>}
 
+      {/* BR4, AC12: the active signed PO document; the line "PO Split A/B" names the other POs of a split family (BR26). */}
+      <PoDetailSection id="po-signed-document" label="Dokumen PO TTD CSCO">
+        <SignedDocumentCard poSlug={po.slug} document={po.signed_document} />
+        <PoSplitAbFamily split={po.split} currentSlug={po.slug} />
       </PoDetailSection>
 
       <PoDetailSection id="po-approval-progress" label="Progres Persetujuan">
-      <ApprovalProgressSection slug={po.slug} />
+        <ApprovalProgressSection slug={po.slug} />
       </PoDetailSection>
 
       <PoDetailSection id="po-approval" label="Persetujuan">
-      <PurchaseOrderApprovalHistory po={po} />
+        <PurchaseOrderApprovalHistory po={po} />
       </PoDetailSection>
 
       <PoDetailSection id="po-revisions" label="Revisi PO">
@@ -288,11 +244,12 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       </PoDetailSection>
 
       <PoDetailSection id="po-history" label="Riwayat">
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader>
-          <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
+      <Card className="gap-0 py-0 shadow-none">
+        <CardHeader className="flex min-h-14 flex-row items-center justify-between border-b border-muted md:px-5 [.border-b]:pb-0">
+          <CardTitle className="text-base md:text-lg"><h2>Riwayat</h2></CardTitle>
+          <span className="text-xs text-muted-foreground">Versi data {po.version}</span>
         </CardHeader>
-        <CardContent>
+        <CardContent className="py-4 md:px-5">
           {po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
             ? <PoHistorySection slug={po.slug} currency={po.currency} lineLabels={Object.fromEntries((po.items ?? []).map((line) => [line.slug, `${lineSku(line)} · ${lineItemName(line)}`]))} />
             : <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />}

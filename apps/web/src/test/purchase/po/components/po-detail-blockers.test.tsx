@@ -131,6 +131,7 @@ describe("PO detail blockers (BR10, BR11)", () => {
         expect(screen.queryByText("ETA belum diisi")).toBeNull();
         // The button waits for the approval setting, then it works.
         await waitFor(() => expect((screen.getByRole("button", { name: "Ajukan Persetujuan" }) as HTMLButtonElement).disabled).toBe(false));
+        expect(screen.getByText("Draf siap diajukan")).toBeDefined();
     });
 
     test("AC13: a PENDING_APPROVAL PO shows Ubah disabled, the cause, the owner, and Lihat persetujuan", () => {
@@ -140,7 +141,8 @@ describe("PO detail blockers (BR10, BR11)", () => {
         })} />, { wrapper });
 
         expect((screen.getByRole("button", { name: "Ubah" }) as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByText("PO sedang dalam proses Approval")).toBeDefined();
+        expect(screen.getByText("PO menunggu persetujuan")).toBeDefined();
+        expect(screen.getByText(/Draf terkunci selama peninjauan/)).toBeDefined();
         expect(screen.getByText(/Pemilik: Approver PO/)).toBeDefined();
         expect(screen.getByRole("button", { name: "Lihat persetujuan" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Ubah Draf" })).toBeNull();

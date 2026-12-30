@@ -242,7 +242,7 @@ export function PoHistorySection({ slug, currency, lineLabels }: { slug: string;
         );
     }
     const rows = query.data.pages.flatMap((page) => page.items);
-    if (rows.length === 0) return <p className="py-4 text-center text-sm font-medium text-foreground">Belum ada riwayat</p>;
+    if (rows.length === 0) return <p className="text-sm text-muted-foreground">Belum ada riwayat</p>;
     return (
         <div className="flex flex-col gap-3">
             <ol className="flex flex-col gap-3">
