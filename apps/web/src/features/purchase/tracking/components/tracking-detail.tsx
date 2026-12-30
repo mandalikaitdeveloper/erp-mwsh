@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, CircleAlert, Info, RefreshCw } from "lucide-react";
@@ -77,17 +77,16 @@ function BackToList({ view, listSearch, deliverySearch, status }: BackToListProp
     );
 }
 
-function TrackingHeader({ backLink, title, titleProps, statuses, subtitle, note, sections = [], navigationLabel, summary }: ObjectPageHeaderProps & { summary?: ReactNode }) {
+function TrackingHeader({ backLink, title, titleProps, statuses, subtitle, note, sections = [], navigationLabel }: ObjectPageHeaderProps) {
     return (
         <PoDetailNavigation
             navigationLabel={navigationLabel}
             sections={sections}
-            summary={summary}
             identity={
                 <>
                     {backLink}
                     <h1 {...titleProps} className="min-w-0 text-lg font-semibold tracking-tight outline-none [overflow-wrap:anywhere] md:text-xl xl:text-2xl">{title}</h1>
-                    <div className="flex flex-wrap items-center gap-1.5 max-md:gap-1 max-md:[&_span.rounded-full]:px-1.5 [&_span.rounded-full]:text-xs [&_span.rounded-full]:font-medium [&_span.rounded-full]:normal-case [&_span.rounded-full]:tracking-normal">
+                    <div className="flex flex-wrap items-center gap-1.5 [&_span.rounded-full]:text-[11px] [&_span.rounded-full]:font-medium [&_span.rounded-full]:normal-case [&_span.rounded-full]:tracking-normal">
                         {statuses}
                     </div>
                     <p className="w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">{subtitle}</p>
@@ -170,7 +169,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
 
     const Header = view === "production" ? TrackingHeader : ObjectPageHeader;
     return (
-        <div className={view === "production" ? "flex w-full min-w-0 flex-col gap-4 [overflow-anchor:none] [&>section]:min-w-0" : "flex w-full flex-col gap-5"}>
+        <div className={view === "production" ? "flex w-full min-w-0 flex-col gap-4 [&>section]:min-w-0" : "flex w-full flex-col gap-5"}>
             {refreshFailed && !savedRefreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
             {view === "delivery" && pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
@@ -179,14 +178,8 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                 title={detail.po_number ?? detail.slug}
                 titleProps={{ tabIndex: -1, "data-tracking-focus-fallback": true }}
                 titleClassName="outline-none"
-                summary={view === "production" && detail.items.length > 0 && <TrackingTotalsTiles items={detail.items} compact />}
                 statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /><TrackingStatusPill status={detail.tracking_status} /><TrackingIndicatorBadges indicators={detail.indicators} overdueDays={detail.overdue_days} /></>}
-                subtitle={<>
-                    <span className="font-bold text-foreground">{detail.supplier.name}</span>
-                    <span className={view === "production" ? "group-data-[compact=true]/detail:hidden" : undefined}>
-                        {" · "}<span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span>{" · "}<span>{formatTrackingDate(detail.po_date)}</span>
-                    </span>
-                </>}
+                subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span><span> · </span><span>{formatTrackingDate(detail.po_date)}</span></>}
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
                 sections={view === "delivery"
                     ? [{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]
@@ -213,7 +206,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                 </div>
             )}
 
-            {view === "delivery" && <TrackingTotalsTiles items={detail.items} />}
+            <TrackingTotalsTiles items={detail.items} compact={view === "production"} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
                 <TrackingItemList

@@ -250,52 +250,10 @@ describe("TrackingDetail header and actions", () => {
         expect(screen.getByText("Supplier A")).toBeTruthy();
         expect(screen.getByText("Impor")).toBeTruthy();
         const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
-        expect(within(header).getByText("Dipesan", { selector: "span" })).toBeTruthy();
+        expect(within(header).getByText("Dipesan")).toBeTruthy();
         expect(within(header).getByText("Belum Dibayar")).toBeTruthy();
         expect(within(header).getByText("Supplier A")).toBeTruthy();
         expect(within(header).getByRole("navigation", { name: "Bagian PO Tracking" }).querySelectorAll("a")).toHaveLength(3);
-    });
-
-    test("the tracking summary collapses on scroll and stays visible when pinned", () => {
-        render(<main><TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} /></main>);
-        const main = screen.getByRole("main");
-        const header = within(screen.getByRole("banner"));
-        const summary = () => header.queryByRole("group", { name: "Ringkasan PO" });
-        const action = (name: string) => header.getByRole("button", { name });
-        const scroll = (top: number) => fireEvent.scroll(main, { target: { scrollTop: top } });
-        expect(summary()).toBeTruthy();
-        expect(header.queryByRole("button", { name: "Informasi PO" })).toBeNull();
-        scroll(240);
-        expect(summary()).toBeNull();
-        expect(action("Tampilkan ringkasan").getAttribute("aria-expanded")).toBe("false");
-        expect(header.getByText("Supplier A")).toBeTruthy();
-        expect(header.getByText("Belum Dibayar")).toBeTruthy();
-        expect(header.getByRole("navigation", { name: "Bagian PO Tracking" })).toBeTruthy();
-        fireEvent.click(action("Tampilkan ringkasan"));
-        const targetId = action("Sematkan ringkasan").getAttribute("aria-controls");
-        expect(document.getElementById(targetId ?? "")?.contains(summary())).toBe(true);
-        fireEvent.click(action("Sematkan ringkasan"));
-        scroll(470);
-        expect(action("Lepas sematan").getAttribute("aria-pressed")).toBe("true");
-        expect(summary()).toBeTruthy();
-        action("Lepas sematan").focus();
-        fireEvent.click(action("Lepas sematan"));
-        scroll(600);
-        expect(document.activeElement).toBe(action("Tampilkan ringkasan"));
-        expect(summary()).toBeNull();
-        scroll(0);
-        expect(summary()).toBeTruthy();
-        fireEvent.click(action("Sematkan ringkasan"));
-        fireEvent.click(action("Ringkas header"));
-        expect(summary()).toBeNull();
-        fireEvent.click(action("Tampilkan ringkasan"));
-        expect(action("Sematkan ringkasan").getAttribute("aria-pressed")).toBe("false");
-    });
-
-    test("PO Delivery retains standalone totals without a header pin", () => {
-        render(<TrackingDetail view="delivery" poSlug="po-a" />);
-        expect(screen.queryByRole("button", { name: "Sematkan ringkasan" })).toBeNull();
-        expect(screen.getByRole("group", { name: "Ringkasan PO" }).closest("header")).toBeNull();
     });
 
     test("AC22: the section navigation says PO Tracking", () => {
