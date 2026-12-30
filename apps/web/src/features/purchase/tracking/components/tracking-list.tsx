@@ -80,13 +80,10 @@ export function TrackingList() {
 
             {tab === "open" ? (
                 <TrackingOpenList search={search} onSelectCard={table.patch} controls={controls} />
+            ) : tab === "production" ? (
+                <TrackingProductionList search={search} filtered={filtered} controls={controls} />
             ) : (
-                <>
-                    <div className="flex flex-wrap items-center justify-end gap-2 bg-card p-3">{controls}</div>
-                    {tab === "production" ? <TrackingProductionList search={search} filtered={filtered} /> : (
-                        <div className="mt-3"><TrackingHistoryList search={search} /></div>
-                    )}
-                </>
+                <TrackingHistoryList search={search} controls={controls} />
             )}
         </div>
     );

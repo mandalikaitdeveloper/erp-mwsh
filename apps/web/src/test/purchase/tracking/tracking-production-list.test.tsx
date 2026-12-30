@@ -222,7 +222,7 @@ describe("PO Tracking tab Produksi: totals (BR24, AC29)", () => {
         view();
         expect(within(screen.getByRole("group", { name: "Ringkasan item outstanding" })).getByText("Item Outstanding").nextElementSibling?.textContent).toBe("120");
         expect(screen.getAllByRole("row")).toHaveLength(3);
-        expect(screen.getByText("120 hasil")).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Item Outstanding (120)" })).toBeTruthy();
     });
 
     test("shows a dash for a quantity when no unit is outstanding", () => {
@@ -355,5 +355,34 @@ describe("PO Tracking tab Produksi: states (DS-G06)", () => {
         expect(screen.getByRole("link", { name: "PO-202611-0001" })).toBeTruthy();
         fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }));
         expect(refetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("Responsive production items", () => {
+    test("keeps the action, quantities, link and one load trigger when resized", () => {
+        feed = { ...feedOf(parseList()), hasNextPage: true };
+        view({ tab: "production", category: "LOCAL" });
+        expect(screen.getByRole("button", { name: "Kolom" })).toBeTruthy();
+        vi.stubGlobal("innerWidth", 768);
+        fireEvent(window, new Event("resize"));
+        const card = within(screen.getByRole("article"));
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kolom" })).toBeNull();
+        expect(card.getByRole("link", { name: "PO-202611-0001" }).getAttribute("data-slug")).toBe("po-a");
+        for (const text of ["RM-01", "Bahan A", "900 KG", "600 KG", "-300 KG"]) expect(card.getByText(text)).toBeTruthy();
+        act(() => liveObserver()?.fire());
+        expect(fetchNextPage).toHaveBeenCalledTimes(1);
+        fireEvent.click(card.getByRole("button", { name: /Ubah Progres/ }));
+        expect(screen.getByRole("dialog").getAttribute("data-item")).toBe("item-a");
+        vi.stubGlobal("innerWidth", 1024);
+        fireEvent(window, new Event("resize"));
+        expect(screen.getByRole("table")).toBeTruthy();
+        expect(screen.getByRole("dialog").getAttribute("data-item")).toBe("item-a");
+    });
+    test("a reader sees no production action on a phone", () => {
+        vi.stubGlobal("innerWidth", 390);
+        view({}, READER_PERMISSIONS);
+        expect(screen.getByRole("article")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Ubah Progres/ })).toBeNull();
     });
 });

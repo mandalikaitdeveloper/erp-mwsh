@@ -1,33 +1,22 @@
-import { type ReactNode, useMemo, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponsePurchaseTrackingRowDTO, ResponsePurchaseTrackingTotalDTO } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
-import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
-import { formatNumber } from "@/lib/utils";
-import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingNumericDate, formatTrackingQuantity } from "../tracking-format";
 import { trackingOpenQuery, type TrackingListSearch } from "../tracking-search";
 import { TRACKING_CARD_LABELS } from "../tracking.labels";
 import { useTrackingOpenFeed } from "../use.tracking";
-import { TrackingDataTable } from "./tracking-data-table";
-import { TrackingFeedState } from "./tracking-feed-state";
 import { RemarkCell } from "./tracking-history-list";
 import { TrackingNextAction } from "./tracking-next-action";
 import { TrackingOpenCards, type TrackingOpenCardsProps } from "./tracking-open-cards";
-import { TrackingRefreshNotice } from "./tracking-refresh-notice";
+import { TrackingResults, TrackingCardLink } from "./tracking-results";
 import { TrackingIndicatorBadges, TrackingStatusPill } from "./tracking-status-pills";
 
 const NUMBER_COLUMN = { headerClassName: "[&_div]:justify-end", getCellClassName: () => "text-right" };
 const FIXED_COLUMNS = { left: ["po_number"], right: ["action"] };
-
-function subscribeToViewport(notify: () => void) {
-    window.addEventListener("resize", notify);
-    return () => window.removeEventListener("resize", notify);
-}
 
 const EMPTY_CELL = "-";
 
@@ -99,11 +88,8 @@ export type TrackingOpenListProps = { controls: ReactNode; search: TrackingListS
 
 /** Tab `PO Terbuka` of PO Tracking: seven cards as filters, then one row per open PO, loaded page by page (BR24, BR28). */
 export function TrackingOpenList({ search, onSelectCard, controls }: TrackingOpenListProps) {
-    const narrow = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 1024, () => false);
     const feed = useTrackingOpenFeed(trackingOpenQuery(search));
     const rows = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
-    const total = feed.data?.pages[0]?.total ?? 0;
-    const terminal = feed.isError && isTerminalTrackingError(feed.error);
     const cards = feed.data?.pages[0]?.summary?.cards;
     const showCards = !feed.isError && (feed.isLoading || cards !== undefined);
 
@@ -143,107 +129,63 @@ export function TrackingOpenList({ search, onSelectCard, controls }: TrackingOpe
     );
 
     const label = filterLabel(search);
-    const loadMore = { total, hasNextPage: feed.hasNextPage, isFetchingNextPage: feed.isFetchingNextPage, onLoadMore: () => void feed.fetchNextPage() };
-    const unavailable = terminal || rows.length === 0;
-    const alternateBody = unavailable ? (
-        <TrackingFeedState
+    return (
+        <TrackingResults
+            tableId="purchase-tracking-open"
+            title={label ? `PO Terbuka · ${label}` : "PO Terbuka"}
+            controls={controls}
+            summary={(narrow) => showCards && <TrackingOpenCards cards={cards} search={search} narrow={narrow} onSelect={onSelectCard} />}
+            columns={columns}
+            data={rows}
+            getRowId={(row) => row.slug}
+            centerPins={FIXED_COLUMNS}
+            total={feed.data?.pages[0]?.total}
             feed={feed}
-            rowCount={rows.length}
             loadingLabel="Memuat daftar PO"
             failedText="Daftar PO gagal dimuat"
             unavailableText="Daftar PO tidak tersedia: akses dicabut atau sesi berakhir"
             emptyText={emptyText(search)}
-        >
-            {null}
-        </TrackingFeedState>
-    ) : narrow ? <OpenOrderCards rows={rows} search={search} loadMore={loadMore} /> : undefined;
-
-    return (
-        <div className="min-w-0 [&_td]:px-2 [&_td]:py-2 [&_td]:text-xs [&_td]:text-foreground [&_th]:px-2 [&_th]:py-2.5 [&_tbody]:bg-card [&_span.rounded-full]:text-[10px] [&_span.rounded-full]:font-semibold [&_span.rounded-full]:normal-case [&_span.rounded-full]:tracking-normal">
-            {showCards && <TrackingOpenCards cards={cards} search={search} narrow={narrow} onSelect={onSelectCard} />}
-            <TrackingDataTable
-                tableId="purchase-tracking-open"
-                columns={columns}
-                data={terminal ? [] : rows}
-                getRowId={(row) => row.slug}
-                loadMore={loadMore}
-                centerPins={FIXED_COLUMNS}
-                alternateBody={alternateBody}
-                renderToolbar={(settings) => (
-                    <>
-                        <div className="flex flex-wrap items-center gap-2 bg-card px-3 py-2.5">
-                            <h2 className="mr-auto text-sm font-bold max-sm:order-last" aria-live="polite">
-                                {label ? `PO Terbuka · ${label}` : "PO Terbuka"}{" "}
-                                {feed.data !== undefined && !feed.isError && (
-                                    <span className="font-medium text-muted-foreground">({formatNumber(total)})</span>
-                                )}
-                            </h2>
-                            {controls}
-                            {!narrow && <div className="[&_button]:h-9">{settings}</div>}
-                        </div>
-                        {!unavailable && feed.isError && <TrackingRefreshNotice disabled={feed.isFetching} onRetry={() => void feed.refetch()} />}
-                    </>
-                )}
-            />
-        </div>
+            renderCard={(row) => <OpenOrderCard row={row} search={search} />}
+        />
     );
 }
 
-type OpenOrderCardsProps = { rows: ResponsePurchaseTrackingRowDTO[]; search: TrackingListSearch; loadMore: LoadMoreState };
-
-function OpenOrderCards({ rows, search, loadMore }: OpenOrderCardsProps) {
-    const sentinelRef = useRef<HTMLDivElement>(null);
-    useLoadMoreSentinel({
-        sentinelRef,
-        enabled: loadMore.hasNextPage && !loadMore.isFetchingNextPage,
-        loadedCount: rows.length,
-        onLoadMore: loadMore.onLoadMore,
-    });
-
+function OpenOrderCard({ row, search }: { row: ResponsePurchaseTrackingRowDTO; search: TrackingListSearch }) {
     return (
-        <div className="flex flex-col gap-2.5">
-            {rows.map((row) => (
-                <article key={row.slug} className="min-w-0 rounded-md border bg-card px-3 pb-2.5 text-xs [overflow-wrap:anywhere]">
-                    <Link className="flex min-h-11 items-center justify-between gap-2 font-bold text-primary hover:underline"
-                        to="/purchase/tracking/$poSlug" params={{ poSlug: row.slug }} search={search}>
-                        {row.po_number ?? row.slug}
-                        <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
-                    </Link>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold">{row.supplier.name}</span>
-                        <TrackingStatusPill status={row.tracking_status} />
-                        <TrackingIndicatorBadges indicators={row.indicators} overdueDays={row.overdue_days} />
-                    </div>
-                    <dl className="my-3 grid grid-cols-2 gap-2 border-y py-3 text-right font-bold sm:grid-cols-4 [&_dt]:mb-0.5 [&_dt]:text-[11px] [&_dt]:font-medium [&_dt]:text-muted-foreground">
-                        <div className="text-left"><dt>ETA terbaru</dt><dd>{dateCell(row.latest_eta_date)}</dd></div>
-                        <div><dt>Dipesan</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.ordered_qty} /></dd></div>
-                        <div className="max-sm:text-left"><dt>Dikirim</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.shipped_qty} /></dd></div>
-                        <div><dt>Diterima</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.received_qty} /></dd></div>
+        <>
+            <TrackingCardLink order={row} search={search} />
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold">{row.supplier.name}</span>
+                <TrackingStatusPill status={row.tracking_status} />
+                <TrackingIndicatorBadges indicators={row.indicators} overdueDays={row.overdue_days} />
+            </div>
+            <dl className="my-3 grid grid-cols-2 gap-2 border-y py-3 text-right font-bold sm:grid-cols-4 [&_dt]:mb-0.5 [&_dt]:text-[11px] [&_dt]:font-medium [&_dt]:text-muted-foreground">
+                <div className="text-left"><dt>ETA terbaru</dt><dd>{dateCell(row.latest_eta_date)}</dd></div>
+                <div><dt>Dipesan</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.ordered_qty} /></dd></div>
+                <div className="max-sm:text-left"><dt>Dikirim</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.shipped_qty} /></dd></div>
+                <div><dt>Diterima</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.received_qty} /></dd></div>
+            </dl>
+            <Collapsible>
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                    <CollapsibleTrigger asChild>
+                        <Button variant="ghost" className="h-11 gap-1 px-0 text-[11px] text-muted-foreground" aria-label={`Rincian ${row.po_number ?? row.slug}`}>
+                            PO · {dateCell(row.po_date)} <ChevronDown aria-hidden="true" />
+                        </Button>
+                    </CollapsibleTrigger>
+                    <TrackingNextAction row={row} search={search} />
+                </div>
+                <CollapsibleContent className="mt-2 space-y-2 border-t pt-2">
+                    <dl className="grid grid-cols-2 gap-2 [&_dt]:text-muted-foreground">
+                        <div><dt>Sumber</dt><dd>{row.source ? SOURCE_LABELS[row.source] : EMPTY_CELL}</dd></div>
+                        <div><dt>Prioritas</dt><dd>{row.priority ?? EMPTY_CELL}</dd></div>
+                        <div><dt>Total Item</dt><dd>{row.item_count ?? EMPTY_CELL}</dd></div>
+                        <div><dt>Outstanding</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.supplier_open_qty} /></dd></div>
                     </dl>
-                    <Collapsible>
-                        <div className="flex flex-wrap items-center justify-between gap-1">
-                            <CollapsibleTrigger asChild>
-                                <Button variant="ghost" className="h-11 gap-1 px-0 text-[11px] text-muted-foreground" aria-label={`Rincian ${row.po_number ?? row.slug}`}>
-                                    PO · {dateCell(row.po_date)} <ChevronDown aria-hidden="true" />
-                                </Button>
-                            </CollapsibleTrigger>
-                            <TrackingNextAction row={row} search={search} />
-                        </div>
-                        <CollapsibleContent className="mt-2 space-y-2 border-t pt-2">
-                            <dl className="grid grid-cols-2 gap-2 [&_dt]:text-muted-foreground">
-                                <div><dt>Sumber</dt><dd>{row.source ? SOURCE_LABELS[row.source] : EMPTY_CELL}</dd></div>
-                                <div><dt>Prioritas</dt><dd>{row.priority ?? EMPTY_CELL}</dd></div>
-                                <div><dt>Total Item</dt><dd>{row.item_count ?? EMPTY_CELL}</dd></div>
-                                <div><dt>Outstanding</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.supplier_open_qty} /></dd></div>
-                            </dl>
-                            <ProgressCell totals={row.totals} />
-                            <p className="text-muted-foreground">Keterangan</p>
-                            <RemarkCell row={row} />
-                        </CollapsibleContent>
-                    </Collapsible>
-                </article>
-            ))}
-            <LoadMoreStatus {...loadMore} loaded={rows.length} sentinelRef={sentinelRef} className="rounded border bg-card" />
-        </div>
+                    <ProgressCell totals={row.totals} />
+                    <p className="text-muted-foreground">Keterangan</p>
+                    <RemarkCell row={row} />
+                </CollapsibleContent>
+            </Collapsible>
+        </>
     );
 }
