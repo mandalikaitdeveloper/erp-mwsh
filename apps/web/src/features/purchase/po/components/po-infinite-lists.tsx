@@ -138,12 +138,13 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
 }
 
 type PurchaseOrderInfiniteLineListProps = {
+    renderCount?: (total: number) => ReactNode;
     status: PurchaseOrderLineStatus;
     renderToolbar?: (settings: ReactNode) => ReactNode;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
 };
 
-export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar }: PurchaseOrderInfiniteLineListProps) {
+export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar, renderCount }: PurchaseOrderInfiniteLineListProps) {
     const lineQuery = withoutPaging(toPurchaseOrderLineQuery(query, status));
 
     const {
@@ -163,27 +164,27 @@ export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar }: 
 
     if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
-    if (rows.length === 0) {
-        return (
-            <PurchaseOrderEmptyState
-                title={`Belum ada item PO berstatus ${purchaseOrderStatusLabel(status)}`}
-                hint="Sesuaikan filter atau pencarian."
-            />
-        );
-    }
-
     return (
-        <div className="space-y-4">
-            <PurchaseOrderItemViewTable
-                renderToolbar={renderToolbar}
-                rows={rows}
-                total={rows.length}
-                page={1}
-                pageSize={rows.length || 25}
-                onPageChange={noop}
-                onPageSizeChange={noop}
-                loadMore={loadMore}
-            />
+        <div className="space-y-3">
+            {renderCount?.(total)}
+            {rows.length === 0 ? (
+                <PurchaseOrderEmptyState
+                    title={`Belum ada item PO berstatus ${purchaseOrderStatusLabel(status)}`}
+                    hint="Sesuaikan filter atau pencarian."
+                />
+            ) : (
+                <PurchaseOrderItemViewTable
+                    cardFooter={<CardListLoadMore loadMore={loadMore} loaded={rows.length} />}
+                    renderToolbar={renderToolbar}
+                    rows={rows}
+                    total={rows.length}
+                    page={1}
+                    pageSize={rows.length || 25}
+                    onPageChange={noop}
+                    onPageSizeChange={noop}
+                    loadMore={loadMore}
+                />
+            )}
         </div>
     );
 }

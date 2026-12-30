@@ -33,7 +33,7 @@ export const PO_BLOCKER_CAUSE_TEXT: Record<PurchaseOrderBlockerCauseDTO, string>
     UNALLOCATED_QUANTITY: "Unallocated Quantity",
     QUANTITY_MISMATCH: "Quantity Mismatch",
     NOT_MIXED_PRIORITY: "Draft bukan Mixed Priority",
-    ONE_ACTIVE_PO_PER_MONTH: "Item sudah masuk PO aktif",
+    ONE_ACTIVE_PO_PER_MONTH: "Satu item hanya di satu PO aktif per bulan",
     // transaction-control (api.md → Blocker): the base text; `poBlockerCauseText` adds the unit label from `details`.
     RECOMMENDATION_IN_REVISION: "Menunggu revisi PPIC",
 };
@@ -113,7 +113,7 @@ export const PO_BLOCKER_ACTION_TEXT: Record<PurchaseOrderBlockerActionDTO, strin
     ALLOCATE_ALL_QUANTITY: "Bagi seluruh qty",
     MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
     USE_LINE_SPLIT: "Gunakan Pisah Draft",
-    MOVE_MANUAL_LINES: "Pindahkan seluruh baris manual",
+    MOVE_MANUAL_LINES: "Pindahkan seluruh baris",
     // Plain text, no link (ui.md → PO detail, AC21).
     WAIT_PPIC_REVISION: "Tunggu persetujuan revisi Rekomendasi",
 };

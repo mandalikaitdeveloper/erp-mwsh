@@ -3,7 +3,11 @@ import { ChevronRight } from "lucide-react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
 
-export function PurchaseOrderListDetailLink({ po }: { po: ResponsePurchaseOrderDTO }) {
+type DetailTarget = Pick<ResponsePurchaseOrderDTO, "slug" | "po_number"> & {
+    supplier: Pick<ResponsePurchaseOrderDTO["supplier"], "name">;
+};
+
+export function PurchaseOrderListDetailLink({ po }: { po: DetailTarget }) {
     const label = formatPoNumberLabel(po);
     return (
         <Link

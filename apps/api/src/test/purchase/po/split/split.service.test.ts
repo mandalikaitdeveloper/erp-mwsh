@@ -124,6 +124,9 @@ async function snapshotOf(poId: string) {
         lines: po.items.map((line) => ({ slug: line.slug, ordered: line.ordered_qty.toString(), manual: line.manual_qty.toString(), allocated: line.allocations.map((a) => a.allocated_qty.toString()) })),
     };
 }
+/** The refusal of a split that puts one item into two result drafts that are not MANUAL (BR19). */
+const dividedText = (names: string): string =>
+    `${names} tidak bisa dibagi ke beberapa draft: satu item hanya boleh ada di satu PO aktif per bulan. Pindahkan seluruh jumlahnya ke satu draft.`;
 const purchaseOrderCount = (supplierId: number) => prisma.purchaseOrder.count({ where: { supplier_id: supplierId } });
 /** The item name and the unit name that a blocker row of an item cause carries. */
 const itemFacts = async (itemId: string): Promise<{ name: string; unit: string }> => {
@@ -351,7 +354,7 @@ describe("a split by Priority (BR13; AC21)", () => {
 });
 
 describe("the save rules of every resulting draft (BR19; AC29)", () => {
-    test("AC29: splitting Label and moving a Recommendation line with its 4,000 is refused with the S4-1 BR11 message; moving the whole Label line works", async () => {
+    test("AC29: splitting Label and moving a Recommendation line with its 4,000 is refused with the cause and the way out; moving the whole Label line works", async () => {
         const { supplier, items } = await setup(3);
         const [label, bottle, cap] = items as [typeof items[number], typeof items[number], typeof items[number]];
         const signBottle = await createSignOff();
@@ -382,8 +385,9 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
             details: { blockers: Array<{ cause: string; action: string; details: { message: string } }> };
         };
         expect([error.statusCode, error.code]).toEqual([422, "PO_ACTION_BLOCKED"]);
-        expect(error.message).toContain("sudah masuk PO aktif");
-        // ARC keys: each row holds `message` (the S4-1 BR11 text) only. The origin and the new draft both fail: still exactly one row (AC29); the first sets the message.
+        // The two result drafts conflict with each other, so the text names no PO: a rolled-back draft has a slug that nobody can open.
+        expect(error.message).toBe(dividedText((await itemFacts(label.id)).name));
+        // ARC keys: each row holds `message` only. The origin and the new draft both fail: still exactly one row (AC29); the first sets the message.
         expect(error.details.blockers).toHaveLength(1);
         const [row] = error.details.blockers;
         expect([row!.cause, row!.action, row!.details]).toEqual(["ONE_ACTIVE_PO_PER_MONTH", "MOVE_MANUAL_LINES", { message: error.message }]);
@@ -399,6 +403,65 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
         expect(created.source).toBe("MANUAL");
         expect(created.items.map((line) => [line.slug, line.ordered_qty.toString()])).toEqual([[itemOf(origin, 0), "10000"]]);
         expect(moved.origin.line_count).toBe(2);
+    });
+
+    /** A draft of one old Work Order line (an allocation without a sign-off) of 19,500 in the current month. */
+    const seedOldWorkOrderDraft = async (itemCount = 1) => {
+        const { supplier, items } = await setup(itemCount);
+        const now = new Date();
+        const period = { month: now.getUTCMonth() + 1, year: now.getUTCFullYear() };
+        const poDate = new Date(Date.UTC(period.year, period.month - 1, 1));
+        const lines: LineSeed[] = [];
+        for (const item of items) {
+            const wo = await createWorkOrder(item.id, 19_500, period);
+            lines.push({ itemId: item.id, unitId: item.unitId, ordered: 19_500, allocations: [{ woId: wo.id, qty: 19_500 }] });
+        }
+        return { supplier, items, poDate, origin: await seedDraft(supplier.id, lines, { poDate, source: "FORECAST_WORK_ORDER" }) };
+    };
+    type Blocked = { statusCode: number; code: string; message: string; details: { blockers: Array<{ cause: string; item_slugs: string[]; details: unknown }> } };
+
+    test("an old Work Order line divided over two drafts is refused in the preview and in the write; the text names no PO and nothing is written", async () => {
+        const { supplier, items, origin } = await seedOldWorkOrderDraft();
+        const before = await snapshotOf(origin.poId);
+        const division = { kind: "LINES" as const, keep: [lineQty(itemOf(origin, 0), 10_000)], parts: [{ lines: [lineQty(itemOf(origin, 0), 9_500)] }] };
+        const text = dividedText((await itemFacts(items[0]!.id)).name);
+
+        const preview = await previewSplit(origin.slug, { expected_version: 1, ...division }, ACTOR_USER);
+        const error = (await splitDraft(origin.slug, bodyOf(division), ACTOR_USER, ACTOR).catch((caught: unknown) => caught)) as Blocked;
+
+        expect(preview.blockers.map((row) => [row.cause, row.item_slugs, row.details])).toEqual([["ONE_ACTIVE_PO_PER_MONTH", [itemOf(origin, 0)], { message: text }]]);
+        expect([error.statusCode, error.code, error.message]).toEqual([422, "PO_ACTION_BLOCKED", text]);
+        expect(error.details.blockers).toEqual(preview.blockers);
+        expect(await snapshotOf(origin.poId)).toEqual(before);
+        expect(await purchaseOrderCount(supplier.id)).toBe(1);
+    });
+
+    test("two divided old Work Order lines give one row that names both items; one whole line still moves", async () => {
+        const { items, origin } = await seedOldWorkOrderDraft(2);
+        const names = [(await itemFacts(items[0]!.id)).name, (await itemFacts(items[1]!.id)).name];
+        const slugs = [itemOf(origin, 0), itemOf(origin, 1)];
+
+        const preview = await previewSplit(origin.slug, {
+            expected_version: 1, kind: "LINES", keep: slugs.map((slug) => lineQty(slug, 10_000)), parts: [{ lines: slugs.map((slug) => lineQty(slug, 9_500)) }],
+        }, ACTOR_USER);
+        const moved = await splitDraft(origin.slug, bodyOf({ kind: "LINES", keep: [lineQty(slugs[1]!, 0)], parts: [{ lines: [lineQty(slugs[1]!, 19_500)] }] }), ACTOR_USER, ACTOR);
+
+        expect(preview.blockers.map((row) => [row.cause, row.details])).toEqual([["ONE_ACTIVE_PO_PER_MONTH", { message: dividedText(names.join(", ")) }]]);
+        expect([moved.origin.line_count, moved.created[0]!.line_count]).toEqual([1, 1]);
+    });
+
+    test("a conflict with another PO that exists still names that PO", async () => {
+        const { supplier, items, poDate, origin } = await seedOldWorkOrderDraft(2);
+        const otherWo = await createWorkOrder(items[0]!.id, 100, undefined);
+        const other = await seedDraft(supplier.id, [{ itemId: items[0]!.id, unitId: items[0]!.unitId, ordered: 100, allocations: [{ woId: otherWo.id, qty: 100 }] }], { poDate, source: "FORECAST_WORK_ORDER" });
+
+        const error = (await splitDraft(origin.slug, bodyOf({
+            kind: "LINES", keep: [lineQty(itemOf(origin, 1), 0)], parts: [{ lines: [lineQty(itemOf(origin, 1), 19_500)] }],
+        }), ACTOR_USER, ACTOR).catch((caught: unknown) => caught)) as Blocked;
+
+        expect(error.details.blockers.map((row) => row.cause)).toEqual(["ONE_ACTIVE_PO_PER_MONTH"]);
+        expect(error.message).toContain(`sudah masuk PO aktif ${other.slug}`);
+        expect(await purchaseOrderCount(supplier.id)).toBe(2);
     });
 
     test("BR20, AC29: the origin and a new draft both fail S4-1; one 422 carries one ONE_ACTIVE_PO_PER_MONTH row with `message` only and nothing is written", async () => {

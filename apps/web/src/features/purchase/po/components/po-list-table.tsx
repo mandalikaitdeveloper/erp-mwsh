@@ -1,6 +1,7 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState } from "react";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
+import { PO_LIST_TABLE_CLASS } from "./po-list-table-style";
 import { PurchaseOrderListDetailLink } from "./po-list-detail-link";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
@@ -192,7 +193,7 @@ export function PurchaseOrderListTable({
     const pruneSubmitted = (response: ResponsePurchaseOrderBulkSubmitDTO) => setRowSelection((current) => withoutSubmitted(current, response));
 
     return (
-        <div className="min-w-0 [&_tbody]:bg-card [&_td]:px-1.5 [&_td]:py-2 [&_td]:text-xs [&_td]:text-foreground [&_th]:px-1.5 [&_th]:py-2.5 [&_[data-slot=badge]]:text-[11px] min-[1360px]:[&_td]:px-2 min-[1360px]:[&_th]:px-2">
+        <div className={PO_LIST_TABLE_CLASS}>
             <DataTable
                 tableId={selectable ? "purchase-po-drafts" : "purchase-po-list"}
                 state={selectable ? DRAFT_COLUMNS : undefined}

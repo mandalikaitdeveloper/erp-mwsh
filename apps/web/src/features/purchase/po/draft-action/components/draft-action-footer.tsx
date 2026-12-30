@@ -15,7 +15,7 @@ interface DraftActionFooterProps {
     warnings: readonly PoActionBlockerDTO[];
     /** The reason field of the action (BR15, BR21), as the page builds it. */
     reasonSlot?: ReactNode;
-    /** A reason of the page itself, such as "Sisa belum 0". A text here also disables the primary action. */
+    /** A reason of the page itself, such as "Isi jumlah di minimal satu bagian". A text here also disables the primary action. */
     disabledReason?: string | null;
     /** The preview reloads: the action waits for its answer. */
     previewLoading?: boolean;

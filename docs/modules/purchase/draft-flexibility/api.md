@@ -133,7 +133,7 @@ action code has one screen text. Screen texts:
 | `UNALLOCATED_QUANTITY` | yes | `PURCHASE_STAFF` | `ALLOCATE_ALL_QUANTITY` | "Unallocated Quantity: sisa <n> <unit> (<item>)" / "Bagi seluruh qty" | BR11, AC17 |
 | `QUANTITY_MISMATCH` | yes | `PURCHASE_STAFF` | `MATCH_ORIGINAL_QUANTITY` | "Quantity Mismatch: <n> dari <m> <unit> (<item>)" / "Samakan total dengan qty awal" | BR11, BR12, AC20 |
 | `NOT_MIXED_PRIORITY` | yes | `PURCHASE_STAFF` | `USE_LINE_SPLIT` | "Draft bukan Mixed Priority" / "Gunakan Pisah Draft" | BR13 |
-| `ONE_ACTIVE_PO_PER_MONTH` | yes | `PURCHASE_STAFF` | `MOVE_MANUAL_LINES` | the S4-1 BR11 message of `po.service.ts:1788-1820` / "Pindahkan seluruh baris manual" | BR19, AC29 |
+| `ONE_ACTIVE_PO_PER_MONTH` | yes | `PURCHASE_STAFF` | `MOVE_MANUAL_LINES` | "Satu item hanya di satu PO aktif per bulan" with `message` / "Pindahkan seluruh baris" | BR19, AC29 |
 
 A legacy WO allocation that would meet a Recommendation allocation is not a blocker row: it answers 409
 `RECOMMENDATION_ALLOCATION_LOCKED` (existing code, AB8, AC13).
@@ -141,6 +141,10 @@ A legacy WO allocation that would meet a Recommendation allocation is not a bloc
 `ONE_ACTIVE_PO_PER_MONTH` is one row. When several result drafts of a split fail the rule, the answer keeps one row with the
 first message: the cause alone is the dedupe key, because each message names another PO (`split.service.ts` →
 `assertSaveRules`). The message of the error envelope is the same first message.
+
+When the result drafts of a split conflict with each other, the plan refuses before any write (`split.service.ts` →
+`dividedItemRefusal`). The preview returns the same row. `item_slugs` holds the lines, and `message` is "<items> tidak bisa dibagi ke
+beberapa draft: satu item hanya boleh ada di satu PO aktif per bulan. Pindahkan seluruh jumlahnya ke satu draft."
 
 The PO date rule (BR19, `po-date-rule.ts`) is not a blocker row. It stays the existing 422 `VALIDATION_ERROR` with a field
 error on `po_date`; the supplier change adds the draft label in front of the message ("<draft>: Tanggal PO harus di bulan WO …").
@@ -164,7 +168,7 @@ falls back to the base text when a key is missing. A cause that is not listed ha
 | `SAME_ITEM_OTHER_WO` | item | `item_name` (string), `work_order_ids` (array of numbers, ascending) |
 | `UNALLOCATED_QUANTITY` | item | `item_name` (string), `quantity` (number, the rest), `unit` (string) |
 | `QUANTITY_MISMATCH` | item | `item_name` (string), `quantity` (number), `original_quantity` (number), `unit` (string). The WO sum guard after the writes (a defect guard, data.md → Allocation invariants) sends one row per WO with `work_order_id` (number), `before`, `after` (decimal strings) |
-| `ONE_ACTIVE_PO_PER_MONTH` | – (one row) | `message` (string, the S4-1 BR11 text, which names the item and the PO); no `item_name`, because the S4-1 helper reports the first conflict only. Merge, split, and the supplier change line move all send `{ message }`, and the same text is the error message |
+| `ONE_ACTIVE_PO_PER_MONTH` | – (one row) | `message` (string, the S4-1 BR11 text, which names the item and the PO, or the text of a divided item, which names no PO); no `item_name`, because the S4-1 helper reports the first conflict only. Merge, split, and the supplier change line move all send `{ message }`, and the same text is the error message |
 
 ### Merge `differences[].field` keys
 

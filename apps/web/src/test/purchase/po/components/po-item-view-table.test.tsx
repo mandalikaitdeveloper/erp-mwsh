@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderItemViewTable } from "@/features/purchase/po/components/po-item-view-table";
 
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to }: { children: ReactNode; to?: string }) => <a data-to={to}>{children}</a>,
+    Link: ({ children, to, params, "aria-label": label }: { children: ReactNode; to: string; params: { slug: string }; "aria-label"?: string }) => (
+        <a href={params.slug} data-to={to} aria-label={label}>{children}</a>
+    ),
 }));
 let canRead = true;
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => canRead, hasAll: () => canRead }) }));
@@ -52,6 +54,7 @@ const renderTable = (rows: ResponsePurchaseOrderLineDTO[]) => render(
 
 describe("PurchaseOrderItemViewTable", () => {
     beforeEach(() => { canRead = true; });
+    afterEach(() => { vi.unstubAllGlobals(); });
 
     test("shows PO details only on the first row of each group and notes a continuing group", () => {
         renderTable([
@@ -64,7 +67,8 @@ describe("PurchaseOrderItemViewTable", () => {
         expect(screen.getAllByText("PO-A")).toHaveLength(1);
         expect(screen.getAllByText("PO-B")).toHaveLength(1);
         expect(screen.getAllByText("Supplier A")).toHaveLength(2);
-        expect(screen.getAllByText("Detail")).toHaveLength(2);
+        expect(screen.getAllByRole("link", { name: /Lihat detail/ }).map((link) => link.getAttribute("href"))).toEqual(["po-a", "po-b"]);
+        expect(screen.getByRole("columnheader", { name: "Detail" })).toBeTruthy();
         expect(screen.queryByText("Lanjutan")).toBeNull();
         expect(screen.getByText("PO PO-B berlanjut di halaman berikutnya.")).toBeTruthy();
     });
@@ -83,8 +87,8 @@ describe("PurchaseOrderItemViewTable", () => {
         withEta.line.estimated_arrival_date = new Date("2026-09-17T00:00:00.000Z");
         renderTable([withTargetOnly, withEta]);
 
-        expect(screen.queryByText(new Date("2026-09-30T00:00:00.000Z").toLocaleDateString("id-ID"))).toBeNull();
-        expect(screen.getByText(new Date("2026-09-17T00:00:00.000Z").toLocaleDateString("id-ID"))).toBeTruthy();
+        expect(screen.queryByText("30/09/2026")).toBeNull();
+        expect(screen.getByText("17/09/2026")).toBeTruthy();
     });
 
     // AC19 (PO line list): SKU, then Nama with the type chip, then Satuan with the item-unit equivalent; no "Material" column.
@@ -109,12 +113,43 @@ describe("PurchaseOrderItemViewTable", () => {
         expect(row.textContent).toContain("= 1.500 PCS");
     });
 
+    test("keeps quantities, notes and PO links when switching from the table to grouped cards", () => {
+        const first = line(poA, "a1", "Alcohol");
+        first.line.open_qty = 1200.5;
+        first.line.notes = "Kirim setelah konfirmasi.";
+        first.line.qc = {
+            in_qc_qty: 13, supplier_open_qty: 930, active_incoming_qty: 0, received_qc_qty: 40,
+            count_adjustment_qty: 0, supplier_received_qty: 40, legacy_settled_missing_qty: 0,
+        };
+        renderTable([first, line(poA, "a2", "Bottle"), line(poB, "b1", "Cap")]);
+        const row = within(screen.getByText("SKU-a1").closest("tr")!);
+        for (const value of ["1.200,5", "13", "930", first.line.notes]) expect(row.getByText(value)).toBeTruthy();
+        expect(row.getByText(first.line.notes).hasAttribute("title")).toBe(false);
+
+        vi.stubGlobal("innerWidth", 390);
+        fireEvent(window, new Event("resize"));
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.getAllByRole("article")).toHaveLength(2);
+        const card = within(screen.getAllByRole("article")[0]);
+        expect(card.getByRole("link", { name: "Lihat detail PO-A" }).getAttribute("href")).toBe("po-a");
+        expect(card.getByText("SKU-a2")).toBeTruthy();
+        const trigger = card.getByRole("button", { name: "Rincian item SKU-a1" });
+        expect(trigger.getAttribute("aria-expanded")).toBe("false");
+        fireEvent.click(trigger);
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        for (const value of ["1.200,5", "13", "930", first.line.notes]) expect(card.getByText(value)).toBeTruthy();
+    });
+
     test("hides PO links and detail actions without read permission", () => {
         canRead = false;
         const { container } = renderTable([line(poA, "a1", "Alcohol")]);
 
         expect(screen.getByText("PO-A")).toBeTruthy();
         expect(container.querySelector('a[data-to="/purchase/po/$slug"]')).toBeNull();
-        expect(screen.queryByText("Detail")).toBeNull();
+        expect(screen.queryByRole("link")).toBeNull();
+        vi.stubGlobal("innerWidth", 390);
+        fireEvent(window, new Event("resize"));
+        expect(screen.getByRole("article")).toBeTruthy();
+        expect(screen.queryByRole("link")).toBeNull();
     });
 });
