@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/payment, apps/web/src/test/purchase/paymen
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the changes from dde01c412 to 08663c31d. All 69 payment UI tests passed.
+Re-review: Checked the changes from dde01c412 to 08663c31d. All 69 payment UI tests passed. security-quality: PASS (150 changed files, 1 security scope(s))
 Status: PASS
 
 ## Coverage
