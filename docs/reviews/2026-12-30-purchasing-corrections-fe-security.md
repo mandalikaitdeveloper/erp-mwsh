@@ -1,6 +1,6 @@
 # Purchasing review corrections · Frontend security
 
-Scope: apps/web/src/features/purchase, apps/web/src/components/ui/table/data.tsx, apps/web/src/hooks/use-narrow-viewport.ts
+Scope: apps/web/src/features/purchase, apps/web/src/components/ui/table, apps/web/src/hooks/use-narrow-viewport.ts
 Skill: frontend-security-review
 Findings: F3 obscured the warning for a failed background read. F4 confused an invalid page with an empty inbox.
 Remediation: Show retry below the header. Distinguish an expired page from no approvals.
@@ -27,3 +27,9 @@ Status: PASS
 - API4 Resource consumption — Existing pagination and upload limits remain in place.
 - API9 Inventory — No endpoint changes.
 - API10 Third-party APIs — No new integration.
+
+## Follow-up
+
+The shared pager calls the existing page callback with a valid previous page after the list shrinks.
+Header measurement and mouse compatibility listeners only control focus and scroll. The component removes its listeners on cleanup.
+The changes introduce no new authorization, storage, API or command paths.
