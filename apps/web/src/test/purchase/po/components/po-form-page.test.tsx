@@ -128,9 +128,13 @@ describe("PurchaseOrderFormPage create mode", () => {
     test("AC8: five sections and the actions show on one page with no step control", () => {
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
 
-        for (const title of ["Informasi Supplier", "Item Bahan Baku", "Harga dan Pajak", "Pembayaran dan Pengiriman", "Ringkasan"]) {
+        for (const title of ["Informasi Supplier", "Item PO", "Harga dan Pajak", "Pembayaran dan Pengiriman", "Ringkasan"]) {
             expect(screen.getByRole("heading", { name: title })).toBeDefined();
         }
+        const nav = screen.getByRole("navigation", { name: "Bagian PO" });
+        expect(within(nav).getAllByRole("link")).toHaveLength(5);
+        expect(within(nav).getByRole("link", { name: "Item PO" }).getAttribute("href")).toBe("#po-form-items");
+        expect(screen.getByText("Boleh kosong saat menyimpan draf. Wajib diisi sebelum pengajuan.")).toBeDefined();
         for (const action of ["Batal", "Pratinjau PO", "Buat Draf", "Ajukan Persetujuan"]) {
             expect(screen.getByRole("button", { name: action })).toBeDefined();
         }
@@ -144,7 +148,7 @@ describe("PurchaseOrderFormPage create mode", () => {
         createDraftMock.mockResolvedValue(manualDraft({ items: [], version: 1 }));
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
         await chooseSupplier();
-        // (the row button of an unsaved line is "Keluarkan", ui.md → Item Bahan Baku)
+        // (the row button of an unsaved line is "Keluarkan", ui.md → Item PO)
         fireEvent.click(screen.getByRole("button", { name: /keluarkan baris 1/i }));
         expect(screen.queryByRole("combobox", { name: /^item baris 1$/i })).toBeNull();
 

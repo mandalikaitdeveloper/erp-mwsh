@@ -652,7 +652,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah Baris" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Baris" }));
         await chooseCombobox(/^item baris 2$/i, /RM B/i);
         fireEvent.click(await screen.findByRole("button", { name: /Edit harga baris 2/i }));
 
@@ -663,7 +663,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah Baris" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Baris" }));
         fireEvent.click(await screen.findByRole("button", { name: /Edit harga baris 2/i }));
         await waitFor(() => expect(screen.getAllByLabelText(/^harga(?: satuan| \/ kg)$/i).length).toBeGreaterThan(0));
         fireEvent.change(secondLinePrice(), { target: { value: "777" } });
@@ -676,7 +676,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah Baris" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Baris" }));
         fireEvent.click(await screen.findByRole("button", { name: /Edit harga baris 2/i }));
         await waitFor(() => expect(screen.getAllByLabelText(/^harga(?: satuan| \/ kg)$/i).length).toBeGreaterThan(0));
         // A change to the same string fires no input event, so the user types through another value, as in a real edit.
@@ -1492,7 +1492,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByLabelText("sync value").textContent).toBe("false");
     });
 
-    test("disables the supplier combobox in edit mode but not in create mode", async () => {
+    test("shows the saved supplier as text and allows selection in create mode", async () => {
         const initial: ResponsePurchaseOrderDTO = {
             ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-disabled",
@@ -1551,7 +1551,9 @@ describe("PurchaseOrderEditor", () => {
 
         const { unmount } = render(<PurchaseOrderEditor initial={initial} />, { wrapper });
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^supplier$/i })).toHaveProperty("disabled", true));
+        expect(screen.queryByRole("combobox", { name: /^supplier$/i })).toBeNull();
+        expect(screen.getByText("Supplier A")).toBeDefined();
+        expect(screen.getByText("SUP-A")).toBeDefined();
         unmount();
         render(<PurchaseOrderEditor />, { wrapper });
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalledTimes(2));

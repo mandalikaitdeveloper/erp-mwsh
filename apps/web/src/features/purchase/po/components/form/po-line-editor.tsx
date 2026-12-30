@@ -1,24 +1,22 @@
 import { useState, useEffect, useRef, useContext } from "react";
 import { ItemLabelsContext, itemLabel } from "./po-rm-labels";
-import { Pencil, X } from "lucide-react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
-import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePurchaseOrderItemOptions } from "@/features/purchase/po/use.po";
 import { useDebounce } from "@/shared/hooks";
-import { CURRENCY_SYMBOL, formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
+import { formatCurrencyAmount } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderItemOptionDTO } from "@erp/shared/purchase/po/item-options.schema";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
-import { cn } from "@/lib/utils";
-import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
+import { PoLinePrice } from "./po-line-price";
+import { PoCorrectionChip } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
 import { PoLineAllocationNotes, PoLinePriority } from "./po-line-allocation";
-import { itemQuantityText, lineMasterPrice, linkCurrencyMismatch, unitEquivalenceText, unitOptionLabel } from "./po-editor-defaults";
+import { itemQuantityText, lineMasterPrice, unitEquivalenceText, unitOptionLabel } from "./po-editor-defaults";
 
 // Stable empty list for "no supplier yet" and "no answer yet": `options` is an effect dependency.
 const NO_ITEMS: ResponsePurchaseOrderItemOptionDTO[] = [];
@@ -48,7 +46,6 @@ export function PoLineEditor({
     const unitId = watch(`items.${index}.unit_id`);
     const lineSlug = watch(`items.${index}.item_slug`);
     const storedUnitName = watch(`items.${index}.unit_name`);
-    const pricePending = usePendingCorrection((c) => c.scope === "PO_ITEM" && lineSlug !== undefined && c.anchor_po_item_slug === lineSlug && c.field === "unit_price");
     const orderedQty = watch(`items.${index}.ordered_qty`);
     const allocations = watch(`items.${index}.allocations`);
     const unitPrice = watch(`items.${index}.unit_price`);
@@ -127,8 +124,6 @@ export function PoLineEditor({
         ? { unit_price: selectedItem.master_price, currency: selectedItem.master_currency }
         : undefined;
     const masterPrice = isItemUnit ? lineMasterPrice(masterLink, currency) : null;
-    const linkMismatch = isItemUnit && linkCurrencyMismatch(masterLink, currency);
-    const linkCurrency = masterLink?.currency;
     useEffect(() => {
         setValue(`items.${index}.master_unit_price`, masterPrice, { shouldDirty: false });
     }, [index, masterPrice, setValue]);
@@ -219,8 +214,6 @@ export function PoLineEditor({
     const aboveAllocation = allocatedQty != null && orderedQty.trim() !== "" && Number.isFinite(numericOrderedQty) && numericOrderedQty > allocatedQty;
     const isWorkOrderLine = allocations.length > 0;
     const numericUnitPrice = Number(unitPrice);
-    // An empty price is "not set yet", not zero (a free sample has an explicit "0").
-    const hasUnitPrice = String(unitPrice ?? "").trim() !== "";
     const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
         ? numericOrderedQty * numericUnitPrice
         : 0;
@@ -247,7 +240,6 @@ export function PoLineEditor({
     const subtotalIdrDisplay = exchangeRate && Number.isFinite(exchangeRate)
         ? formatCurrencyAmount(subtotal * exchangeRate, "IDR")
         : null;
-    const priceLabel = unitName ? `Harga / ${unitName}` : "Harga Satuan";
     const startPriceEditing = () => {
         priceEditSnapshotRef.current = {
             unitPrice: getValues(`items.${index}.unit_price`),
@@ -273,9 +265,9 @@ export function PoLineEditor({
     };
 
     return (
-        <article className="flex flex-col gap-4 rounded-md border border-border bg-card p-4" aria-labelledby={`po-line-${index + 1}`}>
+        <article className="flex min-w-0 flex-col gap-3 border-border [&+article]:border-t [&+article]:pt-4" aria-labelledby={`po-line-${index + 1}`}>
             <header className="flex items-center justify-between gap-2">
-                <h3 id={`po-line-${index + 1}`} className="text-sm font-bold text-foreground">Baris {index + 1}</h3>
+                <h3 id={`po-line-${index + 1}`} className="text-sm font-semibold text-foreground">Baris {index + 1}</h3>
                 {onRemove && (
                     <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Keluarkan baris ${index + 1}`}>
                         Keluarkan
@@ -283,8 +275,8 @@ export function PoLineEditor({
                 )}
             </header>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="col-span-full flex flex-col gap-3">
+            <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] [&>*]:min-w-0">
+                <div className="col-span-full flex flex-col gap-3 xl:col-span-1">
                     <EnhancedCreatableCombobox
                         name={`items.${index}.item_id`}
                         label={`Item baris ${index + 1}`}
@@ -300,7 +292,7 @@ export function PoLineEditor({
                     />
                     {/* The combobox renders the item_id error itself. */}
                 </div>
-                <div className="col-span-full sm:col-span-1">
+                <div className="col-span-full md:col-span-1">
                     {/* BR6: the item unit first, then the units of its conversion, each with its factor. */}
                     <SelectForm
                         name={`items.${index}.unit_id`}
@@ -339,83 +331,13 @@ export function PoLineEditor({
                     />
                     <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && lineSlug !== undefined && c.anchor_po_item_slug === lineSlug && c.field === "ordered_qty"} />
                 </div>
-                <div className={cn("flex flex-col gap-3 rounded-md border bg-muted/50 p-3", pricePending ? "border-warning/40" : "border-border")}>
-                    <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && lineSlug !== undefined && c.anchor_po_item_slug === lineSlug && c.field === "unit_price"} />
-                    <div className={isPriceEditing ? undefined : "hidden"}>
-                        <div className="flex flex-col gap-3">
-                            <InputForm
-                                name={`items.${index}.unit_price`}
-                                control={control}
-                                label={priceLabel}
-                                type="number"
-                                step="any"
-                                min="0"
-                                blankNumberValue={null}
-                                numberAsString
-                                suffix={CURRENCY_SYMBOL[currency]}
-                                error={errors?.unit_price}
-                            />
-                            {isItemUnit && masterPrice !== null && (
-                                <p className="text-[11px] text-muted-foreground">Harga master: {formatUnitPrice(Number(masterPrice), currency)} / {unitName}</p>
-                            )}
-                            {isItemUnit && (
-                                <CheckboxForm
-                                    name={`items.${index}.sync_master_price`}
-                                    control={control}
-                                    label={`Sinkron harga master baris ${index + 1}`}
-                                    error={errors?.sync_master_price}
-                                />
-                            )}
-                            {isItemUnit && linkMismatch && (
-                                <p className="text-[11px] text-muted-foreground">
-                                    Harga master memakai {linkCurrency}, berbeda dari PO. Simpan ke harga master (mata uang menjadi {currency}).
-                                </p>
-                            )}
-                            {selectedItem && !isItemUnit && (
-                                <p className="text-[11px] text-muted-foreground">Harga master hanya untuk satuan item ({selectedItem.unit.name}).</p>
-                            )}
-                            {isPriceEditing && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    aria-label={`Batalkan edit harga baris ${index + 1}`}
-                                    onClick={cancelPriceEditing}
-                                    className="self-end text-muted-foreground"
-                                >
-                                    <X className="size-3.5" aria-hidden />
-                                    Batal
-                                </Button>
-                            )}
-                        </div>
-                    </div>
-                    {!isPriceEditing && (
-                        <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="text-[10px] font-extrabold uppercase text-muted-foreground">{priceLabel}</p>
-                                <p className="truncate text-sm font-bold tabular-nums text-foreground">
-                                    {hasUnitPrice && Number.isFinite(numericUnitPrice) ? formatUnitPrice(numericUnitPrice, currency) : "—"}
-                                </p>
-                            </div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={!itemId || !selectedItem}
-                                aria-label={`Edit harga baris ${index + 1}`}
-                                onClick={startPriceEditing}
-                                className="shrink-0 border-info/25 text-info hover:bg-info/10"
-                            >
-                                <Pencil className="size-3.5" aria-hidden />
-                                Edit Harga
-                            </Button>
-                        </div>
-                    )}
-                </div>
-                <div className="col-span-full sm:col-span-1">
+                <PoLinePrice index={index} selectedItem={selectedItem} unitName={unitName} currency={currency}
+                    masterPrice={masterPrice} masterLink={masterLink} isItemUnit={isItemUnit}
+                    isPriceEditing={isPriceEditing} startPriceEditing={startPriceEditing} cancelPriceEditing={cancelPriceEditing} />
+                <div className="col-span-full md:col-span-1">
                     <PoLinePriority index={index} isWorkOrderLine={isWorkOrderLine} />
                 </div>
-                <div className="col-span-full">
+                <div className="col-span-full grid gap-3 empty:hidden md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
                     {/* A server gate error shows the field even when the local hint says no reason is needed (s1-F3). */}
                     {(reasonKind !== null || aboveAllocation || Boolean(errors?.manual_reason)) && (
                         <TextareaForm
@@ -440,7 +362,7 @@ export function PoLineEditor({
                 </div>
             </div>
 
-            <p className="text-right text-xs font-mono text-muted-foreground">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2">≈ {subtotalIdrDisplay}</span>}</p>
+            <p className="text-right text-sm font-medium tabular-nums text-muted-foreground">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2">≈ {subtotalIdrDisplay}</span>}</p>
         </article>
     );
 }

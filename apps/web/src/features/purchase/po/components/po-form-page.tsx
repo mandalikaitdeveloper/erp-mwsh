@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { useSetAtom } from "jotai";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { usePurchaseOrderDetail } from "../use.po";
 import { useUnsavedChangesGuard } from "../use.po-unsaved-guard";
 import { PurchaseOrderEditor } from "./form/po-editor";
 import { PoPriorityBadge } from "./po-priority-badge";
+import { PoDetailNavigation } from "./po-detail-navigation";
 import { PoSourceBadge } from "./po-source-badge";
 import { printPurchaseOrderPreview } from "./po-print";
 import { printFailureMessage } from "@/lib/utils/print-host";
@@ -89,6 +91,14 @@ export function PurchaseOrderFormPage({ slug, category, focus, onFocusHandled }:
     );
 }
 
+const formSections = [
+    { id: "po-form-supplier", label: "Supplier" },
+    { id: "po-form-items", label: "Item PO" },
+    { id: "po-form-pricing", label: "Harga dan Pajak" },
+    { id: "po-form-payment", label: "Pembayaran dan Pengiriman" },
+    { id: "po-form-summary", label: "Ringkasan" },
+];
+
 type FormBodyProps = { initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory; focus?: FocusRequest; onFocusHandled?: () => void };
 
 function FormBody({ initial, category, focus, onFocusHandled }: FormBodyProps) {
@@ -108,24 +118,35 @@ function FormBody({ initial, category, focus, onFocusHandled }: FormBodyProps) {
             : navigate({ to: "/purchase/po", search: { category, status: "DRAFT" } }));
     };
 
+    const requestLeave = () => dirty ? setLeaveAsked(true) : leave();
+
     return (
-        <div className="flex w-full flex-col gap-5">
-            <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-primary">
-                    {saved ? `Draft PO ${saved.po_number ?? saved.slug}` : "PO Baru"}
+        <div className="flex w-full min-w-0 flex-col gap-4">
+            <PoDetailNavigation sections={formSections} identity={<>
+                <Button type="button" variant="ghost" size="icon" className="size-10 text-primary" onClick={requestLeave}
+                    aria-label={saved ? "Kembali ke detail PO" : "Kembali ke daftar draf"}>
+                    <ArrowLeft aria-hidden />
+                </Button>
+                <h1 className="text-base font-semibold tracking-tight [overflow-wrap:anywhere] md:text-xl xl:text-2xl">
+                    {saved ? <><span className="sr-only">Ubah draf </span>{saved.po_number ?? saved.slug.toUpperCase()}</> : "PO Baru"}
                 </h1>
-                <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">Draf</span>
-                <PoSourceBadge source={saved?.source ?? "MANUAL"} />
-                {saved && <PoPriorityBadge summary={saved.priority_summary} />}
-            </div>
-            <p className="text-sm font-semibold text-foreground">Kategori: {PURCHASE_ORDER_CATEGORY_LABELS[category]}</p>
+                <span className="flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-primary before:size-1.5 before:rounded-full before:bg-current">
+                    Draf
+                </span>
+            </>} actions={
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span>Kategori: {PURCHASE_ORDER_CATEGORY_LABELS[category]}</span>
+                    <PoSourceBadge source={saved?.source ?? "MANUAL"} />
+                    {saved && <PoPriorityBadge summary={saved.priority_summary} />}
+                </div>
+            } />
             <PurchaseOrderEditor
                 initial={initial}
                 initialFocus={focus}
                 onInitialFocusDone={onFocusHandled}
                 category={category}
                 onDirtyChange={setDirty}
-                onCancel={() => (dirty ? setLeaveAsked(true) : leave())}
+                onCancel={requestLeave}
                 onPreview={(values, context) => {
                     // BR15: the values on the page print as a draft, saved or not; nothing is written. The print opens in the click task.
                     printPurchaseOrderPreview(values, { ...context, unsaved: dirty || saved === undefined })

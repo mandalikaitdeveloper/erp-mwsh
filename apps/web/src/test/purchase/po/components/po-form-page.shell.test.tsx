@@ -159,6 +159,17 @@ describe("saving and leaving", () => {
         expect(screen.queryByText("Buang perubahan?")).toBeNull();
     });
 
+    test("the header back action shares the discard guard and preserves the edited value", () => {
+        render(<PurchaseOrderFormPage slug="po-a" />);
+        fireEvent.click(screen.getByRole("button", { name: "type" }));
+        fireEvent.click(screen.getByRole("button", { name: "make dirty" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kembali ke detail PO" }));
+        expect(screen.getByText("Buang perubahan?")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(screen.getByLabelText("typed").textContent).toBe("x");
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
     test("confirming the warning lifts the guard and leaves", () => {
         render(<PurchaseOrderFormPage slug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "make dirty" }));

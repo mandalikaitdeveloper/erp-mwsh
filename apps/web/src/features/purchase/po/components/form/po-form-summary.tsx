@@ -16,7 +16,7 @@ type PoFormSummaryProps = {
 };
 
 const Line = ({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) => (
-    <div className={`flex justify-between gap-6 ${strong ? "font-bold text-foreground" : "text-muted-foreground"}`}><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>
+    <div className={`flex flex-wrap justify-between gap-x-4 gap-y-1 py-1 ${strong ? "border-t pt-2 text-base font-semibold text-foreground" : "text-muted-foreground"}`}><dt>{label}</dt><dd className="ml-auto text-right tabular-nums">{value}</dd></div>
 );
 
 /** Section "Ringkasan": subtotal, charges, VAT, total, and the supplier payable, plus the optional change reason of an edit. */
@@ -26,8 +26,8 @@ export function PoFormSummary({ currency, scopes, vat, showReason }: PoFormSumma
     // Charges without the VAT part and without the discount, which has its own line.
     const charges = round2(scopes.total - scopes.netGoods - vat);
     return (
-        <>
-            <dl className="flex max-w-md flex-col gap-1 text-sm">
+        <div className="grid gap-5 md:grid-cols-2">
+            <dl className="flex flex-col gap-1 text-sm">
                 <Line label="Subtotal" value={money(scopes.subtotal)} />
                 {scopes.discount > 0 && <Line label="Diskon" value={`- ${money(scopes.discount)}`} />}
                 <Line label="Biaya" value={money(charges)} />
@@ -36,8 +36,8 @@ export function PoFormSummary({ currency, scopes, vat, showReason }: PoFormSumma
                 <Line label="Tagihan supplier" value={money(scopes.supplierPayable)} />
             </dl>
             {showReason && (
-                <TextareaForm name="change_reason" control={control} label="Alasan Perubahan" placeholder="Opsional..." maxLength={500} />
+                <TextareaForm name="change_reason" control={control} label="Alasan Perubahan" placeholder="Jelaskan alasan perubahan (opsional)" rows={3} maxLength={500} />
             )}
-        </>
+        </div>
     );
 }

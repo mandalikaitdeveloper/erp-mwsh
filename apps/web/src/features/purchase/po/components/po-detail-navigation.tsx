@@ -9,12 +9,13 @@ import type { ObjectPageSectionLink } from "@/components/layout/object-page";
 type Props = {
     sections: readonly ObjectPageSectionLink[];
     identity: ReactNode;
-    actions: ReactNode;
-    total: ReactNode;
-    facts: (more: boolean) => ReactNode;
+    actions?: ReactNode;
+    total?: ReactNode;
+    facts?: (more: boolean) => ReactNode;
 };
 
 export function PoDetailNavigation({ sections, identity, actions, total, facts }: Props) {
+    const editing = !facts;
     const ref = useRef<HTMLElement>(null);
     const [active, setActive] = useState(sections[0]?.id);
     const [compact, setCompact] = useState(false);
@@ -37,7 +38,7 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
         observer?.observe(header);
         function sync() {
             if (!main || !header || !root) return;
-            if (!pinned && !more) {
+            if (!editing && !pinned && !more) {
                 if (main.scrollTop > 112) setCompact(true);
                 else if (main.scrollTop < 12) setCompact(false);
             }
@@ -54,10 +55,10 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
             main?.removeEventListener("scroll", sync);
             observer?.disconnect();
         };
-    }, [sections, pinned, more, compact]);
+    }, [sections, pinned, more, compact, editing]);
 
     function jump(id: string) {
-        if (!pinned) { setCompact(true); setMore(false); }
+        if (!editing && !pinned) { setCompact(true); setMore(false); }
         if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         frame.current = requestAnimationFrame(() => {
             const target = document.getElementById(id);
@@ -65,7 +66,11 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
             if (!target || !main) return;
             target.tabIndex = -1;
             target.focus({ preventScroll: true });
-            target.scrollIntoView({ block: "start" });
+            // Keep the ERP shell still when the form changes sections.
+            if (editing) {
+                const top = target.getBoundingClientRect().top - (ref.current?.getBoundingClientRect().bottom ?? 0);
+                main.scrollBy({ top: top - 16 });
+            } else target.scrollIntoView({ block: "start" });
             selectedTop.current = main.scrollTop;
             setActive(id);
         });
@@ -75,13 +80,13 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
         if (sections.some((section) => section.id === id)) jump(id);
     });
     useLayoutEffect(() => {
-        followHash();
-        window.addEventListener("hashchange", followHash);
+        if (!editing) followHash();
+        if (!editing) window.addEventListener("hashchange", followHash);
         return () => {
             window.removeEventListener("hashchange", followHash);
             if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         };
-    }, []);
+    }, [editing]);
 
     const control = (label: string, icon: ReactNode, onClick: () => void, pressed: boolean, pin = false) => (
         <Tooltip><TooltipTrigger asChild>
@@ -93,14 +98,14 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
     );
     return (
         <header ref={ref} data-compact={compact} className="group/detail sticky -top-4 z-20 -mx-4 -mt-4 border-b bg-card px-4 md:-top-6 md:-mx-6 md:-mt-6 md:px-6 [@media(max-height:500px)]:static">
-            <div className={cn("flex flex-wrap items-center justify-between gap-2 py-3 md:py-4", compact && "md:py-2")}>
+            <div className={cn("flex flex-wrap items-center justify-between gap-2 py-3 md:py-4", (compact || editing) && "md:py-2")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     {identity}
                     {compact && <span className="text-sm font-semibold tabular-nums max-md:hidden">{total}</span>}
                 </div>
                 {actions}
             </div>
-            <div hidden={compact} className="max-h-[40dvh] overflow-y-auto">{facts(more)}</div>
+            {facts && <div hidden={compact} className="max-h-[40dvh] overflow-y-auto">{facts(more)}</div>}
             <nav aria-label="Bagian PO" className="flex items-center gap-1 border-t border-muted">
                 <div className="hidden min-w-0 flex-1 gap-5 overflow-x-auto md:flex xl:gap-7" onKeyDown={(event) => {
                     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -110,7 +115,10 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
                     links[(index + (event.key === "ArrowLeft" ? -1 : 1) + links.length) % links.length]?.focus();
                 }}>
                     {sections.map(({ id, label }) => <a key={id} href={`#${id}`} onClick={(event) => {
-                        if (window.location.hash === `#${id}` && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) jump(id);
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                        // Form sections must not create history entries or trigger the unsaved changes guard.
+                        if (editing) event.preventDefault();
+                        if (editing || window.location.hash === `#${id}`) jump(id);
                     }} aria-current={current?.id === id ? "location" : undefined}
                     className="flex min-h-12 shrink-0 items-center border-b-2 border-transparent text-[13px] font-semibold text-muted-foreground outline-offset-[-3px] hover:text-primary aria-[current]:border-primary aria-[current]:text-primary">{label}</a>)}
                 </div>
@@ -121,16 +129,18 @@ export function PoDetailNavigation({ sections, identity, actions, total, facts }
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" onCloseAutoFocus={(event) => {
-                        if (document.activeElement?.matches("section[id]")) event.preventDefault();
+                        if (document.activeElement?.matches("section[id], [role=region][id]")) event.preventDefault();
                     }}>
-                        {sections.map(({ id, label }) => <DropdownMenuItem key={id} asChild onSelect={() => jump(id)}>
+                        {sections.map(({ id, label }) => editing ?
+                            <DropdownMenuItem key={id} className="min-h-11" onSelect={() => jump(id)} aria-current={current?.id === id ? "location" : undefined}>{label}</DropdownMenuItem> :
+                            <DropdownMenuItem key={id} asChild onSelect={() => jump(id)}>
                             <a href={`#${id}`} className="min-h-11" aria-current={current?.id === id ? "location" : undefined}>{label}</a>
                         </DropdownMenuItem>)}
                     </DropdownMenuContent>
                 </DropdownMenu>
-                {control("Informasi PO", <Info aria-hidden />, () => { setMore(!more); setCompact(false); }, more)}
-                {!compact && control(pinned ? "Lepas sematan" : "Sematkan ringkasan", pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />, () => setPinned(!pinned), pinned, true)}
-                {control(compact ? "Tampilkan ringkasan" : "Ringkas header", compact ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />, () => {
+                {!editing && control("Informasi PO", <Info aria-hidden />, () => { setMore(!more); setCompact(false); }, more)}
+                {!editing && !compact && control(pinned ? "Lepas sematan" : "Sematkan ringkasan", pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />, () => setPinned(!pinned), pinned, true)}
+                {!editing && control(compact ? "Tampilkan ringkasan" : "Ringkas header", compact ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />, () => {
                     setCompact(!compact); setMore(false); setPinned(false);
                 }, !compact)}
             </nav>
