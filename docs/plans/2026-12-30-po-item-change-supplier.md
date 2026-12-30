@@ -55,9 +55,18 @@ Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <co
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-opus-5-6 | 8c85deb84 → 28d918c71 | `vitest --config vitest.ui.config.ts src/test/purchase/po` (4 shards) | 0 | RED: no column "Aksi"; GREEN: 7 new cases. The first version failed one existing link test, so the item name moved from `aria-label` to `sr-only` text; no lesson |
+| build | T2 | claude:claude-opus-5-6 | 28d918c71 → f3d1da292 | same | 0 | RED: move text not found; GREEN: 1 new case; the empty-state case is unchanged |
+| security | T1, T2 | claude:claude-opus-5-6 | f3d1da292 → 84571c2df | `bun run check:security` | 0 | PASS, no finding: `docs/reviews/2026-12-30-po-item-change-supplier-fe-security.md` |
+| self-review FE | T1, T2 | claude:claude-opus-5-6 | 84571c2df | `frontend-security-review` checklist | 0 | No finding |
+| verify | all | claude:claude-opus-5-6 | 84571c2df | `frontend-verify`: conventions, arch, typecheck, test:logic, test:ui (4 shards), greps, parity | 0 | logic 8263 pass, 6 skipped (existing); UI 8035 pass; 0 convention errors |
 
 ## Record
 
 QA report: n/a — Fast tier
 
-Lessons: PENDING
+Verify output: see the ledger. Build step skipped: no route, config, or dependency change.
+
+Browser verification: PENDING (asked at the end stop)
+
+Lessons: none — no incident with a new rule
