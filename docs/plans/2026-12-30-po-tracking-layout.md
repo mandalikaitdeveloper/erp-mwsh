@@ -46,6 +46,13 @@ Reuse the approved PO layout and ERP tokens. Follow SAP Fiori List Report, Objec
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | T1 | codex:gpt-6 | 0b4175d407 | bun run --cwd apps/web test:ui src/test/purchase/tracking/ --maxWorkers=2 | 0 | All 632 tracking tests passed before the layout change. |
+| implementation | T1 | codex:gpt-6 | 0b4175d407 → 3d1f9fd0a8 | bun run --cwd apps/web test:ui tracking-list.test.tsx tracking-open-list tracking-production-list tracking-history-list --maxWorkers=2 | 0 | 105 tests passed. The seven open filters fit at 1280 and 1440 px. |
+| implementation | T2 | codex:gpt-6 | 3d1f9fd0a8 → 00ee758d73 | bun run --cwd apps/web test:ui src/test/purchase/tracking/ --maxWorkers=2 | 0 | Five assertions failed before the responsive changes. All 636 tests passed after them. |
+| visual | T2 | codex:gpt-6 | 00ee758d73 → 292c0ab49c | Chromium with local query fixtures | 0 | The longest filter label wrapped at 1400 px. Adjusted the breakpoint and verified 18 widths from 320 to 1536 px. |
+| self-review FE | T3 | codex:gpt-6 | 292c0ab49c | Chromium with local query fixtures | 0 | Checked pinned columns, keyboard, touch, search, reset, Back and resize. Loaded 100 cards and then 150 table rows. |
+| security | T3 | codex:gpt-6 | 292c0ab49c → eda933c5f3 | bun run check:security | 0 | security-quality: PASS (33 changed files, 1 security scope(s)) |
+| verification | T3 | codex:gpt-6 | 292c0ab49c | bun run --cwd apps/web test:ui --maxWorkers=2 | 0 | All 7,958 tests in 529 files passed. Host load at start was 12.39, 7.92 and 7.12. |
 
 ## Record
 
@@ -58,3 +65,18 @@ Desktop shows all seven filters at 1280 and 1440 px. Narrow screens allow horizo
 Use warning, destructive and success colors for upcoming ETA, overdue and completed counts. Keep labels visible.
 Production totals remain read-only. History retains its status selector. Mockup destinations are placeholders.
 Staging c1a997f0fd merged cleanly at 15bbeb7d7b. Tracking components and shared table files did not change.
+
+The open table retains all 16 fields. The new default order puts ETA, status and indicators before quantities.
+The mobile date control expands the remaining facts. The existing action checks and destinations apply to both layouts.
+The action button now receives the route link directly. This lets the shared button apply its styles to the link.
+The local preview contains 15 matched pairs across three tabs and five widths. Screenshots stay outside the repository.
+Desktop captures reserve 256 px for navigation. No live data, writes or physical device tests.
+
+The web gate reported zero convention errors and six existing warnings. All 13 architecture tests and TypeScript passed.
+The logic suite passed 8,257 tests. Six existing skips matched the baseline.
+The last breakpoint adjustment changed only CSS classes during the gate. The full UI suite ran after that adjustment.
+The final convention and architecture checks returned the same results.
+The route tree stayed clean. Routes, dependencies and build configuration did not change.
+Strict parity and frontend grep checks passed. No new issue or push.
+
+Lessons: none — no new project rule.
