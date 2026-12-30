@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, Info, RefreshCw } from "lucide-react";
+import { ArrowLeft, CircleAlert, Info, RefreshCw } from "lucide-react";
 import type {
     ResponsePurchaseTrackingDetailDTO,
     ResponsePurchaseTrackingBatchDTO,
@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
-import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection } from "@/components/layout/object-page";
+import { PoDetailNavigation } from "@/features/purchase/po/components/po-detail-navigation";
+import { type ObjectPageHeaderProps, ObjectPageSection } from "@/components/layout/object-page";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
 import { trackingItemLabel } from "../tracking-item-display";
@@ -66,9 +67,37 @@ const ACTIVE_PO_STATUSES: readonly ResponsePurchaseTrackingDetailDTO["status"][]
  * otherwise (ui.md → Screen flow S3). PO Delivery returns to its own list.
  */
 function BackToList({ view, listSearch, deliverySearch, status }: BackToListProps) {
-    if (view === "delivery") return <Link to="/purchase/delivery" search={deliverySearch}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
     const search: TrackingListSearch = listSearch.tab === undefined ? { ...listSearch, tab: ACTIVE_PO_STATUSES.includes(status) ? "production" : "history" } : listSearch;
-    return <Link to="/purchase/tracking" search={search}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
+    const content = (
+        <>
+            <ArrowLeft className="size-5" aria-hidden="true" />
+            <span className="sr-only">Kembali ke Daftar</span>
+        </>
+    );
+    const className = "inline-flex size-11 shrink-0 items-center justify-center text-primary lg:h-9 lg:w-7";
+    return view === "delivery"
+        ? <Link to="/purchase/delivery" search={deliverySearch} className={className}>{content}</Link>
+        : <Link to="/purchase/tracking" search={search} className={className}>{content}</Link>;
+}
+
+function TrackingHeader({ backLink, title, titleProps, statuses, subtitle, note, sections = [], navigationLabel }: ObjectPageHeaderProps) {
+    return (
+        <PoDetailNavigation
+            navigationLabel={navigationLabel}
+            sections={sections}
+            identity={
+                <>
+                    {backLink}
+                    <h1 {...titleProps} className="min-w-0 text-lg font-semibold tracking-tight outline-none [overflow-wrap:anywhere] md:text-xl xl:text-2xl">{title}</h1>
+                    <div className="flex flex-wrap items-center gap-1.5 [&_span.rounded-full]:text-[11px] [&_span.rounded-full]:font-medium [&_span.rounded-full]:normal-case [&_span.rounded-full]:tracking-normal">
+                        {statuses}
+                    </div>
+                    <p className="w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">{subtitle}</p>
+                    {note}
+                </>
+            }
+        />
+    );
 }
 
 type DetailBodyProps = {
@@ -142,11 +171,11 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
     };
 
     return (
-        <div className="flex w-full flex-col gap-5">
+        <div className="flex w-full min-w-0 flex-col gap-4 [&>section]:min-w-0">
             {refreshFailed && !savedRefreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
             {view === "delivery" && pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
-            <ObjectPageHeader
+            <TrackingHeader
                 backLink={<BackToList view={view} listSearch={listSearch} deliverySearch={deliverySearch} status={detail.status} />}
                 title={detail.po_number ?? detail.slug}
                 titleProps={{ tabIndex: -1, "data-tracking-focus-fallback": true }}

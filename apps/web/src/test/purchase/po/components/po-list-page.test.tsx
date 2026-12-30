@@ -102,6 +102,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("five tabs and no Kebutuhan WO (BR1, BR2, AC1)", () => {
+    test("the filter bar shows the server total once beside the column settings", () => {
+        renderList({ tab: "draft" });
+        const bar = screen.getByLabelText("Cari Draf PO").closest("[data-filter-bar]")!;
+        expect(bar.textContent).toContain("PO (10)");
+        expect(bar.contains(screen.getByRole("button", { name: "Kolom" }))).toBe(true);
+        expect(screen.getAllByRole("heading", { name: "PO (10)" })).toHaveLength(1);
+    });
+
+    test("an empty filtered list resets the toolbar count", () => {
+        mockEmpty = true;
+        renderList({ tab: "draft", search: "missing" });
+        expect(screen.getByRole("heading", { name: "PO (0)" })).toBeDefined();
+        expect(screen.getByText("Tidak ada PO yang cocok")).toBeDefined();
+    });
+
     test("lists the five tabs in purchase flow order", () => {
         renderList({});
         expect(tabNames()).toEqual(["Draft", "Waiting Approval", "Revision", "Ordered", "Cancelled"]);
@@ -421,6 +436,7 @@ describe("per-item view rows and count", () => {
         renderList({ tab: "ordered" });
         fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
         expect(screen.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
+        expect(screen.getByRole("heading", { name: "Item PO (1)" })).toBeDefined();
         const count = screen.getByText((_, element) => element?.textContent === "Menampilkan 1 dari 1", { selector: "p" });
         expect(count.getAttribute("aria-live")).toBe("polite");
     });
@@ -438,8 +454,9 @@ describe("per-item view rows and count", () => {
         expect(active.className.split(/\s+/)).toContain("bg-primary");
         const group = screen.getByRole("group", { name: /tampilan daftar/i });
         expect(group.className).toContain("pointer-coarse:h-11");
-        const radio = screen.getByRole("radio", { name: "Dipesan" }).closest("label");
-        expect(radio?.className).toContain("pointer-coarse:h-11");
+        const status = screen.getByRole("combobox", { name: "Status penerimaan" });
+        expect(status.textContent).toBe("Dipesan");
+        expect(status.className).toContain("pointer-coarse:data-[size=default]:h-11");
     });
 
     test("lifecycle view controls are in the filter bar", () => {
@@ -467,12 +484,17 @@ describe("per-item view rows and count", () => {
         }
     });
 
-    test("Ordered lets the buyer pick one of three statuses for the per-item query, without Semua", () => {
+    test("Ordered lets the buyer pick one of three statuses for the per-item query, without Semua", async () => {
         renderList({ status: "PARTIALLY_RECEIVED" });
         fireEvent.click(screen.getByRole("button", { name: /per item/i }));
         expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "PARTIALLY_RECEIVED" });
         expect(screen.queryByRole("radio", { name: "Semua" })).toBeNull();
-        fireEvent.click(screen.getByRole("radio", { name: "Dipesan" }));
+        const status = screen.getByRole("combobox", { name: "Status penerimaan" });
+        expect(status.textContent).toBe("Sebagian Diterima");
+        fireEvent.keyDown(status, { key: "Enter" });
+        const options = await screen.findAllByRole("option");
+        expect(options.map((option) => option.textContent)).toEqual(["Dipesan", "Sebagian Diterima", "Diterima"]);
+        fireEvent.keyDown(options[0], { key: "Enter" });
         expect(patchSearchMock).toHaveBeenCalledWith({ tab: "ordered", status: "ORDERED", scope: undefined });
     });
 
@@ -487,6 +509,8 @@ describe("per-item view rows and count", () => {
         cleanup();
         renderList({ tab: "cancelled" });
         fireEvent.click(screen.getByRole("button", { name: /per item/i }));
+        expect(screen.queryByRole("combobox", { name: "Status penerimaan" })).toBeNull();
+        expect(screen.getByRole("heading", { name: "Item PO (0)" })).toBeDefined();
         expect(screen.getByText("Belum ada item PO berstatus Dibatalkan")).toBeDefined();
     });
 });

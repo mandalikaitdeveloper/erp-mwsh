@@ -44,6 +44,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 vi.mock("jotai", async (importOriginal) => ({ ...(await importOriginal<typeof import("jotai")>()), useSetAtom: () => vi.fn() }));
 vi.mock("@/features/purchase/po/components/po-print", () => ({ printPurchaseOrder: vi.fn() }));
 
+import { scrollToApproval } from "@/features/purchase/po/components/po-blocker-strip";
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -64,16 +65,30 @@ beforeEach(() => {
 });
 
 describe("PO detail blocker action links", () => {
-    test("a DRAFT with ETA_MISSING shows 'Isi ETA' as a link to the edit route with focus=FILL_ETA", () => {
+    test("the compact requirements target shipping and terms only for draft editors", () => {
+        const po = draft({ blockers: [
+            { cause: "ETA_MISSING", owners: ["PURCHASE_STAFF"], action: "FILL_ETA", item_slugs: [] },
+            { cause: "PAYMENT_TERMS_INVALID", owners: ["PURCHASE_STAFF"], action: "SET_PAYMENT_TERMS", item_slugs: [] },
+        ] });
+        const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(searchOf(screen.getByRole("link", { name: "Lengkapi Draf" }))).toEqual({ edit: "po-charges", focus: "FILL_ETA" });
+        expect(searchOf(screen.getByRole("link", { name: "Atur Termin" }))).toEqual({ edit: "po-charges", focus: "SET_PAYMENT_TERMS" });
+        heldPermissions.delete("purchase:po:local:write");
+        rerender(<PurchaseOrderDetail po={po} />);
+        expect(screen.queryByRole("link", { name: "Lengkapi Draf" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Atur Termin" })).toBeNull();
+    });
+
+    test("a DRAFT with ETA_MISSING shows 'Isi ETA' as a link to detail edit mode with focus=FILL_ETA", () => {
         render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "ETA_MISSING", owners: ["PURCHASE_STAFF"], action: "FILL_ETA", item_slugs: [] }] })} />, { wrapper });
         const link = screen.getByRole("link", { name: "Isi ETA" });
-        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug/edit");
-        expect(searchOf(link)).toEqual({ focus: "FILL_ETA" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug");
+        expect(searchOf(link)).toEqual({ edit: "po-charges", focus: "FILL_ETA" });
     });
 
     test("a line cause carries the first slug as line", () => {
         render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "LINES_INCOMPLETE", owners: ["PURCHASE_STAFF"], action: "COMPLETE_LINES", item_slugs: ["poi-rm-a", "poi-b"] }] })} />, { wrapper });
-        expect(searchOf(screen.getByRole("link", { name: "Lengkapi qty dan harga baris" }))).toEqual({ focus: "COMPLETE_LINES", line: "poi-rm-a" });
+        expect(searchOf(screen.getByRole("link", { name: "Lengkapi qty dan harga baris" }))).toEqual({ edit: "po-lines", focus: "COMPLETE_LINES", line: "poi-rm-a" });
     });
 
     // PU2 T17 (ui.md → PO detail, AC7): the action of SUPPLIER_INACTIVE is the link to the Ganti Supplier page.
@@ -99,7 +114,15 @@ describe("PO detail blocker action links", () => {
         expect(screen.getByText(/Aksi: Isi ETA/)).toBeDefined();
     });
 
-    test("VIEW_APPROVAL on a PENDING_APPROVAL detail scrolls to the section Persetujuan", () => {
+    test("VIEW_APPROVAL keeps the approval history target when decisions exist", () => {
+        render(<><section id="po-approval-progress" /><section id="po-approval"><h2>Riwayat Persetujuan</h2></section></>);
+        const history = document.getElementById("po-approval")!;
+        history.scrollIntoView = vi.fn();
+        scrollToApproval();
+        expect(history.scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    test("VIEW_APPROVAL targets progress when no approval history exists", () => {
         const scrollIntoView = vi.fn();
         const original = HTMLElement.prototype.scrollIntoView;
         HTMLElement.prototype.scrollIntoView = scrollIntoView;
@@ -110,7 +133,7 @@ describe("PO detail blocker action links", () => {
             })} />, { wrapper });
             fireEvent.click(screen.getByRole("button", { name: "Lihat persetujuan" }));
             expect(scrollIntoView).toHaveBeenCalledTimes(1);
-            expect((scrollIntoView.mock.contexts[0] as HTMLElement).id).toBe("po-approval");
+            expect((scrollIntoView.mock.contexts[0] as HTMLElement).id).toBe("po-approval-progress");
         } finally {
             HTMLElement.prototype.scrollIntoView = original;
         }
@@ -124,6 +147,7 @@ describe("PO detail act-as (ui.md: Ajukan Persetujuan hidden under act-as, BR12)
         getDefaultStore().set(actAsTokenAtom, "act-as-token");
         render(<PurchaseOrderDetail po={draft({ blockers: [] })} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Ajukan Persetujuan" })).toBeNull();
+        expect(screen.queryByText("Draf siap diajukan")).toBeNull();
         expect(screen.getByRole("button", { name: "Ubah Draf" })).toBeDefined();
     });
 

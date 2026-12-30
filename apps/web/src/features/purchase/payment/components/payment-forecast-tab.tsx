@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { CircleAlert, RefreshCw } from "lucide-react";
+import { ChevronRight, CircleAlert, RefreshCw } from "lucide-react";
 import type { PurchasePaymentAmountDTO, PurchasePaymentTermAmountDTO, QueryPurchasePaymentForecastDTO } from "@erp/shared/purchase/payment/payment.schema";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,10 +30,10 @@ function monthOptions(current: string, selected: string): string[] {
 
 /** One line per currency, never added (BR6); no value shows Rp0. */
 function AmountLines({ value }: { value: PurchasePaymentAmountDTO }) {
-    if (value.lines.length === 0) return <span className="text-sm">Rp0</span>;
+    if (value.lines.length === 0) return <span className="text-xs">Rp0</span>;
     return (
-        <div className="flex flex-col">
-            {value.lines.map((line) => <span key={line.currency} className="text-sm">{formatCurrencyAmount(line.amount, line.currency)}</span>)}
+        <div className="ml-auto flex max-w-56 flex-col gap-1">
+            {value.lines.map((line) => <span key={line.currency} data-currency={line.currency} className="flex justify-between gap-2 text-xs before:font-normal before:text-muted-foreground before:content-[attr(data-currency)]">{formatCurrencyAmount(line.amount, line.currency)}</span>)}
         </div>
     );
 }
@@ -46,13 +46,21 @@ function ForecastRow({ label, value, onSelect, emphasis = false }: {
     emphasis?: boolean;
 }) {
     return (
-        <TableRow className={emphasis ? "bg-muted/50 font-bold" : undefined}>
+        <TableRow className={`max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:px-3 max-sm:py-2 ${emphasis ? "bg-muted/50 font-bold" : ""}`}>
             <TableCell>
-                {onSelect === undefined ? <span className="text-sm font-bold">{label}</span> : <Button variant="link" className="h-auto p-0 text-sm font-bold" onClick={onSelect}>{label}</Button>}
+                {onSelect === undefined ? <strong>{label}</strong> : (
+                    <Button variant="link" className="h-11 whitespace-normal p-0 text-left text-[13px] font-semibold lg:h-9" onClick={onSelect}>
+                        {label}<ChevronRight aria-hidden="true" />
+                    </Button>
+                )}
             </TableCell>
-            <TableCell className="text-right tabular-nums">{value.term_count}</TableCell>
-            <TableCell className="text-right tabular-nums"><AmountLines value={value} /></TableCell>
-            <TableCell className="text-right tabular-nums"><span className="text-sm">{formatIdr(value.amount_idr)}</span></TableCell>
+            <TableCell className="text-right tabular-nums max-sm:after:content-['_termin']">{value.term_count}</TableCell>
+            <TableCell className="text-right tabular-nums max-sm:col-span-2 max-sm:border-t max-sm:[&>div]:max-w-none">
+                <AmountLines value={value} />
+            </TableCell>
+            <TableCell className="text-right font-semibold tabular-nums max-sm:col-span-2 max-sm:flex max-sm:justify-between max-sm:gap-2 max-sm:before:font-normal max-sm:before:text-muted-foreground max-sm:before:content-['Ekuivalen_IDR']">
+                <span>{formatIdr(value.amount_idr)}</span>
+            </TableCell>
         </TableRow>
     );
 }
@@ -79,11 +87,12 @@ export function PaymentForecastTab({ query, onMonthChange, onSelectOverdue, onSe
     const data = forecast.data;
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-                <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Bulan</span>
+        <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2 bg-card px-3 py-2">
+                <h2 className="mr-auto text-sm font-bold max-sm:w-full">Forecast Pembayaran</h2>
+                <span className="text-xs font-medium text-muted-foreground">Bulan</span>
                 <Select value={month} onValueChange={onMonthChange}>
-                    <SelectTrigger aria-label="Bulan" className="h-9 w-full bg-card text-xs sm:w-48"><SelectValue>{paymentMonthLabel(month)}</SelectValue></SelectTrigger>
+                    <SelectTrigger aria-label="Bulan" className="min-h-11 grow bg-card text-xs sm:w-48 sm:grow-0 lg:min-h-9"><SelectValue>{paymentMonthLabel(month)}</SelectValue></SelectTrigger>
                     <SelectContent>
                         {options.map((value) => <SelectItem key={value} value={value}>{paymentMonthLabel(value)}</SelectItem>)}
                     </SelectContent>
@@ -94,7 +103,7 @@ export function PaymentForecastTab({ query, onMonthChange, onSelectOverdue, onSe
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                     <div className="flex flex-col items-start gap-2">
-                        <p className="text-sm font-bold">Forecast pembayaran gagal dimuat.</p>
+                        <p className="text-xs font-bold">Forecast pembayaran gagal dimuat.</p>
                         <Button variant="outline" size="sm" disabled={forecast.isFetching} onClick={() => { void forecast.refetch(); }}>
                             <RefreshCw className={`size-4 ${forecast.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />Muat Ulang
                         </Button>
@@ -106,24 +115,26 @@ export function PaymentForecastTab({ query, onMonthChange, onSelectOverdue, onSe
                 </div>
             ) : (
                 <>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Periode</TableHead>
-                                <TableHead className="text-right">Jumlah Termin</TableHead>
-                                <TableHead className="text-right">Nominal per Mata Uang</TableHead>
-                                <TableHead className="text-right">Ekuivalen IDR</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {data.overdue !== null && <ForecastRow label="Lewat Jatuh Tempo" value={data.overdue} onSelect={onSelectOverdue} />}
-                            {data.periods.map((period) => (
-                                <ForecastRow key={period.from} label={`${period.start_day}–${period.end_day}`} value={period} onSelect={() => onSelectPeriod(period.from, period.to)} />
-                            ))}
-                            <ForecastRow label="Total" value={data.total} emphasis />
-                        </TableBody>
-                    </Table>
-                    {data.total.term_count === 0 && <p className="text-sm text-muted-foreground">Tidak ada termin belum lunas di bulan ini.</p>}
+                    <div className="overflow-hidden rounded border bg-card">
+                        <Table className="max-sm:block [&_td]:py-2 [&_td]:text-xs max-sm:[&_td]:whitespace-normal max-sm:[&_td]:px-0 max-sm:[&_td]:py-1 max-sm:[&_td]:[overflow-wrap:anywhere] [&_th]:whitespace-normal">
+                            <TableHeader className="max-sm:sr-only">
+                                <TableRow>
+                                    <TableHead>Periode</TableHead>
+                                    <TableHead className="text-right">Jumlah Termin</TableHead>
+                                    <TableHead className="text-right">Nominal per Mata Uang</TableHead>
+                                    <TableHead className="text-right">Ekuivalen IDR</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody className="max-sm:block">
+                                {data.overdue !== null && <ForecastRow label="Lewat Jatuh Tempo" value={data.overdue} onSelect={onSelectOverdue} />}
+                                {data.periods.map((period) => (
+                                    <ForecastRow key={period.from} label={`${period.start_day}–${period.end_day}`} value={period} onSelect={() => onSelectPeriod(period.from, period.to)} />
+                                ))}
+                                <ForecastRow label="Total" value={data.total} emphasis />
+                            </TableBody>
+                        </Table>
+                    </div>
+                    {data.total.term_count === 0 && <p className="text-xs text-muted-foreground">Tidak ada termin belum lunas di bulan ini.</p>}
                 </>
             )}
         </div>

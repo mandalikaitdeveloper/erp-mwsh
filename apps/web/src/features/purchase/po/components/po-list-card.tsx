@@ -1,8 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Eye } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { PurchaseOrderListDetailLink } from "./po-list-detail-link";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
+import { cn, CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoSourceBadge } from "./po-source-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
@@ -10,7 +9,7 @@ import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoListNumberLabel } from "../po-number-label";
+import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 /**
@@ -25,84 +24,69 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
 }) {
     const { hasAll } = usePermissions();
     const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
+    const label = formatPoNumberLabel(po);
     return (
-        <article className="rounded-md border border-border bg-card p-4 shadow-none">
-            <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                    {onSelectedChange && (
+        <article className={cn("min-w-0 rounded-md border bg-card px-3 pb-3 pt-1 sm:px-4", selected && "border-primary bg-muted")}>
+            <div className="flex min-h-11 items-center gap-2">
+                {onSelectedChange && (
+                    <label className="-mx-2 flex size-11 shrink-0 cursor-pointer items-center justify-center">
                         <Checkbox
                             checked={selected}
                             onCheckedChange={(checked) => onSelectedChange(checked === true)}
-                            aria-label={po.po_number ? `Pilih ${po.po_number}` : `Pilih ${formatPoListNumberLabel(po)} ${po.supplier.name}`}
+                            aria-label={po.po_number ? `Pilih ${label}` : `Pilih ${label} ${po.supplier.name}`}
                         />
-                    )}
-                    {canRead ? <Link
+                    </label>
+                )}
+                {canRead && (
+                    <Link
                         to="/purchase/po/$slug"
                         params={{ slug: po.slug }}
-                        className="font-mono text-sm font-bold text-info hover:underline"
+                        className="flex min-h-11 min-w-0 items-center text-xs font-bold uppercase text-info hover:underline [overflow-wrap:anywhere] sm:text-sm"
                     >
-                        {formatPoListNumberLabel(po)}
-                    </Link> : null}
-                    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase text-muted-foreground">
-                        {CURRENCY_SYMBOL[po.currency]}
-                    </span>
+                        {label}
+                    </Link>
+                )}
+                <div className="ml-auto flex shrink-0 items-center">
+                    <PurchaseOrderStatusBadge status={po.status} />
+                    {canRead && <div className="-mr-3"><PurchaseOrderListDetailLink po={po} /></div>}
                 </div>
-                <PurchaseOrderStatusBadge status={po.status} />
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <PoSourceBadge source={po.source} />
-                <PoPriorityBadge summary={po.priority_summary} />
+            <div className="flex flex-wrap items-center justify-between gap-2 [overflow-wrap:anywhere]">
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold">{po.supplier.name}</p>
+                    {po.supplier.code && <p className="text-xs text-muted-foreground">{po.supplier.code}</p>}
+                </div>
+                <div className="text-right">
+                    <p className="text-xs font-medium text-muted-foreground">Qty pesan</p>
+                    <p className="font-bold tabular-nums">{formatQuantity(po.ordered_qty)}</p>
+                </div>
             </div>
-            <div className="mt-1.5 empty:hidden"><PurchaseOrderRowState po={po} /></div>
-            <p className="mt-1 text-sm font-bold text-foreground">{po.supplier.name}</p>
-            {po.supplier.code && (
-                <p className="text-[9px] text-muted-foreground">{po.supplier.code}</p>
-            )}
-            <p className="mt-1 text-[9px] text-muted-foreground font-semibold">
-                {new Date(po.po_date).toLocaleDateString("id-ID")} · {po.item_count} item
-            </p>
+            <div className="mt-2 empty:hidden"><PurchaseOrderRowState po={po} /></div>
+            <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-3 max-sm:[&_[data-slot=badge]]:text-[11px]">
+                    <span className="w-full text-xs text-muted-foreground sm:w-auto">{formatCalendarDate(new Date(po.po_date))}</span>
+                    <PoSourceBadge source={po.source} />
+                    <PoPriorityBadge summary={po.priority_summary} />
+                </div>
+                {canRead && <div className="shrink-0 [&_button]:h-11"><PurchaseOrderItemsDialog po={po} /></div>}
+            </div>
             {showEstimate && (
-                <p className="mt-1 text-[9px] font-semibold text-muted-foreground">
+                <p className="mt-2 text-xs text-muted-foreground">
                     <span>Estimasi Selesai</span>{" "}
                     {po.estimated_completion_date == null ? "LT belum diisi" : formatCalendarDate(po.estimated_completion_date)}
                 </p>
             )}
-            {canRead && <div className="mt-2"><PurchaseOrderItemsDialog po={po} /></div>}
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-md border border-border bg-muted/40 p-2">
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Qty Pesan</dt>
-                    <dd className="font-mono text-sm font-bold text-foreground">{formatQuantity(po.ordered_qty)}</dd>
+            {po.status !== "DRAFT" && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs tabular-nums">
+                    <span>Diterima <b>{formatQuantity(po.net_received_qty)}</b></span>
+                    <span>Open <b>{formatQuantity(po.open_qty)}</b></span>
+                    <div className="ml-auto text-right">
+                        <span className="mr-1 text-muted-foreground">{CURRENCY_SYMBOL[po.currency]}</span>
+                        <b>{formatCurrencyAmount(po.total_amount, po.currency)}</b>
+                        {po.currency !== "IDR" && <p className="text-muted-foreground">{formatIdr(po.total_amount_idr)}</p>}
+                    </div>
                 </div>
-                <div className="rounded-md border border-border bg-muted/40 p-2">
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Diterima</dt>
-                    <dd className="font-mono text-sm font-bold text-foreground">{po.net_received_qty}</dd>
-                </div>
-                <div className="rounded-md border border-info/25 bg-info/10 p-2">
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-info">Open</dt>
-                    <dd className="font-mono text-sm font-bold text-info">{formatQuantity(po.open_qty)}</dd>
-                </div>
-            </dl>
-            <div className="mt-3 flex items-center justify-between gap-2 pt-3 border-t border-border">
-                <div>
-                    <span className="font-mono text-sm font-bold text-foreground">
-                        {formatCurrencyAmount(po.total_amount, po.currency)}
-                    </span>
-                    {po.currency !== "IDR" && (
-                        <span className="block text-[10px] text-muted-foreground">
-                            {formatIdr(po.total_amount_idr)}
-                        </span>
-                    )}
-                </div>
-                {canRead ? <Link to="/purchase/po/$slug" params={{ slug: po.slug }}>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
-                    >
-                        <Eye className="h-3.5 w-3.5 mr-1" /> Detail
-                    </Button>
-                </Link> : null}
-            </div>
+            )}
         </article>
     );
 }

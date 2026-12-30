@@ -430,10 +430,10 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={correctedPo} />, { wrapper });
 
         const correctionHeading = screen.getByText("Koreksi PO · Pengajuan #1");
-        const lineHeading = screen.getAllByText("Baris PO")
+        const lineHeading = screen.getAllByText("Item PO")
             .find((element) => element.getAttribute("data-slot") === "card-title");
         expect(lineHeading).toBeDefined();
-        if (!lineHeading) throw new Error("Baris PO heading tidak ditemukan");
+        if (!lineHeading) throw new Error("Item PO heading tidak ditemukan");
         expect(correctionHeading.compareDocumentPosition(lineHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getAllByText("Qty harus mengikuti kebutuhan terbaru")).toHaveLength(2);
         expect(screen.getAllByText("RM-1 · Bahan Uji").length).toBeGreaterThan(0);
@@ -460,7 +460,7 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Status")).toBeDefined();
         expect(screen.getByText("Cancelled At")).toBeDefined();
         expect(screen.getAllByText("-")).toHaveLength(1);
-        expect(screen.queryByText("Baris PO")).toBeNull();
+        expect(screen.queryByText("Item PO")).toBeNull();
         expect(screen.queryByText("Riwayat Penerimaan")).toBeNull();
         expect(screen.queryByText("Riwayat")).toBeNull();
         // ui.md primary-actions table: Cetak PDF is the primary action of a cancelled PO.
@@ -483,6 +483,7 @@ describe("PurchaseOrderDetail", () => {
             })),
         };
         render(<PurchaseOrderDetail po={coveredPo} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
 
         const table = screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" });
         expect(within(table).getByRole("columnheader", { name: "Qty Kurang" })).toBeDefined();
@@ -504,6 +505,7 @@ describe("PurchaseOrderDetail", () => {
             ],
         };
         render(<PurchaseOrderDetail po={mixedArrivalPo} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
 
         const table = screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" });
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
@@ -525,6 +527,7 @@ describe("PurchaseOrderDetail", () => {
             charge_discount: { amount: 100, amount_idr: 100 },
         };
         render(<PurchaseOrderDetail po={discountPo} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
         const table = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" }));
         const discountRow = table.getByText("Diskon supplier").closest("tr")!;
         expect(within(discountRow).getByText("− Rp100")).toBeDefined();
@@ -553,6 +556,7 @@ describe("PurchaseOrderDetail", () => {
         };
 
         render(<PurchaseOrderDetail po={usdPo} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
 
         expect(screen.getByText("Currency").nextSibling?.textContent).toBe("$");
         expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp16.250");
@@ -585,6 +589,7 @@ describe("PurchaseOrderDetail", () => {
 
     test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
 
         expect(screen.getByText("Currency").nextSibling?.textContent).toBe("Rp");
         expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("1");
@@ -733,6 +738,7 @@ describe("PurchaseOrderDetail", () => {
             recommendation_lines: { "item-1": { priority: "PRIORITY" as const, source_units: [{ label: "FFO Januari 2027", work_order_ids: [7] }] } },
         };
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Rincian" }));
         expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
         expect(screen.getByText("FFO Januari 2027 · WO 7")).toBeDefined();
         expect(screen.getByText("Priority")).toBeDefined();
@@ -932,11 +938,11 @@ describe("PurchaseOrderDetail hand-offs", () => {
     });
 
     // PU1 T43 (BR7): the wizard is gone, so the edit page opens with no step. Replaces "Ubah Draf opens the wizard at the first step".
-    test("Ubah Draf opens the edit page with no step", () => {
+    test("Ubah Draf starts editing in detail with no step", () => {
         grantDraft();
         render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Draf" }));
-        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, replace: true });
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-a" }, search: { edit: "top" }, replace: true });
     });
 
     // PU1 T43 (N7): the detail has no financials sheet; the removal of "Kelola Biaya dan Termin" is proved in po-detail-blockers.test.tsx.
@@ -948,7 +954,7 @@ describe("PurchaseOrderDetail hand-offs", () => {
         const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
         expect(within(region).getByText("Tanggal kirim wajib diisi")).toBeDefined();
         expect(within(region).getByText("Termin pembayaran wajib diisi")).toBeDefined();
-        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit", "/purchase/po/$slug/edit"]);
+        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug", "/purchase/po/$slug"]);
         expect(within(region).queryByRole("button", { name: "Lengkapi" })).toBeNull();
     });
 
@@ -1053,19 +1059,43 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         expect(screen.getByText("Versi Data")).toBeDefined();
     });
 
+    test("the item summary has five columns and expands into the full quantity reconciliation", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        const summary = screen.getByRole("table", { name: "Item PO" });
+        expect(within(summary).getAllByRole("columnheader").map((cell) => cell.textContent))
+            .toEqual(["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"]);
+        const expand = screen.getByRole("button", { name: "Lihat Rincian" });
+        expect(expand.getAttribute("aria-expanded")).toBe("false");
+        fireEvent.click(expand);
+        expect(expand.getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getByRole("columnheader", { name: "Qty Kurang" })).toBeDefined();
+        fireEvent.click(expand);
+        expect(screen.getByRole("table", { name: "Item PO" })).toBeDefined();
+    });
+
+    test("the buyer can collapse the facts and keep the section navigation", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        const toggle = screen.getByRole("button", { name: "Ringkas header" });
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByRole("navigation", { name: "Bagian PO" })).toBeDefined();
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    });
+
     test("section navigation lists the sections as anchors that point at real sections", () => {
         const { container } = render(<PurchaseOrderDetail po={po} />, { wrapper });
         const nav = screen.getByRole("navigation", { name: "Bagian PO" });
         const links = [...nav.querySelectorAll("a")];
         // Anchors exist only for sections with content: this PO has no approval history yet.
-        expect(links.map((link) => link.textContent)).toEqual(["Dokumen PO TTD CSCO", "Baris PO", "Penerimaan", "Biaya dan Termin", "Progres Persetujuan", "Riwayat"]);
+        expect(links.map((link) => link.textContent)).toEqual(["Item PO (1)", "Biaya dan Termin", "Penerimaan", "Dokumen", "Persetujuan", "Riwayat"]);
         for (const link of links) expect(container.querySelector(link.getAttribute("href")!)).not.toBeNull();
     });
 
     test("an approval history adds its anchor, and a draft has no receiving anchor", () => {
         const withApproval = { ...po, approvals: [buildApproval({ submission_no: 1, decision: "APPROVED", corrections: [] })] } as unknown as ResponsePurchaseOrderDTO;
         const { rerender } = render(<PurchaseOrderDetail po={withApproval} />, { wrapper });
-        expect(within(screen.getByRole("navigation", { name: "Bagian PO" })).getByText("Persetujuan")).toBeDefined();
+        expect(within(screen.getByRole("navigation", { name: "Bagian PO" })).getByText("Riwayat Persetujuan")).toBeDefined();
         rerender(<PurchaseOrderDetail po={{ ...withApproval, status: "DRAFT", po_number: null }} />);
         expect(within(screen.getByRole("navigation", { name: "Bagian PO" })).queryByText("Penerimaan")).toBeNull();
     });
@@ -1294,10 +1324,10 @@ describe("PurchaseOrderDetail (PU3 delta)", () => {
         expect(screen.queryByRole("group", { name: "PO Split A/B" })).toBeNull();
     });
 
-    test("the section order is document, lines, receiving, charges and terms, progress, approval, history", () => {
+    test("the section order is items, costs, receiving, document, progress, approval history and history", () => {
         const approvals = [buildApproval({ submission_no: 1, decision: "APPROVED", corrections: [] })] as unknown as ResponsePurchaseOrderDTO["approvals"];
         render(<PurchaseOrderDetail po={{ ...ordered, approvals }} />, { wrapper });
-        const ids = ["po-signed-document", "po-lines", "po-receiving", "po-charges", "po-approval-progress", "po-approval", "po-history"];
+        const ids = ["po-lines", "po-charges", "po-receiving", "po-signed-document", "po-approval-progress", "po-approval", "po-history"];
         const nodes = ids.map((id) => document.getElementById(id));
         nodes.forEach((node, index) => expect(node, ids[index]).not.toBeNull());
         for (let index = 1; index < nodes.length; index += 1) {
@@ -1307,15 +1337,15 @@ describe("PurchaseOrderDetail (PU3 delta)", () => {
         const summary = screen.getByRole("region", { name: "Fakta utama" });
         expect(screen.getByRole("heading", { level: 1 }).compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(summary.compareDocumentPosition(nodes[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(within(nodes[0]!).getByRole("heading", { name: "Dokumen PO TTD CSCO" })).toBeDefined();
+        expect(within(nodes[3]!).getByRole("heading", { name: "Dokumen PO TTD CSCO" })).toBeDefined();
         expect(within(nodes[4]!).getByRole("heading", { name: "Progres Persetujuan" })).toBeDefined();
     });
 
     test("the section links of the header name the document and the progress sections", () => {
         render(<PurchaseOrderDetail po={ordered} />, { wrapper });
         const nav = screen.getByRole("navigation", { name: "Bagian PO" });
-        expect(within(nav).getByRole("link", { name: "Dokumen PO TTD CSCO" }).getAttribute("href")).toBe("#po-signed-document");
-        expect(within(nav).getByRole("link", { name: "Progres Persetujuan" }).getAttribute("href")).toBe("#po-approval-progress");
+        expect(within(nav).getByRole("link", { name: "Dokumen" }).getAttribute("href")).toBe("#po-signed-document");
+        expect(within(nav).getByRole("link", { name: "Persetujuan" }).getAttribute("href")).toBe("#po-approval-progress");
     });
 });
 

@@ -62,13 +62,42 @@ describe("shipment cards without Tandai Tiba (BR9, AC13)", () => {
 
     test("opens Ubah for a writer and Lihat for a reader", () => {
         view(WITH_QC);
-        fireEvent.click(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" }));
+        const edit = screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" });
+        expect(edit.textContent).toBe("Ubah Pengiriman");
+        fireEvent.click(edit);
         expect(onOpenShipment).toHaveBeenCalledWith("ship-open");
+    });
+
+    test("emphasizes only the single editable shipment and keeps a compact phone label", () => {
+        shipmentsData = { items: [OPEN], total: 1, page: 1, take: 10 };
+        view(WITH_QC);
+        const edit = screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" });
+        expect(edit.classList.contains("bg-primary")).toBe(true);
+        expect(edit.classList.contains("max-sm:w-full")).toBe(false);
+        expect(within(edit).getByText("Pengiriman").classList.contains("hidden")).toBe(true);
+        fireEvent.click(edit);
+        expect(onOpenShipment).toHaveBeenCalledWith("ship-open");
+    });
+
+    test("keeps repeated actions secondary even on a final page with one shipment", () => {
+        shipmentsData = { items: [IN_QC], total: 11, page: 2, take: 10 };
+        view(WITH_QC);
+        const edit = screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" });
+        expect(edit.classList.contains("bg-primary/10")).toBe(true);
+        expect(edit.classList.contains("bg-primary")).toBe(false);
+        expect(screen.getByRole("link", { name: "Buka dokumen QC QCI-0003" })).toBeTruthy();
+    });
+
+    test("keeps the only shipment read-only without a primary edit action", () => {
+        shipmentsData = { items: [OPEN], total: 1, page: 1, take: 10 };
+        view(READER_PERMISSIONS, false);
+        expect(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0001" }).classList.contains("bg-primary")).toBe(false);
+        expect(screen.queryByRole("button", { name: /Ubah pengiriman/ })).toBeNull();
     });
 
     test("shows Lihat when the user can only read", () => {
         view(READER_PERMISSIONS, false);
-        expect(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0003" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0003" }).textContent).toBe("Lihat Pengiriman");
     });
 });
 

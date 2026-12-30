@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SlidersHorizontal, Check, RotateCcw } from "lucide-react";
+import { ListFilter, Check, RotateCcw } from "lucide-react";
 import {
     Dialog,
     DialogContent,
@@ -73,9 +73,9 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                 <Button
                     variant="outline"
                     size="sm"
-                    className="h-9 bg-card text-xs font-medium pointer-coarse:h-11"
+                    className="h-9 bg-card text-xs font-semibold text-primary max-lg:h-11"
                 >
-                    <SlidersHorizontal className="h-4 w-4 mr-2" />
+                    <ListFilter className="size-4" aria-hidden />
                     Filter
                     {activeCount > 0 && (
                         <Badge
@@ -90,7 +90,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
             <DialogContent className="max-w-lg">
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="p-2.5 bg-primary/10 rounded-md">
-                        <SlidersHorizontal className="w-5 h-5 text-primary" />
+                        <ListFilter className="w-5 h-5 text-primary" />
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">

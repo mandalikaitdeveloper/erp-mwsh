@@ -1,92 +1,57 @@
-import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { cn, CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
+import { PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS, PURCHASE_ORDER_SOURCE_LABELS } from "../po.labels";
+import { poDetailDate } from "../po-detail-date";
+import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 
-const SOURCE_PRESENTATION: Record<
-  ResponsePurchaseOrderDTO["source"],
-  { label: string; className: string }
-> = {
-  MANUAL: {
-    label: "Manual",
-    className: "border-info/25 bg-info/10 text-info",
-  },
-  FORECAST_WORK_ORDER: {
-    label: "Forecast Work Order",
-    className: "border-success/25 bg-success/10 text-success",
-  },
-  MIXED: {
-    label: "Campuran",
-    className: "border-warning/25 bg-warning/10 text-warning",
-  },
-};
-
-type FactProps = { label: string; children: React.ReactNode };
-
-function Fact({ label, children }: FactProps) {
-  return (
-    <div>
-      <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt>
-      <dd className="font-mono">{children}</dd>
-    </div>
-  );
+function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+    return <div className={cn("min-w-0", className)}>
+        <dt className="text-xs text-muted-foreground xl:text-[13px]">{label}</dt>
+        <dd className="mt-1 font-semibold [overflow-wrap:anywhere]">{children}</dd>
+    </div>;
 }
 
-const day = (value: Date | string) => new Date(value).toLocaleDateString("id-ID");
-
-/**
- * Key facts of the object page (DS-F03), in three labelled groups of at most five facts each:
- * the main figures, the document facts, and the source and version.
- */
-export function PurchaseOrderDetailSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
-  return (
-    <section aria-label="Fakta utama" className="flex flex-col gap-4">
-      <div role="group" aria-label="Angka utama">
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-md border border-border bg-muted/40 p-3">
-            <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total PO</dt>
-            <dd className="font-mono text-xl font-bold tabular-nums text-foreground md:text-2xl">{formatCurrencyAmount(po.total_amount, po.currency)}</dd>
-          </div>
-          {po.currency !== "IDR" && (
-            <div className="rounded-md border border-border bg-muted/40 p-3">
-              <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total IDR</dt>
-              <dd className="font-mono text-xl font-bold tabular-nums text-foreground md:text-2xl">{formatIdr(po.total_amount_idr)}</dd>
-              <dd className={po.rate_locked ? "text-[10px] font-bold text-success" : "text-[10px] font-bold text-warning"}>
-                {po.rate_locked
-                  ? `Kurs dikunci${po.exchange_rate_date ? ` · ${day(po.exchange_rate_date)}` : ""}`
-                  : "Kurs kesepakatan · dikunci saat approve"}
-              </dd>
+export function PurchaseOrderDetailSummary({ po, more, draftPreview }: { po: ResponsePurchaseOrderDTO; more: boolean; draftPreview?: { total: string; date: string } }) {
+    const date = (value: Date | string) => new Date(value).toLocaleDateString("id-ID", { timeZone: "UTC" });
+    return (
+        <section id="po-facts" aria-label="Fakta utama" className="pb-4 text-sm md:pb-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 md:gap-x-6 xl:gap-x-10">
+                <dl role="group" aria-label="Dokumen" className="flex min-w-0 flex-1 flex-wrap gap-3 md:flex-none md:gap-x-6 xl:gap-x-10">
+                    <Fact label="Supplier">
+                        {po.supplier.name}
+                        <span className="block text-xs font-normal text-muted-foreground xl:ml-2 xl:inline">{po.supplier.code}</span>
+                    </Fact>
+                    <Fact label="Tanggal PO" className={more ? undefined : "hidden md:block"}>{poDetailDate(draftPreview?.date ?? po.po_date)}</Fact>
+                </dl>
+                <div role="group" aria-label="Sumber dan versi" className={more ? "contents" : "hidden md:contents"}>
+                    <dl className="flex flex-wrap gap-3 md:gap-x-6 xl:gap-x-10">
+                        <Fact label="Sumber">{PURCHASE_ORDER_SOURCE_LABELS[po.source]}</Fact>
+                        {po.priority_summary && <Fact label="Prioritas">{PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS[po.priority_summary]}</Fact>}
+                        <Fact label="Pembayaran" className={more ? undefined : "hidden xl:block"}>
+                            <PurchaseOrderPaymentStatusBadge status={po.payment_status} plain />
+                        </Fact>
+                    </dl>
+                </div>
+                <dl role="group" aria-label="Angka utama" className="ml-auto min-w-0 text-right tabular-nums">
+                    <dt className="text-xs text-muted-foreground xl:text-[13px]">Total PO</dt>
+                    <dd className="text-lg font-semibold tracking-tight [overflow-wrap:anywhere] md:text-2xl">{draftPreview?.total ?? formatCurrencyAmount(po.total_amount, po.currency)}</dd>
+                    {!draftPreview && po.currency !== "IDR" && <>
+                        <dt className="sr-only">Total IDR</dt>
+                        <dd className="text-xs font-semibold">{formatIdr(po.total_amount_idr)}</dd>
+                        <dd className="text-xs text-muted-foreground">{po.rate_locked
+                            ? `Kurs dikunci${po.exchange_rate_date ? ` · ${date(po.exchange_rate_date)}` : ""}`
+                            : "Kurs kesepakatan · dikunci saat approve"}</dd>
+                    </>}
+                </dl>
             </div>
-          )}
-          <div className="rounded-md border border-info/25 bg-info/10 p-3">
-            <dt className="text-[10px] font-black uppercase tracking-widest text-info">Open Qty</dt>
-            <dd className="font-mono text-xl font-bold tabular-nums text-info md:text-2xl">{po.open_qty.toLocaleString("id-ID")}</dd>
-          </div>
-          <div className="rounded-md border border-border bg-muted/40 p-3">
-            <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Item</dt>
-            <dd className="font-mono text-xl font-bold tabular-nums text-foreground md:text-2xl">{po.item_count.toLocaleString("id-ID")}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <div role="group" aria-label="Dokumen">
-        <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
-          <Fact label="Tanggal PO">{day(po.po_date)}</Fact>
-          {po.expected_delivery_date && <Fact label="Perkiraan Pengiriman">{day(po.expected_delivery_date)}</Fact>}
-          <Fact label="Currency">{CURRENCY_SYMBOL[po.currency]}</Fact>
-          <Fact label="Kurs ke IDR">{po.currency === "IDR" ? "1" : `Rp${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(Number(po.exchange_rate))}`}</Fact>
-          <Fact label="Tanggal Kurs">{po.exchange_rate_date ? day(po.exchange_rate_date) : "-"}</Fact>
-        </dl>
-      </div>
-
-      <div role="group" aria-label="Sumber dan versi">
-        <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
-          <Fact label="Sumber">
-            <span className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${SOURCE_PRESENTATION[po.source]?.className ?? "border-border bg-muted text-muted-foreground"}`}>
-              {SOURCE_PRESENTATION[po.source]?.label ?? po.source}
-            </span>
-          </Fact>
-          <Fact label="Versi Data">{po.version}</Fact>
-        </dl>
-      </div>
-    </section>
-  );
+            <dl hidden={!more} className="mt-3 grid grid-cols-2 gap-3 border-t pt-3 text-xs md:grid-cols-5">
+                <Fact label="Open Qty">{formatQuantity(po.open_qty)}</Fact>
+                <Fact label="Currency">{CURRENCY_SYMBOL[po.currency]}</Fact>
+                <Fact label="Kurs ke IDR">{po.currency === "IDR" ? "1" : `Rp${formatQuantity(Number(po.exchange_rate))}`}</Fact>
+                <Fact label="Tanggal Kurs">{po.exchange_rate_date ? date(po.exchange_rate_date) : "-"}</Fact>
+                <Fact label="Versi Data">{po.version}</Fact>
+            </dl>
+        </section>
+    );
 }

@@ -147,6 +147,7 @@ describe("PurchaseOrderEditor as one page", () => {
         renderEditor();
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
         await pick(/^supplier$/i, /Supplier A/i);
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         await waitFor(() => expect(itemOptionsMock).toHaveBeenCalled());
         await pick(/^item baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });

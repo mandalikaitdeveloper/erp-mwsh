@@ -233,7 +233,7 @@ function EditingLineHarness() {
 describe("PurchaseOrderEditor", () => {
     test("defaults each line's master-price sync flag to unchecked", () => {
         expect(defaultLine().sync_master_price).toBe(false);
-        expect(buildDefaultValues().items[0]?.sync_master_price).toBe(false);
+        expect(buildDefaultValues().items).toEqual([]);
 
         const existingPoWithoutSyncFlag: ResponsePurchaseOrderDTO = {
             ...WO_SINGLE_APPROVAL_FIELDS,
@@ -476,6 +476,12 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.change(screen.getByLabelText(/^harga(?: satuan| \/ kg)$/i), { target: { value } });
     };
 
+    function renderWithOneItem() {
+        const view = render(<PurchaseOrderEditor />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
+        return view;
+    }
+
     async function chooseCombobox(name: RegExp, option: RegExp) {
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
         if (name.source.toLowerCase().includes("item baris")) {
@@ -496,7 +502,7 @@ describe("PurchaseOrderEditor", () => {
     }
 
     test("does not render the master-price checkbox before an RM is selected", () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         expect(screen.queryByRole("checkbox", { name: /Supplier diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Harga diganti baris 1/i })).toBeNull();
@@ -593,14 +599,14 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("does not request RMs before a supplier is selected", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
         expect(itemOptionsMock).not.toHaveBeenCalled();
     });
 
     test("shows price editing controls only after the user chooses Edit Harga", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
 
         const hiddenPrice = screen.getByLabelText(/^harga(?: satuan| \/ kg)$/i);
@@ -617,7 +623,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("cancels price editing and restores its previous values", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         await waitFor(() => expect((screen.getByLabelText(/^harga(?: satuan| \/ kg)$/i) as HTMLInputElement).value).toBe("1250"));
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
@@ -636,7 +642,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("uses the selected supplier's RM master price for a pristine manual line", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         // The new line has an empty price (no fake 0.01); the master price of the chosen RM fills it.
         expect((screen.getByLabelText(/^harga(?: satuan| \/ kg)$/i) as HTMLInputElement).value).toBe("");
@@ -648,11 +654,11 @@ describe("PurchaseOrderEditor", () => {
     // The price field of the line being edited is the last one rendered (one line edits its price at a time).
     const secondLinePrice = () => screen.getAllByLabelText(/^harga(?: satuan| \/ kg)$/i).at(-1) as HTMLInputElement;
 
-    test("F4, AC15: a line appended with + Tambah Baris gets the master price when its RM is chosen", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+    test("F4, AC15: a line appended with + Tambah Item gets the master price when its RM is chosen", async () => {
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah Baris" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         await chooseCombobox(/^item baris 2$/i, /RM B/i);
         fireEvent.click(await screen.findByRole("button", { name: /Edit harga baris 2/i }));
 
@@ -660,10 +666,10 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("F4: a price typed on an appended line before its RM is chosen is kept", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah Baris" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         fireEvent.click(await screen.findByRole("button", { name: /Edit harga baris 2/i }));
         await waitFor(() => expect(screen.getAllByLabelText(/^harga(?: satuan| \/ kg)$/i).length).toBeGreaterThan(0));
         fireEvent.change(secondLinePrice(), { target: { value: "777" } });
@@ -673,10 +679,10 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("CF1-F2: a typed 0.01 on an appended line before its RM is chosen is kept, not read as the placeholder", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah Baris" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
         fireEvent.click(await screen.findByRole("button", { name: /Edit harga baris 2/i }));
         await waitFor(() => expect(screen.getAllByLabelText(/^harga(?: satuan| \/ kg)$/i).length).toBeGreaterThan(0));
         // A change to the same string fires no input event, so the user types through another value, as in a real edit.
@@ -699,7 +705,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("preserves a manually edited price when the RM changes", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
@@ -774,7 +780,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("AC11, BR7: the wizard has no Gudang Tujuan field and a draft saves without any destination", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
 
@@ -789,7 +795,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("submits checked and unchecked master-price flags", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
@@ -806,7 +812,7 @@ describe("PurchaseOrderEditor", () => {
 
         cleanup();
         createDraftMock.mockReset();
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         typeOrderedQty();
@@ -816,14 +822,14 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("resets the master-price flag to unchecked in a new editor", async () => {
-        const { unmount } = render(<PurchaseOrderEditor />, { wrapper });
+        const { unmount } = renderWithOneItem();
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         const checkbox = await screen.findByRole("checkbox", { name: /Sinkron harga master baris 1/i });
         fireEvent.click(checkbox);
         expect(checkbox.getAttribute("data-state")).toBe("checked");
         unmount();
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         expect((await screen.findByRole("checkbox", { name: /Sinkron harga master baris 1/i })).getAttribute("data-state")).toBe("unchecked");
@@ -844,7 +850,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("creates a manual draft from Qty Pesan without a separate Manual Qty input", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         expect(screen.queryByPlaceholderText("supplier-slug")).toBeNull();
         expect(screen.queryByPlaceholderText("rm-slug")).toBeNull();
@@ -870,7 +876,7 @@ describe("PurchaseOrderEditor", () => {
     test("disables save and shows progress while a draft create is pending", async () => {
         let resolveCreate: ((value: { slug: string }) => void) | undefined;
         createDraftMock.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve; }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -887,6 +893,7 @@ describe("PurchaseOrderEditor", () => {
         createDraftMock.mockResolvedValue({ slug: "po-1", category: "IMPORT" });
         const onSaved = vi.fn();
         render(<PurchaseOrderEditor onSaved={onSaved} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -901,7 +908,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("does not require an override reason for a normal manual quantity", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -913,7 +920,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("shows selected RM UoM and IDR line and grand totals", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
@@ -926,7 +933,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("formats an overflowing line subtotal and grand total as zero", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: String(Number.MAX_VALUE) } });
@@ -938,12 +945,12 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("formats an overflowing accumulated grand total as zero", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: String(Number.MAX_VALUE) } });
         fireEvent.change(screen.getByLabelText(/^harga(?: satuan| \/ kg)$/i), { target: { value: "1" } });
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
         await chooseCombobox(/^item baris 2$/i, /RM B/i);
         fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[1]!, { target: { value: String(Number.MAX_VALUE) } });
         fireEvent.change(screen.getAllByLabelText(/^harga(?: satuan| \/ kg)$/i)[1]!, { target: { value: "1" } });
@@ -953,8 +960,8 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("uses line-specific accessible names and omits the selected RM debug text", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        renderWithOneItem();
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
 
         expect(screen.getByRole("combobox", { name: "Item baris 1" })).toBeDefined();
         expect(screen.getByRole("combobox", { name: "Item baris 2" })).toBeDefined();
@@ -966,7 +973,7 @@ describe("PurchaseOrderEditor", () => {
     // BR8 (T41) supersedes the old required error: a cleared quantity saves as an empty quantity (null); the submit gate reports it.
     test("clearing a valid manual Qty Pesan saves the draft with an empty quantity, with no required error", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-created" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -983,7 +990,7 @@ describe("PurchaseOrderEditor", () => {
     // BR8 (T41) supersedes the old required error: a cleared price saves as an empty price (null).
     test("a cleared unit price saves the draft with an empty price, with no required error", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-created" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1016,7 +1023,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("normalizes a cleared override reason to null before create", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1035,7 +1042,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("maps a manual quantity reason when creating a draft", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1053,7 +1060,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("submits a free-sample line with zero unit price and its override reason", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1069,7 +1076,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("rejects numeric PO values with more than two decimal places before create", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1082,7 +1089,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("rejects numeric PO values above the shared maximum before create", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1095,17 +1102,17 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("adds and removes line editors", () => {
-        render(<PurchaseOrderEditor />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        renderWithOneItem();
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
         expect(screen.getAllByText(/baris \d/i).length).toBeGreaterThan(1);
     });
 
     // BR7: one item in two units is two lines, so a chosen item stays in the picker of another line.
     test("BR7: a chosen item stays in another PO line picker", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
         fireEvent.click(screen.getAllByRole("combobox", { name: /^item baris \d+$/i })[1]!);
 
         await screen.findByRole("option", { name: /RM B/i });
@@ -1132,7 +1139,7 @@ describe("PurchaseOrderEditor", () => {
             take: 50,
             query: params,
         }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await waitFor(() => expect(itemOptionsMock.mock.calls.some(([params]) =>
@@ -1164,7 +1171,7 @@ describe("PurchaseOrderEditor", () => {
             take: 50,
             query: params,
         }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1193,7 +1200,7 @@ describe("PurchaseOrderEditor", () => {
             take: 50,
             query: params,
         }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1273,7 +1280,7 @@ describe("PurchaseOrderEditor", () => {
                 query: params,
             });
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1337,13 +1344,13 @@ describe("PurchaseOrderEditor", () => {
                 query: params,
             });
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         typeOrderedQty();
         typeUnitPrice(1);
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
         await chooseCombobox(/^item baris 2$/i, /RM B/i);
         await chooseCombobox(/^supplier$/i, /Supplier B/i);
 
@@ -1378,7 +1385,7 @@ describe("PurchaseOrderEditor", () => {
             if (params.supplier_slug === "sup-b") return new Promise(() => {});
             return Promise.resolve({ items: [rmItem("rm-a")], total: 1, page: 1, take: 50, query: params });
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1407,7 +1414,7 @@ describe("PurchaseOrderEditor", () => {
         createDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Supplier belum terdaftar", {
             details: [{ path: ["items", 0, "sync_master_price"], message: "Supplier belum terdaftar untuk RM ini" }],
         }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
         fireEvent.click(await screen.findByRole("checkbox", { name: /Sinkron harga master baris 1/i }));
@@ -1458,7 +1465,7 @@ describe("PurchaseOrderEditor", () => {
                 query: params,
             });
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1492,7 +1499,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByLabelText("sync value").textContent).toBe("false");
     });
 
-    test("disables the supplier combobox in edit mode but not in create mode", async () => {
+    test("shows the saved supplier as text and allows selection in create mode", async () => {
         const initial: ResponsePurchaseOrderDTO = {
             ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-disabled",
@@ -1551,18 +1558,20 @@ describe("PurchaseOrderEditor", () => {
 
         const { unmount } = render(<PurchaseOrderEditor initial={initial} />, { wrapper });
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^supplier$/i })).toHaveProperty("disabled", true));
+        expect(screen.queryByRole("combobox", { name: /^supplier$/i })).toBeNull();
+        expect(screen.getByText("Supplier A")).toBeDefined();
+        expect(screen.getByText("SUP-A")).toBeDefined();
         unmount();
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.getByRole("combobox", { name: /^supplier$/i })).toHaveProperty("disabled", false));
     });
 
     test("keeps its selected RM available when reopening the same line picker", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
         fireEvent.click(screen.getAllByRole("combobox", { name: /^item baris \d+$/i })[0]!);
 
         const rmAOption = await screen.findByRole("option", { name: /RM A/i });
@@ -1585,7 +1594,7 @@ describe("PurchaseOrderEditor", () => {
                 : [rmItem("rm-a")],
             total: 51, page: 1, take: 50, query: params,
         }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         fireEvent.click(screen.getByRole("combobox", { name: /^supplier$/i }));
@@ -1603,11 +1612,11 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("removing the middle line preserves the remaining line values", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
-        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
         for (const [index, qty] of ["10", "20", "30"].entries()) {
             if (index < 2) {
                 await chooseCombobox(
@@ -1788,7 +1797,7 @@ describe("PurchaseOrderEditor", () => {
                 { path: [], message: "Minimal satu item diperlukan" },
             ],
         }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1815,7 +1824,7 @@ describe("PurchaseOrderEditor", () => {
         { code: "SOME_OTHER_CONFLICT", serverMessage: "Draf PO bentrok dengan data lain", toast: "Draf PO bentrok dengan data lain" },
     ])("create 409 $code shows an error toast and not the version-conflict notice", async ({ code, serverMessage, toast }) => {
         createDraftMock.mockRejectedValueOnce(new ApiClientError(409, serverMessage, { code }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1836,7 +1845,7 @@ describe("PurchaseOrderEditor", () => {
                 message: "Supplier belum terdaftar untuk RM ini",
             }],
         }));
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -1933,7 +1942,7 @@ describe("PurchaseOrderEditor", () => {
         // page but had no input in the create/edit form — the only way to set it
         // was a post-publication Amend. The draft form must accept it directly.
         createDraftMock.mockResolvedValue({ slug: "po-1" });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^item baris 1$/i, /RM A/i);
@@ -2051,7 +2060,7 @@ describe("PurchaseOrderEditor", () => {
             take: 50,
             query: {},
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
         const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
@@ -2078,7 +2087,7 @@ describe("PurchaseOrderEditor", () => {
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
             total: 1, page: 1, take: 50, query: {},
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
         const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
@@ -2124,7 +2133,7 @@ describe("PurchaseOrderEditor", () => {
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
             total: 1, page: 1, take: 50, query: {},
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
         const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
         await waitFor(() => expect((rateInput as HTMLInputElement).value).toBe("16000"));
@@ -2147,7 +2156,7 @@ describe("PurchaseOrderEditor", () => {
             fetched_at: new Date("2026-08-15T00:00:00.000Z"),
             stale: false,
         });
-        render(<PurchaseOrderEditor />, { wrapper });
+        renderWithOneItem();
 
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
         expect(await screen.findByText("Kurs master untuk USD tidak tersedia. Isi kurs kesepakatan.")).toBeDefined();
@@ -2175,6 +2184,7 @@ describe("PurchaseOrderEditor", () => {
         const startShr10Line = async () => {
             itemOptionsMock.mockResolvedValue(itemOptionsOf([shr10Item]));
             render(<PurchaseOrderEditor />, { wrapper });
+            fireEvent.click(screen.getByRole("button", { name: "Tambah Item" }));
             await chooseCombobox(/^supplier$/i, /Supplier A/i);
             await chooseCombobox(/^item baris 1$/i, /SHR-10/i);
             await waitFor(() => expect(unitSelect().textContent).toContain("PCS"));
@@ -2270,7 +2280,7 @@ describe("PurchaseOrderEditor", () => {
         test("BR7: the same item in a second unit is a second line; the same unit twice is a field error on the unit", async () => {
             await startShr10Line();
             fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "1" } });
-            fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+            fireEvent.click(screen.getByRole("button", { name: /tambah item/i }));
             await chooseCombobox(/^item baris 2$/i, /SHR-10/i);
             await waitFor(() => expect(screen.getAllByRole("combobox", { name: /^satuan/i })[1]!.textContent).toContain("PCS"));
             fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[1]!, { target: { value: "1" } });

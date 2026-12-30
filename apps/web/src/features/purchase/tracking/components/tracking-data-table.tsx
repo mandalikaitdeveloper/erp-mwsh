@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import type { PinPreference } from "@/components/ui/table/column-pinning";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
@@ -11,16 +13,15 @@ export type TrackingDataTableProps<TData> = {
     getRowId: (row: TData) => string;
     /** An infinite list: the counter, the fallback button, and the sentinel that loads the next page (BR28). */
     loadMore?: LoadMoreState;
+    centerPins?: PinPreference;
+    renderToolbar?: (settings: ReactNode) => ReactNode;
+    alternateBody?: ReactNode;
 };
 
 const noop = () => undefined;
 
-/**
- * The shared DataTable for the tracking screens. A paged list draws `TrackingPager` (it names the list it pages); an
- * infinite list passes `loadMore`. The built-in pager, the column toolbar, the saved column layout and the row
- * virtualization stay off.
- */
-export function TrackingDataTable<TData>({ tableId, columns, data, getRowId, loadMore }: TrackingDataTableProps<TData>) {
+/** Tracking lists opt into fixed columns and a local column menu. The alternate body owns its scroll sentinel. */
+export function TrackingDataTable<TData>({ tableId, columns, data, getRowId, loadMore, centerPins, renderToolbar, alternateBody }: TrackingDataTableProps<TData>) {
     return (
         <div>
             <DataTable
@@ -38,8 +39,10 @@ export function TrackingDataTable<TData>({ tableId, columns, data, getRowId, loa
                 virtualize={false}
                 showPagination={false}
                 fitContent
-                loadMore={loadMore}
-                renderToolbar={() => null}
+                loadMore={alternateBody ? undefined : loadMore}
+                centerPins={centerPins}
+                alternateBody={alternateBody}
+                renderToolbar={renderToolbar ?? (() => null)}
             />
         </div>
     );

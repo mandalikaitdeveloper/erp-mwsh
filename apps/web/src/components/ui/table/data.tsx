@@ -423,7 +423,9 @@ function DataTableView<TData, TValue>({
         } else {
             updateColumnOrder(table.getAllLeafColumns().map(column => column.id));
         }
-        table.resetColumnVisibility();
+        // Uncontrolled tables can supply defaults per tableId. Controlled tables own the live visibility.
+        if (externalOnColumnVisibilityChange) table.resetColumnVisibility();
+        else table.setColumnVisibility(externalState?.columnVisibility ?? {});
         resetPinning();
     };
     const columnSettings = (

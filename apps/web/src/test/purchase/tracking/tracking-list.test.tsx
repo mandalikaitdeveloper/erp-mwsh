@@ -40,8 +40,8 @@ vi.mock("@/features/purchase/tracking/use.tracking", async (importOriginal) => (
     useTrackingOpenFeed: (query: unknown) => openFeedMock(query),
 }));
 vi.mock("@/features/purchase/tracking/components/tracking-production-list", () => ({
-    TrackingProductionList: ({ search, filtered }: { search: unknown; filtered: boolean }) => (
-        <div data-testid="production-list" data-filtered={String(filtered)} data-search={JSON.stringify(search)} />
+    TrackingProductionList: ({ search, filtered, controls }: { search: unknown; filtered: boolean; controls: ReactNode }) => (
+        <div data-testid="production-list" data-filtered={String(filtered)} data-search={JSON.stringify(search)}>{controls}</div>
     ),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -268,13 +268,13 @@ describe("TrackingList tab Riwayat (BR28)", () => {
         expect(screen.queryByRole("button", { name: /Halaman (berikutnya|sebelumnya)/ })).toBeNull();
         act(() => liveObserver()?.fire(true));
         expect(fetchNextPage).toHaveBeenCalledTimes(1);
-        expect(screen.getByText("120 hasil")).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Daftar PO (120)" })).toBeTruthy();
     });
 
     test("formats a large result count with the shared number format", () => {
         feed = feedOf(parsePage([{}], { total: 1250 }));
         renderList({ tab: "history" });
-        expect(screen.getByText("1.250 hasil")).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Daftar PO (1.250)" })).toBeTruthy();
     });
 
     test("shows a skeleton while loading", () => {
@@ -296,7 +296,7 @@ describe("TrackingList tab Riwayat (BR28)", () => {
         feed = { ...feedOf(parsePage()), isError: true, error: new ApiClientError(status, "x", null) };
         renderList({ tab: "history" });
         expect(screen.queryByRole("link", { name: "PO-202611-0001" })).toBeNull();
-        expect(screen.queryByText(/hasil$/)).toBeNull();
+        expect(screen.getByRole("heading", { name: "Daftar PO" }).textContent?.trim()).toBe("Daftar PO");
         expect(screen.getByRole("alert").textContent).toContain("Daftar PO tidak tersedia");
     });
 
@@ -337,4 +337,22 @@ describe("Riwayat: quantity flags under Status PO (lot-inspection BR31)", () => 
         renderList({ tab: "history" });
         expect(statusCell().textContent).not.toMatch(/kelebihan|kekurangan/i);
     });
+});
+
+test("history uses the same column menu and keeps status, remark and filters in a phone card", () => {
+    feed = { ...feedOf(parsePage([{ status: "RECEIVED", tracking_status: "COMPLETED", remark: {
+        text: "Sudah lengkap", version: 1, updated_by: "rina@test.local", updated_at: "2026-12-14T03:00:00.000Z",
+    } }])), hasNextPage: true };
+    const search = { tab: "history", category: "LOCAL", tracking_status: "COMPLETED" };
+    renderList(search);
+    expect(screen.getByRole("button", { name: "Kolom" })).toBeTruthy();
+    vi.stubGlobal("innerWidth", 390);
+    fireEvent(window, new Event("resize"));
+    expect(screen.queryByRole("table")).toBeNull();
+    const card = within(screen.getByRole("article"));
+    expect(card.getByText("Selesai")).toBeTruthy();
+    expect(card.getByRole("button", { name: /Keterangan PO/ }).textContent).toBe("Sudah lengkap");
+    expect(JSON.parse(card.getByRole("link").getAttribute("data-search")!)).toEqual(search);
+    act(() => liveObserver()?.fire());
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
 });

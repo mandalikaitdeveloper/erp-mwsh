@@ -4,7 +4,7 @@ import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { PoItemTypeChip } from "./po-item-type-chip";
-import { TableCell, TableHead } from "@/components/ui/table";
+import { Table, TableCell, TableHead } from "@/components/ui/table";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 import { sourceUnitText } from "../po-source-unit-text";
 import { PO_REVISION_LINE_MARKER } from "../po-blocker-text";
@@ -43,11 +43,11 @@ type PurchaseOrderLinesTableProps = {
 type LineDetail = NonNullable<ResponsePurchaseOrderDTO["line_details"]>[string];
 
 /** The Priority of a line, with its origin when a Work Order sets it (BR4); a manual line shows its own marker instead. */
-const priorityText = (detail: LineDetail): string =>
+export const priorityText = (detail: LineDetail): string =>
     detail.priority_origin === "WORK_ORDER" ? `${RM_WORK_ORDER_PRIORITY_LABELS[detail.priority]} · Work Order` : RM_WORK_ORDER_PRIORITY_LABELS[detail.priority];
 
 /** BR3: "Manual" on a line without allocation, "Manual <qty>" on a WO line that holds a manual quantity. */
-const manualMarker = (detail: LineDetail, manualQty: number): string | null => {
+export const manualMarker = (detail: LineDetail, manualQty: number): string | null => {
     if (detail.allocated_qty === null) return "Manual";
     return manualQty > 0 ? `Manual ${formatQuantity(manualQty)}` : null;
 };
@@ -73,7 +73,15 @@ export function PurchaseOrderLinesTable({
     };
     return (
         <div className="overflow-x-auto rounded-md border border-border">
-            <table className="min-w-[1100px] w-full table-fixed text-left text-sm">
+            <Table className="min-w-[1100px] w-full table-fixed text-left text-sm
+                @max-[1100px]/lines:block @max-[1100px]/lines:min-w-0 @max-[1100px]/lines:[&_colgroup]:hidden
+                @max-[1100px]/lines:[&_thead]:sr-only @max-[1100px]/lines:[&_tbody]:block @max-[1100px]/lines:[&_tfoot]:block
+                @max-[1100px]/lines:[&_tr]:grid @max-[1100px]/lines:[&_tr]:px-3 @max-[1100px]/lines:[&_tr]:py-2
+                @max-[1100px]/lines:[&_td]:px-0 @max-[1100px]/lines:[&_td]:py-1 @max-[1100px]/lines:[&_td]:text-right
+                @max-[1100px]/lines:[&_td]:[overflow-wrap:anywhere] @max-[1100px]/lines:[&_td:empty]:hidden
+                @max-[1100px]/lines:[&_td[data-label]]:before:float-left @max-[1100px]/lines:[&_td[data-label]]:before:mr-3
+                @max-[1100px]/lines:[&_td[data-label]]:before:font-sans @max-[1100px]/lines:[&_td[data-label]]:before:font-medium
+                @max-[1100px]/lines:[&_td[data-label]]:before:text-muted-foreground @max-[1100px]/lines:[&_td[data-label]]:before:content-[attr(data-label)]">
                 <caption className="sr-only">Rincian baris Pesanan Pembelian (PO)</caption>
                 <colgroup>
                     <col className="w-[9%]" /><col className="w-[13%]" /><col className="w-[6%]" /><col className="w-[8%]" />
@@ -113,8 +121,8 @@ export function PurchaseOrderLinesTable({
                         const marker = detail === undefined ? null : manualMarker(detail, item.manual_qty);
 
                         return <tr key={item.slug} className="border-b border-border/60 last:border-b-0">
-                            <td className="px-3 py-3 align-top font-mono text-xs font-bold">{lineSku(item)}</td>
-                            <td className="px-3 py-3 align-top">
+                            <td data-label="SKU" className="px-3 py-3 align-top font-mono text-xs font-bold">{lineSku(item)}</td>
+                            <td data-label="Nama" className="px-3 py-3 align-top">
                                 <span className="text-sm font-bold text-foreground">{lineItemName(item)}</span><PoItemTypeChip type={item.item?.type} />{corrected?.lineSlugs.includes(item.slug) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
                                 {detail !== undefined && (
                                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -127,24 +135,24 @@ export function PurchaseOrderLinesTable({
                                 )}
                                 <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
                             </td>
-                            <td className="px-3 py-3 align-top text-xs">{lineUnitName(item)}</td>
-                            <td className="px-3 py-3 align-top text-xs text-muted-foreground">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
+                            <td data-label="Satuan" className="px-3 py-3 align-top text-xs">{lineUnitName(item)}</td>
+                            <td data-label="Estimasi tiba" className="px-3 py-3 align-top text-xs text-muted-foreground">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
+                            <td data-label="Jumlah pesan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
                                 <span>{formatQuantity(item.ordered_qty)}</span>
                                 {itemUnitEquivalent(item) && <span className="block text-[10px] text-muted-foreground">{itemUnitEquivalent(item)}</span>}
                                 {/* BR6, AC28: a warning from the read, not a blocker (DS-M06). */}
                                 {detail?.above_allocation && <span role="status" className="block text-[10px] font-medium text-warning">Qty melebihi kebutuhan WO</span>}
                             </td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.net_received_qty)}</td>
-                            <td className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{formatQuantity(missingQty)}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.cancelled_qty)}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs font-semibold tabular-nums">{formatQuantity(item.open_qty)}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatUnitPrice(item.unit_price, currency)}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatCurrencyAmount(item.line_total, currency)}</td>
+                            <td data-label="Diterima" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.net_received_qty)}</td>
+                            <td data-label="Qty kurang" className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{formatQuantity(missingQty)}</td>
+                            <td data-label="Dibatalkan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.cancelled_qty)}</td>
+                            <td data-label="Open" className="px-3 py-3 text-right align-top font-mono text-xs font-semibold tabular-nums">{formatQuantity(item.open_qty)}</td>
+                            <td data-label="Harga satuan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatUnitPrice(item.unit_price, currency)}</td>
+                            <td data-label="Subtotal" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatCurrencyAmount(item.line_total, currency)}</td>
                             {currency !== "IDR" && (
-                                <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatIdr(item.line_total_idr)}</td>
+                                <td data-label="Subtotal IDR" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatIdr(item.line_total_idr)}</td>
                             )}
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
+                            <td data-label="Manual" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
                                 <span>{formatQuantity(item.manual_qty)}</span>
                                 {extraReason ? (
                                     <span className="block text-[10px] text-muted-foreground">
@@ -157,7 +165,7 @@ export function PurchaseOrderLinesTable({
                                 )}
                             </td>
                             {showSource && (
-                                <TableCell className="px-3 py-3 align-top text-xs whitespace-normal">
+                                <TableCell data-label="Sumber" className="px-3 py-3 align-top text-xs whitespace-normal">
                                     {source === undefined ? <span className="text-muted-foreground">Manual</span> : (
                                         <>
                                             {source.source_units.map((unit) => <span key={unit.label} className="block font-semibold text-foreground">{sourceUnitText(unit)}</span>)}
@@ -182,10 +190,10 @@ export function PurchaseOrderLinesTable({
                     {supplierCharges.map(({ charge, index }) => chargeRow(charge, index))}
                     <tr className="border-t border-border bg-muted/30"><td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Tagihan supplier</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.supplier_payable_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.supplier_payable_amount_idr)}</td>}<td />{sourceFill}</tr>
                     {thirdPartyCharges.map(({ charge, index }) => chargeRow(charge, index))}
-                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={4} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kuantitas</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.ordered_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.net_received_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.missing_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.cancelled_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.open_qty)}</td><td colSpan={(currency !== "IDR" ? 4 : 3) + (showSource ? 1 : 0)} /></tr>
+                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={4} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kuantitas</td><td data-label="Jumlah pesan" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.ordered_qty)}</td><td data-label="Diterima" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.net_received_qty)}</td><td data-label="Qty kurang" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.missing_qty)}</td><td data-label="Dibatalkan" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.cancelled_qty)}</td><td data-label="Open" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.open_qty)}</td><td colSpan={(currency !== "IDR" ? 4 : 3) + (showSource ? 1 : 0)} /></tr>
                     <tr className="border-t border-border bg-muted/40"><td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kas keluar</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td />{sourceFill}</tr>
                 </tfoot>
-            </table>
+            </Table>
         </div>
     );
 }

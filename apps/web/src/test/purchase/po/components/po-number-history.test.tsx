@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectField, openActivity } from "./po-history-assertions";
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -40,19 +41,22 @@ describe("PO number history (BR11, BR12)", () => {
 
     test("the PO Diubah entry shows the PO date and PO number change with the reason (AC25)", () => {
         render(<PurchaseOrderTimeline timeline={[amendedEntry(new Date("2026-10-31T00:00:00.000Z"))]} />);
+        openActivity("PO Diubah");
 
         expect(screen.getByText("PO Diubah")).toBeDefined();
-        expect(screen.getByText("Tanggal PO: 03 Nov 2026 → 31 Okt 2026")).toBeDefined();
-        expect(screen.getByText("Nomor PO: PO-202611-0007 → PO-202610-0013")).toBeDefined();
+        expectField("Tanggal PO", "03 Nov 2026", "31 Okt 2026");
+        expectField("Nomor PO", "PO-202611-0007", "PO-202610-0013");
         // The entry shows who made the change and when (created_at), with the reason.
-        expect(screen.getByText("Oleh Staff A · PO Open Oktober")).toBeDefined();
-        expect(screen.getByText(new Date("2026-11-25T04:00:00.000Z").toLocaleString("id-ID"))).toBeDefined();
+        expect(screen.getByText("Staff A")).toBeDefined();
+        expect(screen.getByText("PO Open Oktober")).toBeDefined();
+        expect(screen.getByText("25 Nov 2026, 11.00 WIB")).toBeDefined();
     });
 
     test("the PO Diubah entry shows no date row when the PO date did not change", () => {
         render(<PurchaseOrderTimeline timeline={[amendedEntry(new Date("2026-11-03T00:00:00.000Z"))]} />);
+        openActivity("PO Diubah");
 
-        expect(screen.queryByText(/Tanggal PO:/)).toBeNull();
-        expect(screen.getByText("Nomor PO: PO-202611-0007 → PO-202610-0013")).toBeDefined();
+        expect(screen.queryByRole("rowheader", { name: "Tanggal PO" })).toBeNull();
+        expectField("Nomor PO", "PO-202611-0007", "PO-202610-0013");
     });
 });

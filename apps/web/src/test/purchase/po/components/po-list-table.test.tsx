@@ -3,6 +3,8 @@ import { describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PoDetailHeader } from "@/features/purchase/po/components/po-detail-header";
+import { PurchaseOrderListCard } from "@/features/purchase/po/components/po-list-card";
 import { PurchaseOrderListTable } from "@/features/purchase/po/components/po-list-table";
 import { buildLedgerPurchaseOrder } from "../fixtures";
 
@@ -40,11 +42,19 @@ describe("column Estimasi Selesai (BR14, AC16, AC17)", () => {
     });
 });
 
-describe("column Nomor without a po_number (ui.md: Draf (belum bernomor))", () => {
-    test("shows 'Draf (belum bernomor)' for a PO without po_number and the number for the others", () => {
-        renderTable([{ ...po("a", null), po_number: null }, po("b", null)]);
-        expect(screen.getByText("Draf (belum bernomor)")).toBeTruthy();
-        expect(screen.getByText("PO-b")).toBeTruthy();
-        expect(screen.queryByText("Draft a")).toBeNull();
+describe("PO identifiers match the detail header", () => {
+    test.each([
+        [null, "Draft po-d83d510d-eec"],
+        ["POL20261204001", "POL20261204001"],
+    ] as const)("uses the detail identifier when po_number is %s", (po_number, expected) => {
+        const order = { ...po("po-d83d510d-eec", null), po_number };
+        render(<PoDetailHeader po={order} listRoute="/purchase/po" />);
+        const title = screen.getByRole("heading", { level: 1 }).textContent;
+        expect(title).toBe(expected);
+        renderTable([order]);
+        render(<PurchaseOrderListCard po={order} />);
+        expect(screen.getByRole("table").querySelector("tbody a")?.textContent).toBe(title);
+        expect(screen.getByRole("article").querySelector("a")?.textContent).toBe(title);
+        expect(screen.queryByText("Draf (belum bernomor)")).toBeNull();
     });
 });

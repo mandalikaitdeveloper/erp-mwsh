@@ -64,13 +64,20 @@ Hidden without `purchase:payment:read` (AC24).
 
 ### Page header and filter row `/purchase/payment`
 
-Floorplan: list report (DS-F02 order: title, tabs, filter row, cards, table). The filters apply at once and live in the
-URL (DS-G01). `Reset` shows only while a filter differs from its default.
+Floorplan: list report (DS-F02 order: title, tabs, filter row, cards, table). The URL stores applied filters (DS-G01).
+Search and the PO set apply directly. The Filter button opens a panel below the toolbar.
+Each secondary filter counts once. The due range counts as one filter. The count excludes search and the PO set.
+Terapkan applies all panel choices together. Reset Semua clears only pending choices.
+Batal, Escape inside the panel, closing the panel or switching tabs discards pending choices.
+Resizing preserves the draft. The panel stacks on phones. The closed toolbar shows removable chips.
+Reset appears when a filter differs from its default. It restores all filter defaults.
+The desktop Termin table centers Catat Pembayaran in the Aksi column. Narrow cards retain the full-width action.
 
 ```wireframe
 Sidebar @sidebar | Purchase Payment @title
 [Termin] [Riwayat Pembayaran] [Monitoring Invoice] [Forecast] @tabs
-Cari No. PO / supplier | Kategori | Supplier | Mata Uang | Status | (Terbuka | Semua) | Reset @muted
+Cari nomor PO atau supplier | (Terbuka | Semua) | Filter (2) @muted
+[Impor ×] [USD ×] Reset @muted
 Card: Total Purchase Value | Total Dibayar | Outstanding | Jatuh Tempo Hari Ini | Segera Jatuh Tempo | Lewat Jatuh Tempo @cards
 Table @table
 ```
@@ -78,7 +85,7 @@ Table @table
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Title `Purchase Payment` (h1, DS-F06) | – | – | `purchase:payment:read` | AC24 |
-| Tabs | `tab` = `terms` (default), `payments`, `invoices`, `forecast` | switch view; the filters stay | `purchase:payment:read` | – |
+| Tabs | `tab` = `terms` (default), `payments`, `invoices`, `forecast` | switch view and keep shared filters | `purchase:payment:read` | – |
 | `Cari` | sends `search` (PO number or supplier name, 0–100 characters, debounced) | filters every read of the active tab and the cards | `purchase:payment:read` | – |
 | `Kategori` (select, DS-O02) | sends `category` = `FRAGRANCE`, `IMPORT`, `LOCAL`; lists only the categories the token reads | filter | `purchase:payment:read` | AC18, AB1 |
 | `Supplier` (combobox with server search, DS-O02) | options from `GET /api/app/purchase/payment/suppliers?search`: `slug`, `code`, `name`; sends `supplier_slug` | filter | `purchase:payment:read` | – |

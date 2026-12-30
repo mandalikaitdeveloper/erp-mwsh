@@ -37,6 +37,7 @@ function CardListLoadMore({ loadMore, loaded }: { loadMore: LoadMoreState; loade
 }
 
 type PurchaseOrderInfiniteDocumentListProps = {
+    renderCount?: (total: number) => ReactNode;
     renderToolbar?: (settings: ReactNode) => ReactNode;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
     emptyTitle: string;
@@ -49,7 +50,7 @@ type PurchaseOrderInfiniteDocumentListProps = {
     selectable?: boolean;
 };
 
-export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, renderToolbar }: PurchaseOrderInfiniteDocumentListProps) {
+export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, renderToolbar, renderCount }: PurchaseOrderInfiniteDocumentListProps) {
     // The tab Ordered shows the estimate. The old `scope=open` query form shows it too (BR14).
     const showEstimate = query.tab === "ordered" || query.scope === "open";
 
@@ -73,22 +74,24 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
 
     if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
+    const count = renderCount ? renderCount(total) : <p className="text-sm font-bold tabular-nums text-foreground">{`PO (${total})`}</p>;
     if (rows.length === 0) {
-        if (filterActive) {
-            return (
+        const reset = onResetFilters && <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>Reset filter</Button>;
+        return (
+            <>
+                {count}
                 <PurchaseOrderEmptyState
-                    title={PO_LIST_NO_MATCH_TITLE}
+                    title={filterActive ? PO_LIST_NO_MATCH_TITLE : emptyTitle}
                     hint={null}
-                    action={onResetFilters && <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>Reset filter</Button>}
+                    action={filterActive ? reset : emptyAction}
                 />
-            );
-        }
-        return <PurchaseOrderEmptyState title={emptyTitle} hint={null} action={emptyAction} />;
+            </>
+        );
     }
 
     return (
         <div className="space-y-4">
-            <p className="text-sm font-bold tabular-nums text-foreground">{`PO (${total})`}</p>
+            {count}
             <div className="hidden lg:block">
                 <PurchaseOrderListTable
                     rows={rows}
@@ -105,7 +108,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                     loadMore={loadMore}
                 />
             </div>
-            <div className="grid gap-3 lg:hidden">
+            <div className="grid min-w-0 grid-cols-1 gap-3 lg:hidden">
                 {selectable && selectedRows.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2">
                         <span className="text-xs font-semibold tabular-nums text-primary">{`${selectedRows.length} terpilih`}</span>
@@ -135,12 +138,13 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
 }
 
 type PurchaseOrderInfiniteLineListProps = {
+    renderCount?: (total: number) => ReactNode;
     status: PurchaseOrderLineStatus;
     renderToolbar?: (settings: ReactNode) => ReactNode;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
 };
 
-export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar }: PurchaseOrderInfiniteLineListProps) {
+export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar, renderCount }: PurchaseOrderInfiniteLineListProps) {
     const lineQuery = withoutPaging(toPurchaseOrderLineQuery(query, status));
 
     const {
@@ -160,27 +164,27 @@ export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar }: 
 
     if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
-    if (rows.length === 0) {
-        return (
-            <PurchaseOrderEmptyState
-                title={`Belum ada item PO berstatus ${purchaseOrderStatusLabel(status)}`}
-                hint="Sesuaikan filter atau pencarian."
-            />
-        );
-    }
-
     return (
-        <div className="space-y-4">
-            <PurchaseOrderItemViewTable
-                renderToolbar={renderToolbar}
-                rows={rows}
-                total={rows.length}
-                page={1}
-                pageSize={rows.length || 25}
-                onPageChange={noop}
-                onPageSizeChange={noop}
-                loadMore={loadMore}
-            />
+        <div className="space-y-3">
+            {renderCount?.(total)}
+            {rows.length === 0 ? (
+                <PurchaseOrderEmptyState
+                    title={`Belum ada item PO berstatus ${purchaseOrderStatusLabel(status)}`}
+                    hint="Sesuaikan filter atau pencarian."
+                />
+            ) : (
+                <PurchaseOrderItemViewTable
+                    cardFooter={<CardListLoadMore loadMore={loadMore} loaded={rows.length} />}
+                    renderToolbar={renderToolbar}
+                    rows={rows}
+                    total={rows.length}
+                    page={1}
+                    pageSize={rows.length || 25}
+                    onPageChange={noop}
+                    onPageSizeChange={noop}
+                    loadMore={loadMore}
+                />
+            )}
         </div>
     );
 }

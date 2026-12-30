@@ -159,7 +159,7 @@ export function usePurchaseOrderInfinite(query: Omit<QueryPurchaseOrderDTO, "pag
     return useInfiniteQuery(poQueries.feed(query));
 }
 
-/** The change rows of a PO for the detail section "Riwayat" (BR13): append mode, 20 rows a page; waits for a slug. */
+/** The change rows of a PO for the detail section "Riwayat" (BR13): cached pages of 20 rows; waits for a slug. */
 export function usePurchaseOrderHistory(slug: string | null) {
     const options = poQueries.history(slug ?? "");
     return useInfiniteQuery({ ...options, queryFn: slug === null ? skipToken : options.queryFn });
@@ -518,7 +518,10 @@ export function useFormPurchaseOrder() {
         { slug: string; body: RequestPurchaseOrderDraftReplaceDTO }
     >({
         mutationFn: ({ slug, body }) => poService.replaceDraft(slug, body),
-        onSuccess: (_data, { slug }) => {
+        onSuccess: (saved, { slug }) => {
+            // Detail can reopen before the background read finishes. Never roll back a newer response.
+            queryClient.setQueryData<ResponsePurchaseOrderDTO>(purchasePoKeys.detail(slug), (current) =>
+                current && current.version > saved.version ? current : saved);
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
             void invalidate();
         },

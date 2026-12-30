@@ -3,13 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleAlert, RefreshCw, RotateCcw } from "lucide-react";
+import { Banknote, CircleAlert, RefreshCw, RotateCcw } from "lucide-react";
 import type { ResponsePurchasePaymentTermDTO } from "@erp/shared/purchase/payment/payment.schema";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
-import { DataTable } from "@/components/ui/table/data";
-import type { LoadMoreState } from "@/components/ui/table/load-more-status";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { RecordPaymentDialog } from "@/features/purchase/po/components/payment/record-payment-dialog";
@@ -27,6 +25,7 @@ import {
     paymentDueHint,
 } from "../payment.labels";
 import { usePaymentTermsFeed } from "../use.payment";
+import { PaymentDataTable, PaymentSupplier, paymentActionClass } from "./payment-results";
 
 const EMPTY_CELL = "–";
 
@@ -75,7 +74,7 @@ export function PaymentFeedState({ feed, rowCount, loadingLabel, failedText, emp
     }
     if (rowCount === 0) {
         return (
-            <div className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted/50 p-4">
+            <div className="flex flex-col items-center gap-3 rounded-md border border-border bg-card px-4 py-8 text-center">
                 <p className="text-sm text-muted-foreground">{filtered ? emptyFilteredText : emptyText}</p>
                 {filtered && <Button variant="outline" size="sm" onClick={onReset}><RotateCcw className="size-4" aria-hidden="true" />Reset</Button>}
             </div>
@@ -94,38 +93,6 @@ export function PaymentFeedState({ feed, rowCount, loadingLabel, failedText, emp
     );
 }
 
-const noop = () => undefined;
-
-/** The shared DataTable of the page lists: infinite (`loadMore`), no pager, no column toolbar, no saved layout. */
-export function PaymentDataTable<TData>({ tableId, columns, data, getRowId, loadMore }: {
-    tableId: string;
-    columns: ColumnDef<TData>[];
-    data: TData[];
-    getRowId: (row: TData) => string;
-    loadMore: LoadMoreState;
-}) {
-    return (
-        <DataTable
-            tableId={tableId}
-            columns={columns}
-            data={data}
-            page={1}
-            pageSize={Math.max(data.length, 1)}
-            total={data.length}
-            onPageChange={noop}
-            onPageSizeChange={noop}
-            getRowId={(row) => getRowId(row)}
-            persistState={false}
-            enableReorder={false}
-            virtualize={false}
-            showPagination={false}
-            fitContent
-            loadMore={loadMore}
-            renderToolbar={() => null}
-        />
-    );
-}
-
 /** `DD/MM/YYYY` from a calendar day `YYYY-MM-DD`. No Date object: a day has no time zone. */
 export const formatPaymentDay = (day: string): string => day.split("-").reverse().join("/");
 
@@ -134,7 +101,7 @@ const RIGHT = { getCellClassName: () => "text-right tabular-nums", headerClassNa
 /** The first column of every list of the page (DS-G02): the PO number, a link to the PO detail. */
 export function PaymentPoLink({ po }: { po: { slug: string; po_number: string | null } }) {
     return (
-        <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/po/$slug" params={{ slug: po.slug }}>
+        <Link className="inline-flex items-center text-[13px] font-bold tabular-nums text-primary hover:underline max-lg:min-h-11 lg:text-xs 2xl:text-[13px] lg:w-max lg:max-w-40 lg:whitespace-normal [overflow-wrap:anywhere]" to="/purchase/po/$slug" params={{ slug: po.slug }}>
             {po.po_number ?? po.slug}
         </Link>
     );
@@ -142,7 +109,7 @@ export function PaymentPoLink({ po }: { po: { slug: string; po_number: string | 
 
 export function StatusCell({ row }: { row: ResponsePurchasePaymentTermDTO }) {
     return (
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 lg:w-32 2xl:w-36">
             <StatusPill className={PAYMENT_TONE_CLASSES[PAYMENT_STATUS_TONE[row.status]]}>{PAYMENT_STATUS_LABELS[row.status]}</StatusPill>
             {row.flags.partially_paid && <StatusPill className={PAYMENT_TONE_CLASSES.info}>{PAYMENT_FLAG_PARTIALLY_PAID}</StatusPill>}
             {row.flags.missing_invoice && <StatusPill className={PAYMENT_TONE_CLASSES.warning}>{PAYMENT_FLAG_MISSING_INVOICE}</StatusPill>}
@@ -156,61 +123,76 @@ function PayAction({ row, loadingSlug, onPay }: { row: ResponsePurchasePaymentTe
     if (!has(poPermission(row.category, "pay")) || row.po_remaining_amount <= 0) return null;
     const busy = loadingSlug === row.po.slug;
     return (
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => onPay(row.po.slug)}>
+        <Button variant="outline" size="sm" className={paymentActionClass} disabled={busy} onClick={() => onPay(row.po.slug)}>
+            <Banknote className="lg:max-2xl:hidden" aria-hidden="true" />
             {busy ? "Memuat..." : "Catat Pembayaran"}
         </Button>
     );
 }
 
+export function TermNumber({ row }: { row: ResponsePurchasePaymentTermDTO }) {
+    return <span className="tabular-nums">{row.term_number === null ? EMPTY_CELL : `${row.term_number} / ${row.term_count}`}</span>;
+}
+
+function DueDate({ row }: { row: ResponsePurchasePaymentTermDTO }) {
+    if (row.due_date === null) return EMPTY_CELL;
+    return (
+        <div className="flex flex-col tabular-nums">
+            <span>{formatPaymentDay(row.due_date)}</span>
+            <span className={row.status === "OVERDUE" ? "text-destructive" : "text-muted-foreground"}>{paymentDueHint(row.days_to_due)}</span>
+        </div>
+    );
+}
+
+function Balance({ row }: { row: ResponsePurchasePaymentTermDTO }) {
+    return (
+        <div className="flex flex-col items-end tabular-nums">
+            <strong>{formatCurrencyAmount(row.remaining_amount, row.currency)}</strong>
+            {row.currency !== "IDR" && <span className="text-muted-foreground">({formatIdr(row.remaining_amount_idr)})</span>}
+        </div>
+    );
+}
+
+export function PaymentTermCard({ row, invoice, action }: { row: ResponsePurchasePaymentTermDTO; invoice?: ReactNode; action: ReactNode }) {
+    return (
+        <>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 border-b">
+                <PaymentPoLink po={row.po} />
+                <span>Termin <TermNumber row={row} /></span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">{row.supplier.name} · {PURCHASE_ORDER_CATEGORY_LABELS[row.category]}</span>
+                <StatusCell row={row} />
+            </div>
+            <dl className="grid grid-cols-2 gap-2 rounded bg-muted/50 p-2 tabular-nums sm:grid-cols-4 [&_dt]:text-muted-foreground">
+                <div><dt>Jatuh Tempo</dt><dd><DueDate row={row} /></dd></div>
+                <div className="text-right max-sm:order-3"><dt>Nominal</dt><dd>{formatCurrencyAmount(row.amount, row.currency)}</dd></div>
+                <div className="text-right max-sm:order-4"><dt>Dibayar</dt><dd>{formatCurrencyAmount(row.paid_amount, row.currency)}</dd></div>
+                <div className="text-right"><dt>Sisa</dt><dd><Balance row={row} /></dd></div>
+            </dl>
+            {invoice}
+            {action}
+        </>
+    );
+}
+
 function columnsFor(loadingSlug: string | null, onPay: (poSlug: string) => void): ColumnDef<ResponsePurchasePaymentTermDTO>[] {
-    const money = (row: ResponsePurchasePaymentTermDTO, value: number) => formatCurrencyAmount(value, row.currency);
     return [
-        {
-            id: "po_number",
-            header: "No. PO",
-            cell: ({ row }) => <PaymentPoLink po={row.original.po} />,
-        },
-        { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="text-sm font-medium">{row.original.supplier.name}</span> },
-        { id: "category", header: "Kategori", cell: ({ row }) => <span className="text-sm">{PURCHASE_ORDER_CATEGORY_LABELS[row.original.category]}</span> },
-        {
-            id: "term",
-            header: "Termin",
-            cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.term_number === null ? EMPTY_CELL : `${row.original.term_number} / ${row.original.term_count}`}</span>,
-        },
-        {
-            id: "due_date",
-            header: "Jatuh Tempo",
-            cell: ({ row }) => {
-                const { due_date: day, days_to_due: days } = row.original;
-                if (day === null) return <span className="text-sm">{EMPTY_CELL}</span>;
-                return (
-                    <div className="flex flex-col">
-                        <span className="text-sm tabular-nums">{formatPaymentDay(day)}</span>
-                        <span className="text-xs text-muted-foreground">{paymentDueHint(days)}</span>
-                    </div>
-                );
-            },
-        },
-        { id: "amount", header: "Nominal", meta: RIGHT, cell: ({ row }) => <span className="text-sm">{money(row.original, row.original.amount)}</span> },
-        { id: "paid", header: "Dibayar", meta: RIGHT, cell: ({ row }) => <span className="text-sm">{money(row.original, row.original.paid_amount)}</span> },
-        {
-            id: "remaining",
-            header: "Sisa",
-            meta: RIGHT,
-            cell: ({ row }) => (
-                <div className="flex flex-col items-end">
-                    <span className="text-sm">{money(row.original, row.original.remaining_amount)}</span>
-                    {row.original.currency !== "IDR" && <span className="text-xs text-muted-foreground">({formatIdr(row.original.remaining_amount_idr)})</span>}
-                </div>
-            ),
-        },
+        { id: "po_number", header: "No. PO", enableHiding: false, enablePinning: false, cell: ({ row }) => <PaymentPoLink po={row.original.po} /> },
+        { id: "supplier", header: "Supplier", cell: ({ row }) => <PaymentSupplier name={row.original.supplier.name} /> },
+        { id: "category", header: "Kategori", cell: ({ row }) => PURCHASE_ORDER_CATEGORY_LABELS[row.original.category] },
+        { id: "term", header: "Termin", cell: ({ row }) => <TermNumber row={row.original} /> },
+        { id: "due_date", header: "Jatuh Tempo", cell: ({ row }) => <DueDate row={row.original} /> },
+        { id: "amount", header: "Nominal", meta: RIGHT, cell: ({ row }) => formatCurrencyAmount(row.original.amount, row.original.currency) },
+        { id: "paid", header: "Dibayar", meta: RIGHT, cell: ({ row }) => formatCurrencyAmount(row.original.paid_amount, row.original.currency) },
+        { id: "remaining", header: "Sisa", meta: RIGHT, cell: ({ row }) => <Balance row={row.original} /> },
         { id: "status", header: "Status", cell: ({ row }) => <StatusCell row={row.original} /> },
-        { id: "actions", header: "Aksi", cell: ({ row }) => <PayAction row={row.original} loadingSlug={loadingSlug} onPay={onPay} /> },
+        { id: "actions", header: "Aksi", meta: { getCellClassName: () => "text-center", headerClassName: "[&>div>div]:justify-center" }, enableHiding: false, enablePinning: false, cell: ({ row }) => <PayAction row={row.original} loadingSlug={loadingSlug} onPay={onPay} /> },
     ];
 }
 
 /** A row without a term is the PO itself (`Not Scheduled`), so its identity is the PO slug. */
-const rowId = (row: ResponsePurchasePaymentTermDTO): string => row.term_slug ?? `po:${row.po.slug}`;
+export const paymentTermId = (row: ResponsePurchasePaymentTermDTO): string => row.term_slug ?? `po:${row.po.slug}`;
 
 /**
  * Tab `Termin` (BR22, BR23): one row per term, loaded page by page. `Catat Pembayaran` loads the PO detail through the PO
@@ -224,7 +206,8 @@ export function PaymentTermsTab({ query, filtered, onReset }: { query: PaymentTe
     const detail = usePurchaseOrderDetail(payTarget);
     const rows = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
     const total = feed.data?.pages.at(-1)?.total ?? 0;
-    const columns = useMemo(() => columnsFor(detail.data === undefined ? payTarget : null, setPayTarget), [payTarget, detail.data]);
+    const loadingSlug = detail.data === undefined ? payTarget : null;
+    const columns = useMemo(() => columnsFor(loadingSlug, setPayTarget), [loadingSlug]);
 
     const detailFailed = payTarget !== null && detail.isError;
     useEffect(() => {
@@ -246,10 +229,12 @@ export function PaymentTermsTab({ query, filtered, onReset }: { query: PaymentTe
                 onReset={onReset}
             >
                 <PaymentDataTable
+                    title="Termin Pembayaran"
                     tableId="purchase-payment-terms"
+                    renderCard={(row) => <PaymentTermCard row={row} action={<PayAction row={row} loadingSlug={loadingSlug} onPay={setPayTarget} />} />}
                     columns={columns}
                     data={rows}
-                    getRowId={rowId}
+                    getRowId={paymentTermId}
                     loadMore={{ total, hasNextPage: Boolean(feed.hasNextPage), isFetchingNextPage: feed.isFetchingNextPage, onLoadMore: () => { void feed.fetchNextPage(); } }}
                 />
             </PaymentFeedState>

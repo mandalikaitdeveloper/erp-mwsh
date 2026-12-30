@@ -68,7 +68,7 @@ export function POChargesEditor({ subtotal, currency }: { subtotal: number; curr
     // Each charge is one panel. The layout follows the width of this section, not the screen: in the 544px financials sheet the
     // four fields sit in two columns and the amount wraps to its own line; from @3xl (the wizard) the panel becomes one row.
     return <section className="@container flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3"><h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">Biaya Tambahan</h3><Button type="button" variant="outline" size="sm" onClick={addCharge}><Plus className="mr-1.5 size-4" />Tambah Biaya</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-semibold">Biaya Tambahan</h3><Button type="button" variant="outline" size="sm" onClick={addCharge}><Plus className="mr-1.5 size-4" />Tambah Biaya</Button></div>
         <PoChargeFlagSwitches flags={flags} charges={charges} onChange={setFlags} />
         {fields.map((field, index) => {
             const row = charges[index];

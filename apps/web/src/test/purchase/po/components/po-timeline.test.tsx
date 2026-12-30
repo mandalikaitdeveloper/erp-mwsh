@@ -1,10 +1,25 @@
 // @vitest-environment jsdom
+import { expectField, openActivity } from "./po-history-assertions";
 import { describe, expect, test } from "vitest";
-import { screen, render } from "@testing-library/react";
+import { screen, render, fireEvent, within } from "@testing-library/react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PO_HISTORY_TYPE_LABELS, PurchaseOrderTimeline } from "@/features/purchase/po/components/po-timeline";
 
 describe("PurchaseOrderTimeline", () => {
+    test("an issued order shows three recent activities before opening its local history", async () => {
+        const timeline: ResponsePurchaseOrderDTO["timeline"] = [1, 2, 3, 4].map((day) => ({
+            type: "APPROVED", reason: null, actor: "Buyer " + day, created_at: new Date(2026, 8, day),
+            before: { status: "PENDING_APPROVAL", version: 2 }, after: { status: "ORDERED", version: 3, po_number: "PO-1" },
+        }));
+        render(<PurchaseOrderTimeline timeline={timeline} legacySkipped />);
+        expect(screen.getAllByRole("listitem")).toHaveLength(3);
+        expect(screen.getAllByRole("listitem")[0]!.textContent).toContain("Buyer 4");
+        expect(screen.queryByText("Buyer 1")).toBeNull();
+        expect(screen.getByText("Sebagian riwayat lama tidak ditampilkan.")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Lihat semua riwayat" }));
+        expect(within(await screen.findByRole("dialog")).getByText("Buyer 1")).toBeDefined();
+    });
+
     test("renders ETA before and after for an amend event", () => {
         const timeline: ResponsePurchaseOrderDTO["timeline"] = [{
             type: "AMENDED",
@@ -16,9 +31,10 @@ describe("PurchaseOrderTimeline", () => {
         }];
 
         render(<PurchaseOrderTimeline timeline={timeline} />);
+        openActivity("PO Diubah");
 
         expect(screen.getByText("PO Diubah")).toBeDefined();
-        expect(screen.getByText(/Estimasi Tiba:.*12.*2026.*Belum ditentukan/i)).toBeDefined();
+        expectField("Estimasi Tiba", new Date("2026-10-12").toLocaleDateString("id-ID", { dateStyle: "medium" }), "Belum ditentukan");
         expect(screen.getByText(/v3 → v4/i)).toBeDefined();
         expect(screen.getByText(/Perubahan jadwal/i)).toBeDefined();
     });
@@ -31,11 +47,12 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
             before: { version: 2, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 1000 }], total_amount: 22000 },
             after: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 0.07 }], total_amount: 1.35 },
         }]} />);
-        expect(screen.getByText(/Mata uang: IDR → USD/)).toBeDefined();
+        openActivity("PO Diubah");
+        expectField("Mata uang", "IDR", "USD");
         // AC19 (change history): the audit line shows the SKU, the item name, and the line unit, never `rm_name`.
-        expect(screen.getByText("ETH-01 · Ethanol (KG): Rp1.000 → $0,07")).toBeDefined();
-        expect(screen.getByText("Total: Rp22.000 → $1,35")).toBeDefined();
-        expect(screen.queryByText(/Estimasi Tiba:/)).toBeNull();
+        expectField("ETH-01 · Ethanol (KG)", "Rp1.000", "$0,07");
+        expectField("Total", "Rp22.000", "$1,35");
+        expect(screen.queryByRole("rowheader", { name: "Estimasi Tiba" })).toBeNull();
     });
 
     test("a rate-only amend shows the rate change in the same currency", () => {
@@ -44,8 +61,9 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
             before: { version: 2, expected_delivery_date: null, currency: "USD", exchange_rate: 15800, total_amount: 1.5 },
             after: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, total_amount: 1.5 },
         }]} />);
-        expect(screen.getByText("Kurs: 15.800 → 16.000")).toBeDefined();
-        expect(screen.queryByText(/Mata uang:/)).toBeNull();
+        openActivity("PO Diubah");
+        expectField("Kurs", "15.800", "16.000");
+        expect(screen.queryByRole("rowheader", { name: "Mata uang" })).toBeNull();
     });
 
     test("renders charge amounts old → new in the PO currency", () => {
@@ -54,7 +72,8 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
             before: { version: 2, expected_delivery_date: null, charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, amount: 2000 }] },
             after: { version: 3, expected_delivery_date: null, charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, amount: 2200 }, { label: "Ongkir", charge_type: "FIXED", percent_value: null, amount: 500 }] },
         }]} />);
-        expect(screen.getByText("Biaya: PPN Rp2.000 → PPN Rp2.200, Ongkir Rp500")).toBeDefined();
+        openActivity("PO Diubah");
+        expectField("Biaya", "PPN Rp2.000", "PPN Rp2.200\nOngkir Rp500");
     });
 
     test("each AMENDED entry keeps its own currency across a later currency switch (Codex F2)", () => {
@@ -66,8 +85,10 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
               before: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 12 }] },
               after: { version: 4, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 192000 }] } },
         ]} />);
-        expect(screen.getByText("ETH-01 · Ethanol (KG): $10,00 → $12,00")).toBeDefined();
-        expect(screen.getByText("ETH-01 · Ethanol (KG): $12,00 → Rp192.000")).toBeDefined();
+        openActivity("PO Diubah", 1);
+        expectField("ETH-01 · Ethanol (KG)", "$10,00", "$12,00");
+        openActivity("PO Diubah", 0);
+        expectField("ETH-01 · Ethanol (KG)", "$12,00", "Rp192.000");
     });
 
     test("a price-only amend does not show a currency line when the currency is unchanged (Codex F5)", () => {
@@ -76,8 +97,9 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
             before: { version: 2, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 10 }] },
             after: { version: 3, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 12 }] },
         }]} />);
-        expect(screen.queryByText(/Mata uang:/)).toBeNull();
-        expect(screen.getByText("ETH-01 · Ethanol (KG): $10,00 → $12,00")).toBeDefined();
+        openActivity("PO Diubah");
+        expect(screen.queryByRole("rowheader", { name: "Mata uang" })).toBeNull();
+        expectField("ETH-01 · Ethanol (KG)", "$10,00", "$12,00");
     });
 
 describe("PurchaseOrderTimeline charge categories", () => {
@@ -87,8 +109,9 @@ describe("PurchaseOrderTimeline charge categories", () => {
             before: { version: 2, expected_delivery_date: null, charges: [], total_amount: 20000, supplier_payable_amount: 20000 },
             after: { version: 3, expected_delivery_date: null, charges: [{ label: "Bea Masuk", charge_type: "FIXED", percent_value: null, amount: 750, category_name: "Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }], total_amount: 20750, supplier_payable_amount: 20000 },
         }]} />);
-        expect(screen.getByText("Biaya: — → Bea Masuk: Bea Masuk Rp750")).toBeDefined();
-        expect(screen.queryByText(/Tagihan supplier:/)).toBeNull();
+        openActivity("PO Diubah");
+        expectField("Biaya", "—", "Bea Masuk: Bea Masuk Rp750");
+        expect(screen.queryByRole("rowheader", { name: "Tagihan supplier" })).toBeNull();
     });
     test("shows the supplier payable line only when it changed", () => {
         render(<PurchaseOrderTimeline currency="IDR" timeline={[{
@@ -96,7 +119,8 @@ describe("PurchaseOrderTimeline charge categories", () => {
             before: { version: 2, expected_delivery_date: null, total_amount: 20000, supplier_payable_amount: 20000 },
             after: { version: 3, expected_delivery_date: null, total_amount: 22200, supplier_payable_amount: 22200 },
         }]} />);
-        expect(screen.getByText("Tagihan supplier: Rp20.000 → Rp22.200")).toBeDefined();
+        openActivity("PO Diubah");
+        expectField("Tagihan supplier", "Rp20.000", "Rp22.200");
     });
 });
 });
@@ -109,6 +133,7 @@ test("renders term document added/removed entries", () => {
     ]} />);
     expect(screen.getByText(/Dokumen Termin Ditambahkan/i)).toBeDefined();
     expect(screen.getAllByText(/Bukti Pembayaran — Transfer BCA/)).toHaveLength(2);
+    openActivity("Dokumen Termin Dihapus");
     expect(screen.getByText(/Salah unggah/)).toBeDefined();
 });
 
@@ -189,6 +214,7 @@ describe("PurchaseOrderTimeline transaction-control types (ui.md → History typ
         expect(screen.getByText("Revisi diajukan")).toBeDefined();
         expect(screen.getByText("Revisi dikembalikan")).toBeDefined();
         expect(screen.getByText("Revisi ditarik")).toBeDefined();
+        openActivity("Revisi diajukan");
         expect(screen.getByText(/Harga naik/)).toBeDefined();
     });
 
