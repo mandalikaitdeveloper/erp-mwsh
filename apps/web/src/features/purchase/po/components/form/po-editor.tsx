@@ -233,7 +233,6 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     };
 
     const approvalEnabled = approvalPolicy?.policy?.po_approval_enabled ?? true;
-    const publishing = !approvalEnabled;
     const onSubmitApproval = async (values: PurchaseOrderFormValues) => {
         // Recheck the displayed mode before saving. The server checks the revision again (BR18, BR19).
         let policyRevision: string;
@@ -251,7 +250,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
         const result = await persist(values);
         if (result === null) return;
         const { saved, created } = result;
-        if (publishing) {
+        if (!approvalEnabled) {
             onPublish?.(saved);
             return;
         }
@@ -316,7 +315,6 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     const poCategory = savedPo?.category ?? category ?? "LOCAL";
     const canOrder = !actAs && has(poPermission(poCategory, "order"));
     const canPublish = has(poPermission(poCategory, "publish"));
-    const canSubmit = canOrder && (approvalEnabled || canPublish);
     const saving = create.isPending || replace.isPending || command.isSaving;
     const { running, run } = useDraftAction(form.handleSubmit, saving || submitUncertain || conflict, onBusyChange);
     const pending = running || saving;
@@ -359,15 +357,15 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
 
                 {savedPo && <PoDraftRecords po={savedPo} />}
 
-                {canOrder && publishing && !canPublish && <p className="text-sm text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
+                {canOrder && !approvalEnabled && !canPublish && <p className="text-sm text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
                 <PoFormFooter
                     summary={previewTotal && `${items.length} item · ${previewTotal}`}
                     exitLabel={continuous && savedPo && !hasUserChanges ? "Lihat Detail" : "Batal"}
                     saveLabel={savedPo ? "Simpan Draf" : "Buat Draf"}
                     pending={pending}
                     blocked={conflict}
-                    canSubmit={canSubmit}
-                    publishing={publishing}
+                    canSubmit={canOrder && (approvalEnabled || canPublish)}
+                    publishing={!approvalEnabled}
                     policyPending={approvalPolicy && (!approvalPolicy.isReady || approvalPolicy.isError)}
                     blockerCount={submitBlockerCount(blockers)}
                     onCancel={onCancel ?? (() => undefined)}

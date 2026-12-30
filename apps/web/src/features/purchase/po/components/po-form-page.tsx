@@ -122,6 +122,7 @@ function FormBody({ initial, category, focus, onFocusHandled, returnSection }: F
     // Detail corrections finish in place. Direct edit links and new drafts allow repeated saves.
     const returnToDetail = (slug: string) => navigate({
         to: "/purchase/po/$slug", params: { slug },
+        ...(!initial && { replace: true }),
         ...(returnSection && { replace: true, hash: returnSection === "top" ? "" : returnSection }),
     });
     const leave = () => {

@@ -9,6 +9,7 @@ import { PURCHASE_APPROVAL_POLICY_CONFLICT_CODE } from "@erp/shared/purchase/po/
 import { errorAtom } from "@/shared/store";
 import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { attachSignedPdf, stubObjectUrls } from "./signed-document-file";
 import { buildPurchaseOrder, rmItemOption, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock {
@@ -579,6 +580,28 @@ describe("Draft action boundaries", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
         expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ to: "/purchase/po/$slug", params: { slug: "po-draft-1" } }));
         expect(submitMock).not.toHaveBeenCalled();
+    });
+
+    test("publishing a new draft sends the saved version and file only after confirmation", async () => {
+        stubObjectUrls();
+        policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "inherited:disabled" });
+        createDraftMock.mockResolvedValue(manualDraft({ version: 1, completeness_missing: [] }));
+        submitMock.mockResolvedValue(manualDraft({ status: "ORDERED", version: 2 }));
+        render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
+        await chooseSupplier();
+        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        const dialog = await screen.findByRole("dialog", { name: "Terbitkan PO" });
+        expect(submitMock).not.toHaveBeenCalled();
+        attachSignedPdf();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Terbitkan PO" }));
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        expect(submitMock.mock.calls[0]![1]).toMatchObject({
+            document: expect.any(File), expected_version: 1, expected_policy_revision: "inherited:disabled",
+        });
+        expect(createDraftMock).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({
+            to: "/purchase/po/$slug", params: { slug: "po-draft-1" }, replace: true,
+        })));
     });
 
     test("order permission alone cannot publish and still permits a draft save", async () => {
