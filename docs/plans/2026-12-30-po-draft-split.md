@@ -30,12 +30,12 @@ Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/READ
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-30 (Plan stop, flow §5); one branch and one PR for both tracks
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- fe executor: PENDING
-- be executor: PENDING
-- Code reviewer: PENDING
+- fe executor: claude:claude-opus-5-6
+- be executor: claude:claude-opus-5-6
+- Code reviewer: codex:gpt-6-luna high
 - Review cap: 5
 - Finish: stop before push
 - Team mode: team
