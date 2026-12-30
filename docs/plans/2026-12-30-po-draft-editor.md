@@ -30,10 +30,10 @@ Verify against the same draft in Chromium. Use only local reads and unsaved inpu
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: 2026-12-30, local implementation, no GitHub tracking
 - Execution mode: 1
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
