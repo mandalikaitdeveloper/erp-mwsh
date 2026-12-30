@@ -25,10 +25,10 @@ Reuse the existing horizontal handler for Shift, trackpads, and the bottom rail.
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-31 (Plan stop, flow §5)
 - Execution mode: 1
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
