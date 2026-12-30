@@ -80,3 +80,20 @@ The route tree stayed clean. Routes, dependencies and build configuration did no
 Strict parity and frontend grep checks passed. No new issue or push.
 
 Lessons: none — no new project rule.
+
+## Follow-up — Production and History tables
+
+The user requested matching treatment for both remaining PO Tracking lists. This supersedes the original table exclusion after approval.
+Keep the current tracking detail, dialogs, services, signed quantity calculations, server grants and URL search unchanged.
+Use the open list toolbar, result count, spacing and column menu. Keep PO numbers fixed and pin the authorized production action.
+Place all four production totals above the controls. Keep the history status filter beside search and Reset.
+Below 1024 px, show one card per item or PO with the same facts, action access and loading behavior.
+Keep the desktop column order, unit conversions, finish indicators, payment status, remark popover and navigation.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T4 | fe | FE | Presentation | Tracking lists, shared tracking controls and production totals | frontend-design, frontend-ui | Verify desktop pins, counts, column menu, search, filters, totals and retry. DS-F02, DS-G01–06. | T2 |
+| T5 | fe | FE | Responsive lists | Tracking cards and list tests | frontend-ui, frontend-testing | Verify small screens, permissions, remarks, progress, pagination and resize. FU04, FU05. | T4 |
+| T6 | fe | FE | Verification | Web and local evidence | frontend-security-review, frontend-verify | Compare local views and run the tracking tests, web checks and security scan. Hand off before push. | T5 |
+
+Continue with the same local FE assignment. Do not create GitHub issues or change the PR.
