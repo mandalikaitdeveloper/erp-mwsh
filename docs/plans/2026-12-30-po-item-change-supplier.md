@@ -39,7 +39,7 @@ The user asked for a best-practice check at the Plan stop (2026-12-30). The rule
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-30 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:claude-opus-5-6, this session (user, 2026-12-30)
