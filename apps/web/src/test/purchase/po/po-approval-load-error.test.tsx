@@ -37,7 +37,7 @@ type ApprovalPage = PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrd
 
 const TITLE = "Persetujuan PO";
 const ERROR_TEXT = "Gagal memuat data persetujuan PO. Silakan coba lagi.";
-const SEARCH_PLACEHOLDER = "Cari nomor PO atau nama supplier";
+const SEARCH_PLACEHOLDER = "Cari nomor PO, SKU, atau nama item";
 
 function pageOf(page: number, supplierName: string): ApprovalPage {
     const base = buildPurchaseOrder();

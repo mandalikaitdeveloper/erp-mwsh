@@ -7,7 +7,7 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { PURCHASE_ORDER_APPROVAL_KIND, type PurchaseOrderApprovalKindDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 import { PURCHASE_ORDER_APPROVAL_KIND_LABELS } from "../po.labels";
 
-const SEARCH_LABEL = "Cari nomor PO atau nama supplier";
+const SEARCH_LABEL = "Cari nomor PO, SKU, atau nama item";
 
 export function PurchaseApprovalFilterBar({
     state,

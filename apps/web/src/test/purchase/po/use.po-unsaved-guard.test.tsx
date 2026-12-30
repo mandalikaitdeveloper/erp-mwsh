@@ -29,12 +29,12 @@ describe("useUnsavedChangesGuard", () => {
         expect(options.withResolver).toBe(true);
     });
 
-    test("Back can close the history sheet on the same form but cannot leave a dirty editor", () => {
+    test.each(["BACK", "FORWARD"])("%s within history keeps the form and still guards exits", (action) => {
         renderHook(() => useUnsavedChangesGuard(true));
         const current = { pathname: "/purchase/po/po-a", search: { edit: true } };
-        expect(options.shouldBlockFn({ action: "BACK", current, next: { ...current } })).toBe(false);
-        expect(options.shouldBlockFn({ action: "BACK", current, next: { ...current, search: {} } })).toBe(true);
-        expect(options.shouldBlockFn({ action: "BACK", current, next: { ...current, pathname: "/purchase/po/po-b" } })).toBe(true);
+        expect(options.shouldBlockFn({ action, current, next: { ...current } })).toBe(false);
+        expect(options.shouldBlockFn({ action, current, next: { ...current, search: {} } })).toBe(true);
+        expect(options.shouldBlockFn({ action, current, next: { ...current, pathname: "/purchase/po/po-b" } })).toBe(true);
         expect(options.enableBeforeUnload()).toBe(true);
     });
 

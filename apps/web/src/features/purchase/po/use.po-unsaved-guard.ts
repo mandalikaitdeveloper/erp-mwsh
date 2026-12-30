@@ -12,8 +12,8 @@ export function useUnsavedChangesGuard(dirty: boolean) {
     const blocker = useBlocker({
         shouldBlockFn: (transition) => {
             if (!dirtyRef.current || allowRef.current) return false;
-            // A history sheet adds the same PO URL. Back within that URL keeps the mounted form.
-            if (transition?.action !== "BACK") return true;
+            // A history sheet adds the same PO URL. Both history directions keep the mounted form.
+            if (transition?.action !== "BACK" && transition?.action !== "FORWARD") return true;
             const { current, next } = transition;
             return current.pathname !== next.pathname || JSON.stringify(current.search) !== JSON.stringify(next.search);
         },
