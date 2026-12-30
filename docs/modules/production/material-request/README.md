@@ -380,6 +380,7 @@ Q2 changed P1. The change is on `feature/production-request` since 2026-12-23, a
 
 ## For `ARC`
 
+- **The link of each stock movement.** Each posting of this file must be traceable to its document from the first day. The movement names it, or the document keeps the posting group. The stock recap reads it (`docs/modules/warehouse/stock-recap/README.md`, on `feature/stock-recap`, BR4 and W1). Nobody can add the link later.
 - **Tambahan.** BR38 links requests of one day, and [ui.md](ui.md) shows them. Decide if the link is stored, or read from GP, source, day, and order. It must follow a cancel of the first request.
 - **One document or two.** Decide if the material request is a document of its own or an entry of the transfer from the side of GP. W1 lists what the transfer refuses today. The rules above hold for both.
 - **Approvals.** The approval switches of the transfer are global. BR17 needs a condition for production deliveries.
@@ -405,6 +406,8 @@ Change after the Ready (2026-12-25, approved by the user with the Ready of the r
 
 Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal and a daily count take the place of the parallel run, because the spreadsheet closes at once.
 - Changed: the success signal and C13. No rule or example changed.
+
+Change after the Ready (2026-12-30, approved by the user with the stock recap): one line for `ARC`, the link of each stock movement. No rule or example changed.
 
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 38 rules, 43 examples, and 10 abuse cases. AC42, AC43, and two sentences of BR21 came after the Ready. They repeat how the transfer settles a difference today. Each user answer (Q1–Q10) is in the docs. Each example with a screen stands in the `Elements` table of that screen. The permission matrix has no empty cell. The repo check scripts and the design board did not run, because Bun is not installed here.
