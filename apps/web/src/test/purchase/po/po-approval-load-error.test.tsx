@@ -123,7 +123,12 @@ describe("PO approval inbox", () => {
     ] as const)("explains an empty response for %j", async (query, message) => {
         listApprovals.mockResolvedValue({ ...pageOf(1, ""), total: 0, items: [] });
         renderPage({ page: 1, take: 25, ...query });
-        expect(await screen.findByText(message)).toBeTruthy();
+        const status = (await screen.findByText(message)).closest('[role="status"]');
+        expect(status).toBeTruthy();
+        const hint = screen.queryByText("PO yang Anda ajukan sendiri dapat dipantau melalui tab Waiting Approval.");
+        if ("search" in query) expect(hint).toBeNull();
+        else expect(status?.contains(hint)).toBe(true);
+        expect(status?.querySelector("button, a")).toBeNull();
         expect(screen.getByRole("textbox")).toBeTruthy();
     });
 });

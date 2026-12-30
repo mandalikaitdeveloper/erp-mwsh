@@ -31,3 +31,8 @@ The tests use synthetic permissions. Browser checks use local fixtures without a
 - API4 Resource consumption: not found. The same page size and search debounce apply across layouts.
 - API9 Inventory: n/a. No new endpoint.
 - API10 Third-party APIs: n/a. No external calls.
+
+## 2026-12-30 — empty queue guidance
+
+The unfiltered state uses static text inside the existing status region. The change adds no links, buttons, requests or permission checks.
+The filtered state keeps its previous text. Local Chromium verified both states without writing PO data.

@@ -65,3 +65,12 @@ Modules: [Purchase](../modules/purchase/README.md)
 - Local comparison: `~/.local/share/erp-previews/po-approval-730007a1a4/index.html`. The desktop and card layouts retain the shared ERP pager.
 - QA report: n/a — Fast tier, per `docs/qa/README.md`.
 - Lessons: L015, L018, L534 and L682. No new lesson. The existing guidance covers the retries.
+
+## T2 follow-up — empty approval inbox
+
+The user approved the guidance on 2026-12-30 and excluded the button. Keep the existing FE assignment and local handoff.
+Show the Waiting Approval tab name below the empty queue message (DS-G06, DS-W05).
+Verify unfiltered and filtered responses, wrapping at 320 px, and the absence of an action in the message.
+
+The inbox regression test failed on the missing hint before the edit. All 14 inbox tests passed after the edit.
+Local Chromium verified the status text and wrapping at 320, 390, 768, 1024 and 1440 px. Search results retained the original message.

@@ -196,7 +196,12 @@ export function PurchaseOrderApprovalTable({
     } else if (data.length === 0) {
         listState = (
             <p role="status" className="rounded border bg-card p-8 text-center text-sm text-muted-foreground">
-                {filtered ? "Tidak ada PO yang cocok dengan pencarian atau filter ini." : "Tidak ada PO yang menunggu keputusan Anda."}
+                {filtered ? "Tidak ada PO yang cocok dengan pencarian atau filter ini." : (
+                    <>
+                        <span className="block font-semibold text-balance text-foreground">Tidak ada PO yang menunggu keputusan Anda.</span>
+                        <span className="mt-1 block text-balance">PO yang Anda ajukan sendiri dapat dipantau melalui tab Waiting Approval.</span>
+                    </>
+                )}
             </p>
         );
     } else if (narrow) {
