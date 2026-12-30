@@ -93,3 +93,18 @@ The success notification temporarily covered the edit button. The browser waited
 At 320, 390, 768, 1024 and 1440 px, a focused term kept its value with no page overflow.
 The local profile endpoint returned HTTP 502. The PO views remained usable. The browser blocked live purchase writes.
 No backend, contract, dependency or deployment change. The work stays local.
+
+## Pre-push review follow-up (2026-12-30)
+
+The user approved all five fixes from the local review. Continue the same FE assignment and local finish.
+Slow responses allowed another save during the policy read and let a later edit disappear during reset.
+The editor ignored the publication mode. Forward reopened a discard prompt. The inbox advertised an unsupported supplier search.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| R1 | fe | FE | Draft actions | PO editor, form page, footer and tests | frontend-forms, frontend-testing | Reproduce slow saves and repeated actions. Check one request, locked inputs, publication dialog and access. FU04, BR16, AB2. | – |
+| R2 | fe | FE | Navigation and labels | PO guard, approval filter and tests | frontend-ui, frontend-testing | Check Forward on the same draft, transitions away and search copy. DS-O05, FU08. | R1 |
+| R3 | fe | FE | Verification | Web and review evidence | frontend-security-review, frontend-verify | Run local browser simulations, gate, UI tests and security checks. Hand off locally. | R2 |
+
+Use the current detail publication dialog after saving. Keep policy revision checks, idempotency, retries and authorization on the existing paths.
+Simulate all purchase writes. Do not change the API or publish the branch.
