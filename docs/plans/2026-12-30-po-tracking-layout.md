@@ -110,3 +110,5 @@ Keep ETA, shipment and QC, notes and changes reachable. Preserve the originating
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T7 | fe | FE | Detail | Tracking detail header, totals, items, section presentation and tests | sap-fiori, frontend-ui, frontend-testing | Check responsive layouts, focus, unit groups, batches, read-only access, return and PO Delivery compatibility. IP-AC9, DS-F03. | T5 |
+
+Approved on 2026-12-30 for local implementation of T4–T7 by the same FE executor. Verify T7 with T6 before hand-off.
