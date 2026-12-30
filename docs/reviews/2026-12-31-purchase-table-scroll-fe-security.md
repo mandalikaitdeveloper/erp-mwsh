@@ -4,7 +4,7 @@ Scope: apps/web/src/components/ui/table, apps/web/src/test/components/table, app
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked 400bfed9f7 against the DataTable listener, grid, horizontal rail and PO item table.
+Re-review: Checked 400bfed9f7 against the DataTable listener, grid, horizontal rail and PO item table. security-quality: PASS (6 changed files, 1 security scope(s))
 Status: PASS
 
 The hook updates the horizontal offset of its own grid. Ordinary vertical input stays with the browser.
