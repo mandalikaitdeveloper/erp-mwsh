@@ -176,7 +176,7 @@ In step 2, with its own discovery:
 Out of scope:
 - **Old documents.** No request, result, or BA of an old month comes into ERP.
 - **The deployments `flamboyan` and `performance`** (A1).
-- **The stock recap per Warehouse and the daily print.** They are part two of P9 and come later, as P6 and P7.
+- **The stock recap per Warehouse and the daily print.** They are part two of P9 and come later, as P7.
 - **Outlet stock.** Outlets keep their own way.
 
 ## The tabs of the workbook
@@ -197,7 +197,7 @@ Out of scope:
 | `STOCK DISCONTINUE`, `DISCONTINUE` | Stok RM, after the import of BR7. A filter for Discontinue comes with part two of P9 |
 | `FD`, `FORECASTING`, `BASE FORECASTING`, `FORECAST`, `FFO` | Forecast and Recommendation of ERP |
 | `FCST` | No place on the first day. The planned quantity will come from DRP (Changes to other slices) |
-| `DB` | The minutes per piece in P1. The pieces per carton wait for P6 |
+| `DB` | The minutes per piece and the capacity in P1. The pieces per carton in P3 (P3 BR61) |
 | `LOGS`, `_AUDIT_STATE`, `PRODUCTION REPORT PG2`, `_PRODUCTION_FORMULA_TEST` | The history of each document |
 
 ## Business rules
@@ -261,6 +261,7 @@ Settings of G6:
 | Carton item | `BUK-P`, with stock at GP | P3 BR18 |
 | Lists of Bagian and kinds of damage | The first entries, confirmed by the production team | Report BR25, BR29; OQ9 |
 | Capacity per weekday | 800 for Monday to Friday, 300 for Saturday, and 0 for Sunday. Each holiday and each count day of the first month has the number 0 | P1 BR56, BR57 |
+| Content per carton of each product | 36 for a bottle of 110 and 120 ml, 270 for 10 ml, and 900 for 2 ml. The others after the answer to question no. 40 | P3 BR61; P3 OQ10 |
 
 ## Timeline
 
@@ -435,6 +436,9 @@ Change after the Ready (2026-12-29, approved by the user with the Ready of the r
 
 Change after the Ready (2026-12-30, approved by the user): the capacity of a day (P5) comes with P1.
 - Changed: one line of the scope, and the settings of G6. No rule or example changed.
+
+Change after the Ready (2026-12-30, approved by the user): the cartons (P6) come with P3.
+- Changed: one line of the scope, the row `DB` of the tab map, and the settings of G6. No rule or example changed.
 
 SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 26 rules, 32 examples, 7 abuse cases, and 12 conditions. Each user answer (Q1–Q14) is in the docs. A1 to A9 stay assumptions: the user saw them and changed none. There is no `ui.md`, because there is no screen. The repo check scripts did not run, because Bun is not installed here.
