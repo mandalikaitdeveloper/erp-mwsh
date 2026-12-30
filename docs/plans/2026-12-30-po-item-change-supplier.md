@@ -60,6 +60,8 @@ Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <co
 | security | T1, T2 | claude:claude-opus-5-6 | f3d1da292 → 84571c2df | `bun run check:security` | 0 | PASS, no finding: `docs/reviews/2026-12-30-po-item-change-supplier-fe-security.md` |
 | self-review FE | T1, T2 | claude:claude-opus-5-6 | 84571c2df | `frontend-security-review` checklist | 0 | No finding |
 | verify | all | claude:claude-opus-5-6 | 84571c2df | `frontend-verify`: conventions, arch, typecheck, test:logic, test:ui (4 shards), greps, parity | 0 | logic 8263 pass, 6 skipped (existing); UI 8035 pass; 0 convention errors |
+| browser | T1, T2 | claude:claude-opus-5-6 | 241164ea8 → 9292d624f | Playwright, Chromium 1259, throwaway copy of `erp_prodcopy` | 0 | FAIL first: amounts split at 768, 1024, 1280, 1440 px; fixed with column widths; then PASS (L697) |
+| verify | all | claude:claude-opus-5-6 | 9292d624f | `frontend-verify`, same parts as above, plus `check:security` | 0 | logic 8263 pass, 6 skipped; UI 8035 pass; security PASS |
 
 ## Record
 
@@ -67,6 +69,12 @@ QA report: n/a — Fast tier
 
 Verify output: see the ledger. Build step skipped: no route, config, or dependency change.
 
-Browser verification: PENDING (asked at the end stop)
+Browser verification (user: yes, 2026-12-30):
 
-Lessons: none — no incident with a new rule
+- Route: `/purchase/po/$slug`, `/purchase/po/$slug/supplier`. Account: staff purchasing (seed).
+- Viewports: 390x844, 768x1024, 1024x768, 1280x800, 1440x900.
+- States: 4-line draft, 1-line draft, item with and without another supplier, ordered PO, ordered PO by direct URL (refused).
+- Evidence: `.design-board/qa/po-item-ganti-supplier/` (gitignored). Only the preview request left the page; no supplier was changed.
+- Result: pass after the width fix.
+
+Lessons: L697

@@ -756,4 +756,4 @@ Lesson ids on staging differ from main for these lessons:
 | L692 | 2026-12-30 | process | Seed QA rows with ids in the production format (uuid) when a shared schema checks the id format. | qa, seed, rehearsal, uuid, guid, schema, live qa, false failure | active |
 | L693 | 2026-12-30 | frontend | Destructure the fields of a Pick-typed parameter; never spread it, because a caller can pass a wider object. | typescript, Pick, spread, structural typing, fallback, select, duplicate key | active |
 | L694 | 2026-12-30 | tooling | Wait on a process by its PID, never with pgrep -f on a string of the same command. | pgrep, wait, loop, background, self-match, bash | active |
-| L697 | 2026-12-30 | frontend | When you add a table-fixed column, set every column width; check in a browser that no amount wraps at 768–1280 px. | table-fixed, column, width, amount, wrap, overflow-wrap, responsive, browser | active |
+| L697 | 2026-12-30 | frontend | When you add a table-fixed column, set every column width; check in a browser that no amount wraps. | table-fixed, column, width, amount, wrap, overflow-wrap, responsive, browser | active |

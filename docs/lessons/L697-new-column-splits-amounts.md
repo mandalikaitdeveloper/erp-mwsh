@@ -13,7 +13,7 @@ The new column "Aksi" took width from the equal columns of a `table-fixed` table
 
 ## Rule
 
-When you add a table-fixed column, set every column width; check in a browser that no amount wraps at 768–1280 px.
+When you add a table-fixed column, set every column width; check in a browser that no amount wraps.
 
 ## Guard
 
