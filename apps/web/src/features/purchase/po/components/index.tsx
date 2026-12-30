@@ -5,6 +5,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatQuantity } from "@/lib/utils";
+import { purchaseOrderStatusLabel } from "../po.labels";
 import { PurchaseOrderListHeader } from "./po-list-header";
 import { usePurchaseOrderTableState, usePurchaseOrderViewMode } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -138,6 +141,15 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const [columnSlot, setColumnSlot] = useState<HTMLDivElement | null>(null);
     const renderColumns = (settings: ReactNode) => columnSlot && createPortal(settings, columnSlot);
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
+    const viewToggle = <PurchaseOrderViewModeToggle mode={viewMode} onModeChange={(next) => {
+        if (next !== viewMode) setViewMode(next);
+    }} />;
+    const renderCount = (total: number) => countSlot && createPortal(
+        <h2 className="text-sm font-bold tabular-nums">
+            {itemView ? "Item PO" : "PO"} <span className="font-medium text-muted-foreground">({formatQuantity(total)})</span>
+        </h2>,
+        countSlot,
+    );
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-4">
@@ -183,39 +195,58 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                     </Button>
                 </div>
                 <TabsContent value={tab} className="min-w-0 space-y-3">
-                    {activeOption && <PurchaseOrderFilters table={table} count={<div ref={setCountSlot} className="order-last w-full empty:hidden sm:order-first sm:mr-auto sm:w-auto" />}>
-                        {lineStatus !== null && (
-                            <div className="flex flex-wrap items-center gap-3">
-                                <PurchaseOrderViewModeToggle
-                                    mode={viewMode}
-                                    onModeChange={(next) => {
-                                        if (next !== viewMode) setViewMode(next);
-                                    }}
-                                />
-                                {tab === "ordered" && (
-                                    <PurchaseOrderStatusRadio
-                                        status={itemView ? lineStatus : orderedFilterOf(search)}
-                                        statuses={ORDERED_STATUSES}
-                                        {...(itemView ? {} : { allLabel: "Semua" })}
-                                        onStatusChange={(status) => patchSearch({ tab: "ordered", status, scope: undefined })}
-                                    />
-                                )}
-                            </div>
-                        )}
-                        <div ref={setColumnSlot} className={itemView ? "empty:hidden" : "hidden empty:hidden lg:block"} />
-                    </PurchaseOrderFilters>}
+                    {activeOption && (
+                        <PurchaseOrderFilters
+                            table={table}
+                            count={<div ref={setCountSlot} className="order-last w-full empty:hidden sm:order-first sm:mr-auto sm:w-auto" />}
+                            itemControls={itemView && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {viewToggle}
+                                    {tab === "ordered" && (
+                                        <Select value={lineStatus} onValueChange={(value) => {
+                                            const status = ORDERED_STATUSES.find((option) => option === value);
+                                            if (status) patchSearch({ tab: "ordered", status, scope: undefined });
+                                        }}>
+                                            <SelectTrigger aria-label="Status penerimaan" className="w-42 px-2 text-xs font-medium pointer-coarse:data-[size=default]:h-11 sm:w-44">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {ORDERED_STATUSES.map((status) => (
+                                                    <SelectItem key={status} value={status} className="text-xs pointer-coarse:h-11">
+                                                        {purchaseOrderStatusLabel(status)}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                </div>
+                            )}
+                        >
+                            {!itemView && lineStatus !== null && (
+                                <div className="flex flex-wrap items-center gap-3">
+                                    {viewToggle}
+                                    {tab === "ordered" && (
+                                        <PurchaseOrderStatusRadio
+                                            status={orderedFilterOf(search)}
+                                            statuses={ORDERED_STATUSES}
+                                            allLabel="Semua"
+                                            onStatusChange={(status) => patchSearch({ tab: "ordered", status, scope: undefined })}
+                                        />
+                                    )}
+                                </div>
+                            )}
+                            <div ref={setColumnSlot} className="hidden empty:hidden lg:block" />
+                        </PurchaseOrderFilters>
+                    )}
                     {/* A token without a read key of any category has no tab and no list; the route guard answers 403 first. */}
                     {activeOption && <div className="min-w-0">
                         {itemView && lineStatus !== null ? (
-                            <PurchaseOrderInfiniteLineList renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
+                            <PurchaseOrderInfiniteLineList renderCount={renderCount} renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
                         ) : (
                             // The key follows the query: a change of tab, search, filter, or sort clears the row selection (ui.md).
                             <PurchaseOrderInfiniteDocumentList
                                 key={JSON.stringify(feedQuery)}
-                                renderCount={(total) => countSlot && createPortal(
-                                    <h2 className="text-sm font-bold tabular-nums">PO <span className="font-medium text-muted-foreground">({total})</span></h2>,
-                                    countSlot,
-                                )}
+                                renderCount={renderCount}
                                 renderToolbar={renderColumns}
                                 query={feedQuery}
                                 selectable={SELECTABLE_TABS.includes(tab)}

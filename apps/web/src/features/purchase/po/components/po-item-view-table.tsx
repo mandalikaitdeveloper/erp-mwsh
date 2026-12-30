@@ -1,15 +1,19 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
-import { Eye } from "lucide-react";
+import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { Badge } from "@/components/ui/badge";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Badge } from "@/components/ui/badge";
+import { PurchaseOrderListDetailLink } from "./po-list-detail-link";
+import { PO_LIST_TABLE_CLASS } from "./po-list-table-style";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { cn, formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
+import { cn, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import { PO_LINES_PAGE_SIZE } from "../po.queries";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { formatPoNumberLabel } from "../po-number-label";
@@ -21,8 +25,71 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 
 type Row = ResponsePurchaseOrderLineDTO;
 
-const formatDate = (value: Date | null): string => (value ? value.toLocaleDateString("id-ID") : "—");
-const qty = (value: number, tone = "text-foreground") => <span className={cn("block text-right font-mono text-sm font-bold tabular-nums", tone)}>{value}</span>;
+const ITEM_PINS = { left: ["po_number", "sku"], right: ["actions"] };
+
+function poNumber(row: Row, canRead: boolean) {
+    const label = formatPoNumberLabel(row.po);
+    return (
+        <div className="flex min-w-0 flex-col items-start whitespace-normal font-bold uppercase [overflow-wrap:anywhere] lg:min-w-34 lg:max-w-40">
+            {canRead ? (
+                <Link to="/purchase/po/$slug" params={{ slug: row.po.slug }} className="flex items-center text-info hover:underline max-lg:min-h-11">
+                    {label}
+                </Link>
+            ) : label}
+            {row.continues_from_previous && <Badge variant="outline" className="text-muted-foreground">Lanjutan</Badge>}
+        </div>
+    );
+}
+
+function supplier({ po }: Row) {
+    return (
+        <div className="min-w-0 whitespace-normal [overflow-wrap:anywhere] lg:min-w-24 lg:max-w-52">
+            <p className="font-bold">{po.supplier.name}</p>
+            <p className="text-[11px] text-muted-foreground">{po.supplier.code}</p>
+        </div>
+    );
+}
+
+function qty(value: number | undefined, highlight = false) {
+    return <span className={cn("block text-right font-bold tabular-nums", highlight && "text-info")}>{formatQuantity(value)}</span>;
+}
+
+function ordered({ line }: Row) {
+    const equivalent = itemUnitEquivalent(line);
+    return (
+        <>
+            {qty(line.ordered_qty)}
+            {equivalent && <span className="block text-right text-[11px] text-muted-foreground">{equivalent}</span>}
+        </>
+    );
+}
+
+function amount({ line, po }: Row) {
+    return (
+        <div className="text-right tabular-nums">
+            <span className="font-bold">{formatCurrencyAmount(line.line_total, po.currency)}</span>
+            {po.currency !== "IDR" && <span className="block text-[11px] text-muted-foreground">{formatIdr(line.line_total_idr)}</span>}
+        </div>
+    );
+}
+
+const eta = ({ line }: Row) => line.estimated_arrival_date ? formatCalendarDate(new Date(line.estimated_arrival_date)) : "—";
+
+// The table and cards show the same supplier and QC quantities.
+const quantities = [
+    { id: "ordered_qty", header: "Pesan", value: ordered },
+    { id: "net_received_qty", header: "Diterima", value: ({ line }: Row) => qty(line.net_received_qty) },
+    { id: "open_qty", header: "Open", value: ({ line }: Row) => qty(line.open_qty, true) },
+    { id: "eta", header: "Estimasi Tiba", value: eta },
+];
+const details = [
+    { id: "in_qc_qty", header: "Sedang Diperiksa", value: ({ line }: Row) => qty(line.qc?.in_qc_qty) },
+    { id: "supplier_open_qty", header: "Belum Dikirim", value: ({ line }: Row) => qty(line.qc?.supplier_open_qty ?? line.open_qty, true) },
+    { id: "missing_qty", header: "Qty Kurang", value: ({ line }: Row) => qty(line.missing_qty) },
+    { id: "cancelled_qty", header: "Dibatalkan", value: ({ line }: Row) => qty(line.cancelled_qty) },
+    { id: "unit_price", header: "Harga Satuan", value: ({ line, po }: Row) => formatUnitPrice(line.unit_price, po.currency) },
+    { id: "line_total", header: "Total Baris", value: amount },
+];
 
 export function PurchaseOrderItemViewTable({
     rows,
@@ -33,6 +100,7 @@ export function PurchaseOrderItemViewTable({
     onPageSizeChange,
     loadMore,
     renderToolbar,
+    cardFooter,
 }: {
     rows: Row[];
     total: number;
@@ -41,8 +109,10 @@ export function PurchaseOrderItemViewTable({
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
     loadMore?: LoadMoreState;
+    cardFooter?: ReactNode;
     renderToolbar?: (settings: ReactNode) => ReactNode;
 }) {
+    const narrow = useNarrowViewport();
     const { hasAll } = usePermissions();
     const groups = useMemo(() => getPurchaseOrderLineGroups(rows), [rows]);
     // The rows come from the lines feed, 25 per fetched page: one lookup per page, by `line.slug` (BR11).
@@ -55,42 +125,42 @@ export function PurchaseOrderItemViewTable({
     );
     const prodevSources = usePurchaseOrderProdevSources(prodevPages);
 
+    const canRead = useCallback((row: Row) => hasAll(purchaseCapabilityPermissions(row.po.category, "read")), [hasAll]);
+    const itemName = useCallback(({ line }: Row) => (
+        <div className="whitespace-normal [overflow-wrap:anywhere] lg:min-w-40 lg:max-w-56">
+            <span className="font-bold">{lineItemName(line)}<PoItemTypeChip type={line.item?.type} /></span>
+            <PurchaseOrderProdevNote projections={prodevSources.get(line.slug)} />
+        </div>
+    ), [prodevSources]);
+
     const columns = useMemo<ColumnDef<Row>[]>(() => {
-        const isStart = (row: Row): boolean => groups.get(row.line.slug)?.isGroupStart ?? true;
-        const canRead = (row: Row): boolean => hasAll(purchaseCapabilityPermissions(row.po.category, "read"));
-        const base: ColumnDef<Row>[] = [
+        const isStart = (row: Row) => groups.get(row.line.slug)?.isGroupStart;
+        return [
             {
                 id: "po_number",
-                header: "Nomor",
-                cell: ({ row }) => isStart(row.original) ? (
-                    <div className="flex flex-col items-start gap-1">
-                        {canRead(row.original) ? (
-                            <Link to="/purchase/po/$slug" params={{ slug: row.original.po.slug }} className="font-mono text-sm font-bold text-info hover:underline">
-                                {formatPoNumberLabel(row.original.po)}
-                            </Link>
-                        ) : <span className="font-mono text-sm font-bold text-foreground">{formatPoNumberLabel(row.original.po)}</span>}
-                        {row.original.continues_from_previous && (
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-bold text-muted-foreground">Lanjutan</Badge>
-                        )}
-                    </div>
-                ) : null,
+                header: "Nomor PO",
+                enableHiding: false,
+                enablePinning: false,
+                cell: ({ row }) => isStart(row.original) ? poNumber(row.original, canRead(row.original)) : null,
             },
             {
-                id: "supplier",
-                header: "Supplier",
-                cell: ({ row }) => isStart(row.original) ? (
-                    <div className="flex flex-col">
-                        <span className="text-sm font-bold text-foreground">{row.original.po.supplier.name}</span>
-                        <span className="text-[9px] text-muted-foreground">{row.original.po.supplier.code}</span>
-                    </div>
-                ) : null,
+                id: "sku",
+                header: "SKU",
+                enableHiding: false,
+                enablePinning: false,
+                cell: ({ row }) => <span className="block min-w-16 max-w-28 whitespace-normal font-bold [overflow-wrap:anywhere]">{lineSku(row.original.line)}</span>,
             },
+            { id: "item_name", header: "Nama", cell: ({ row }) => itemName(row.original) },
+            { id: "unit", header: "Satuan", cell: ({ row }) => lineUnitName(row.original.line) },
+            { id: "supplier", header: "Supplier", cell: ({ row }) => isStart(row.original) ? supplier(row.original) : null },
+            ...[...quantities, ...details].map(({ id, header, value }): ColumnDef<Row> => ({
+                id, header,
+                cell: ({ row }) => <div className="text-right tabular-nums">{value(row.original)}</div>,
+            })),
             {
                 id: "po_date",
                 header: "Tanggal PO",
-                cell: ({ row }) => isStart(row.original)
-                    ? <span className="text-[9px] font-semibold text-muted-foreground">{formatDate(row.original.po.po_date)}</span>
-                    : null,
+                cell: ({ row }) => isStart(row.original) ? formatCalendarDate(new Date(row.original.po.po_date)) : null,
             },
             {
                 id: "status",
@@ -98,108 +168,114 @@ export function PurchaseOrderItemViewTable({
                 cell: ({ row }) => isStart(row.original) ? <PurchaseOrderStatusBadge status={row.original.po.status} /> : null,
             },
             {
-                id: "sku",
-                header: "SKU",
-                cell: ({ row }) => <span className="font-mono text-xs font-bold text-foreground">{lineSku(row.original.line)}</span>,
-            },
-            {
-                id: "item_name",
-                header: "Nama",
-                cell: ({ row }) => (
-                    <div className="flex min-w-40 flex-col">
-                        <span className="text-sm font-bold text-foreground">{lineItemName(row.original.line)}<PoItemTypeChip type={row.original.line.item?.type} /></span>
-                        <PurchaseOrderProdevNote projections={prodevSources.get(row.original.line.slug)} />
-                    </div>
-                ),
-            },
-            { id: "unit", header: "Satuan", cell: ({ row }) => <span className="text-xs text-foreground">{lineUnitName(row.original.line)}</span> },
-            {
-                id: "ordered_qty",
-                header: "Pesan",
-                cell: ({ row }) => {
-                    const equivalent = itemUnitEquivalent(row.original.line);
-                    return <>{qty(row.original.line.ordered_qty)}{equivalent && <span className="block text-right text-[10px] text-muted-foreground">{equivalent}</span>}</>;
-                },
-            },
-            { id: "net_received_qty", header: "Diterima", cell: ({ row }) => qty(row.original.line.net_received_qty) },
-            { id: "missing_qty", header: "Qty Kurang", cell: ({ row }) => qty(row.original.line.missing_qty) },
-            { id: "cancelled_qty", header: "Dibatalkan", cell: ({ row }) => qty(row.original.line.cancelled_qty) },
-            { id: "open_qty", header: "Open", cell: ({ row }) => qty(row.original.line.open_qty, "text-info") },
-            // QC custody and supplier remainder stay separate: sampling does not reopen supplier quantity.
-            { id: "in_qc_qty", header: "Sedang Diperiksa", cell: ({ row }) => row.original.line.qc ? qty(row.original.line.qc.in_qc_qty) : <span className="text-xs text-muted-foreground">—</span> },
-            {
-                id: "supplier_open_qty",
-                header: "Belum Dikirim",
-                cell: ({ row }) => qty(row.original.line.qc?.supplier_open_qty ?? row.original.line.open_qty, "text-info"),
-            },
-            {
-                id: "unit_price",
-                header: "Harga Satuan",
-                cell: ({ row }) => (
-                    <span className="block text-right font-mono text-sm tabular-nums text-foreground">{formatUnitPrice(row.original.line.unit_price, row.original.po.currency)}</span>
-                ),
-            },
-            {
-                id: "line_total",
-                header: "Total Baris",
-                cell: ({ row }) => (
-                    <div>
-                        <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">{formatCurrencyAmount(row.original.line.line_total, row.original.po.currency)}</span>
-                        {row.original.po.currency !== "IDR" && (
-                            <span className="block text-[10px] text-muted-foreground">{formatIdr(row.original.line.line_total_idr)}</span>
-                        )}
-                    </div>
-                ),
-            },
-            {
-                id: "eta",
-                header: "Estimasi Tiba",
-                cell: ({ row }) => (
-                    <span className="text-[9px] font-semibold text-muted-foreground">
-                        {formatDate(row.original.line.estimated_arrival_date)}
-                    </span>
-                ),
-            },
-            {
                 id: "notes",
                 header: "Catatan",
-                cell: ({ row }) => row.original.line.notes
-                    ? <span title={row.original.line.notes} className="block max-w-48 truncate text-xs text-muted-foreground">{row.original.line.notes}</span>
-                    : <span className="text-xs text-muted-foreground">—</span>,
+                cell: ({ row }) => <span className="block min-w-44 max-w-52 whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">{row.original.line.notes || "—"}</span>,
             },
             {
                 id: "actions",
-                meta: { label: "Aksi" },
-                header: "",
-                cell: ({ row }) => isStart(row.original) && canRead(row.original) ? (
-                    <div className="flex justify-end">
-                        <Link to="/purchase/po/$slug" params={{ slug: row.original.po.slug }}>
-                            <Button variant="outline" size="sm" className="h-7 border-border px-2 py-0 text-[10px] font-black uppercase text-foreground hover:bg-muted">
-                                <Eye className="mr-1 h-3.5 w-3.5" /> Detail
-                            </Button>
-                        </Link>
-                    </div>
-                ) : null,
+                header: "Detail",
+                enableHiding: false,
+                enablePinning: false,
+                meta: { headerClassName: "w-14 [&_div]:justify-center" },
+                cell: ({ row }) => isStart(row.original) && canRead(row.original) ? <PurchaseOrderListDetailLink po={row.original.po} /> : null,
             },
         ];
-        return base.map((column) => ({
-            ...column,
-            meta: {
-                ...column.meta,
-                getCellClassName: (row: Row) => cn(
-                    "align-top",
-                    groups.get(row.line.slug)?.tone,
-                    groups.get(row.line.slug)?.isGroupStart && "border-t border-border",
-                ),
-            },
-        }));
-    }, [groups, hasAll, prodevSources]);
+    }, [groups, canRead, itemName]);
 
     const last = rows.at(-1);
+    const continuation = last?.continues_on_next && (
+        <p className="text-xs text-muted-foreground">PO {formatPoNumberLabel(last.po)} berlanjut di halaman berikutnya.</p>
+    );
+
+    if (narrow) {
+        const cards: Row[][] = [];
+        for (const row of rows) {
+            const current = cards.at(-1);
+            if (!current || groups.get(row.line.slug)?.isGroupStart) cards.push([row]);
+            else current.push(row);
+        }
+        return (
+            <div className="grid gap-3 text-xs [overflow-wrap:anywhere]">
+                {cards.map((items) => {
+                    const first = items[0];
+                    const readable = canRead(first);
+                    return (
+                        <article key={first.line.slug} className="min-w-0 rounded-md border bg-card px-3 pt-1 sm:px-4">
+                            <div className="flex min-h-11 items-center gap-2">
+                                {poNumber(first, readable)}
+                                <div className="ml-auto flex shrink-0 items-center">
+                                    <PurchaseOrderStatusBadge status={first.po.status} />
+                                    {readable && <div className="-mr-3"><PurchaseOrderListDetailLink po={first.po} /></div>}
+                                </div>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pb-2">
+                                {supplier(first)}
+                                <span className="shrink-0 text-muted-foreground">Tanggal PO · {formatCalendarDate(new Date(first.po.po_date))}</span>
+                            </div>
+                            {items.map((item) => (
+                                <div key={item.line.slug} className="border-t pt-3">
+                                    <div className="grid items-start gap-2 sm:grid-cols-[2fr_3fr]">
+                                        <div>
+                                            <div className="flex justify-between gap-2 text-muted-foreground">
+                                                <span>{lineSku(item.line)}</span>
+                                                <span>{lineUnitName(item.line)}</span>
+                                            </div>
+                                            {itemName(item)}
+                                        </div>
+                                        <dl className="grid grid-cols-2 gap-2 text-right tabular-nums sm:grid-cols-4">
+                                            {quantities.map(({ id, header, value }) => (
+                                                <div key={id}>
+                                                    <dt className="text-[11px] text-muted-foreground">{header}</dt>
+                                                    <dd>{value(item)}</dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    </div>
+                                    <Collapsible>
+                                        <CollapsibleTrigger asChild>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                className="group -ml-2 h-11 gap-1 px-2 text-xs font-semibold text-info"
+                                                aria-label={`Rincian item ${lineSku(item.line)}`}
+                                            >
+                                                <ChevronDown aria-hidden className="size-4 group-data-[state=open]:rotate-180" />
+                                                Rincian item
+                                            </Button>
+                                        </CollapsibleTrigger>
+                                        <CollapsibleContent>
+                                            <dl className="grid gap-2 pb-3 sm:grid-cols-2 sm:gap-x-6">
+                                                {details.map(({ id, header, value }) => (
+                                                    <div key={id} className="flex justify-between gap-2">
+                                                        <dt className="text-muted-foreground">{header}</dt>
+                                                        <dd className="text-right tabular-nums">{value(item)}</dd>
+                                                    </div>
+                                                ))}
+                                                <div className="sm:col-span-2">
+                                                    <dt className="text-muted-foreground">Catatan</dt>
+                                                    <dd>{item.line.notes || "—"}</dd>
+                                                </div>
+                                            </dl>
+                                        </CollapsibleContent>
+                                    </Collapsible>
+                                </div>
+                            ))}
+                        </article>
+                    );
+                })}
+                {continuation}
+                {cardFooter}
+            </div>
+        );
+    }
+
     return (
-        <div className="space-y-2">
+        <div className={PO_LIST_TABLE_CLASS}>
             <DataTable
                 tableId="purchase-po-item-view"
+                centerPins={ITEM_PINS}
+                fitContent
                 renderToolbar={renderToolbar}
                 showPagination={false}
                 columns={columns}
@@ -212,9 +288,7 @@ export function PurchaseOrderItemViewTable({
                 loadMore={loadMore}
                 getRowId={(row) => row.line.slug}
             />
-            {last?.continues_on_next && (
-                <p className="text-xs text-muted-foreground">PO {formatPoNumberLabel(last.po)} berlanjut di halaman berikutnya.</p>
-            )}
+            {continuation}
         </div>
     );
 }

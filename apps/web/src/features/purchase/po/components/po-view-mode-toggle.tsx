@@ -26,7 +26,7 @@ export function PurchaseOrderViewModeToggle({
                         variant="ghost"
                         aria-pressed={active}
                         onClick={() => onModeChange(option.value)}
-                        className={cn("h-7 px-3 text-xs font-medium pointer-coarse:h-9", active && "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground")}
+                        className={cn("h-7 px-2 sm:px-3 text-xs font-medium pointer-coarse:h-9", active && "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground")}
                     >
                         {option.label}
                     </Button>

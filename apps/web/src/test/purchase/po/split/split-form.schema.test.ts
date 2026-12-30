@@ -4,12 +4,12 @@ import { RequestSplitPreviewSchema, RequestSplitSchema } from "@erp/shared/purch
 import {
     SPLIT_MAX_PARTS,
     SplitFormSchema,
+    balanceLine,
     buildSplitFormDefaults,
-    remainingOf,
+    removePart,
     sentCellPath,
     toSplitPreviewRequest,
     toSplitRequest,
-    unallocatedText,
     type SplitFormValues,
 } from "@/features/purchase/po/split/split-form.schema";
 
@@ -21,18 +21,44 @@ const values = (lines: SplitFormValues["lines"], over: Partial<SplitFormValues> 
 });
 const UUID = "0b9f3a52-2d7f-4a1e-8f3a-0f2f6f6f6f6f";
 
-describe("remainingOf (BR11, AC17)", () => {
-    test("AC16: 10.000 = 6.000 stays + 4.000 moved leaves 0", () => {
-        expect(remainingOf(line("a", { keep: 6000, parts: [4000] }))).toBe(0);
+describe("balanceLine (BR11, AC17): the columns always add up to Awal", () => {
+    const of = (next: SplitFormValues["lines"][number]) => [next.keep, ...next.parts];
+    test("Draft asal 10.000 of 19.500 fills Bagian 1 with 9.500, and the other way round", () => {
+        const start = line("a", { original: 19500, keep: 19500, parts: [0] });
+        expect(of(balanceLine(start, "keep", 10000))).toEqual([10000, 9500]);
+        expect(of(balanceLine(start, 0, 9500))).toEqual([10000, 9500]);
     });
-    test("AC17: 10.000 with 6.000 and 3.000 leaves 1.000", () => {
-        expect(remainingOf(line("a", { keep: 6000, parts: [3000] }))).toBe(1000);
+    test("with more parts, Draft asal takes the rest of an edited part and the other parts stay", () => {
+        const start = line("a", { original: 19500, keep: 10000, parts: [9500, 0] });
+        expect(of(balanceLine(start, 1, 2000))).toEqual([8000, 9500, 2000]);
+    });
+    test("with more parts, an edited Draft asal changes Bagian 1 only", () => {
+        const start = line("a", { original: 19500, keep: 8000, parts: [9500, 2000] });
+        expect(of(balanceLine(start, "keep", 9000))).toEqual([9000, 8500, 2000]);
+    });
+    test("a value above the free quantity becomes the maximum", () => {
+        const two = line("a", { original: 19500, keep: 19500, parts: [0] });
+        expect(of(balanceLine(two, "keep", 30000))).toEqual([19500, 0]);
+        expect(of(balanceLine(two, 0, 30000))).toEqual([0, 19500]);
+        const three = line("a", { original: 19500, keep: 8000, parts: [9500, 2000] });
+        expect(of(balanceLine(three, 1, 30000))).toEqual([0, 9500, 10000]);
+        expect(of(balanceLine(three, "keep", 30000))).toEqual([17500, 0, 2000]);
     });
     test("adds decimals without float drift", () => {
-        expect(remainingOf(line("a", { original: 0.3, keep: 0.1, parts: [0.2] }))).toBe(0);
+        expect(of(balanceLine(line("a", { original: 0.3, keep: 0.3, parts: [0] }), 0, 0.2))).toEqual([0.1, 0.2]);
     });
-    test("a negative remainder when the parts are above the line", () => {
-        expect(remainingOf(line("a", { keep: 6000, parts: [5000] }))).toBe(-1000);
+    test("a value that the unit refuses stays in its cell and changes no other column", () => {
+        const start = line("a", { keep: 6000, parts: [4000] });
+        expect(of(balanceLine(start, 0, 0.001))).toEqual([6000, 0.001]);
+        expect(of(balanceLine(start, "keep", -5))).toEqual([-5, 4000]);
+        expect(of(balanceLine({ ...start, whole: true }, 0, 99.5))).toEqual([6000, 99.5]);
+    });
+    test("a refused value does not leak into the next correct one", () => {
+        const start = line("a", { keep: 6000, parts: [4000] });
+        expect(of(balanceLine(balanceLine(start, 0, 0.001), 0, 1000))).toEqual([9000, 1000]);
+    });
+    test("a removed part goes back to Draft asal", () => {
+        expect(of(removePart(line("a", { original: 19500, keep: 8000, parts: [9500, 2000] }), 1))).toEqual([10000, 9500]);
     });
 });
 
@@ -54,7 +80,12 @@ describe("SplitFormSchema precision (BR11)", () => {
         }
     });
     test("a negative quantity is refused", () => {
-        expect(SplitFormSchema.safeParse(values([line("a", { parts: [-500] })])).success).toBe(false);
+        const bad = SplitFormSchema.safeParse(values([line("a", { parts: [-500] })]));
+        expect(bad.error?.issues.map((issue) => issue.message)).toEqual(["Jumlah tidak boleh negatif"]);
+    });
+    test("a line whose columns do not add up to Awal is refused", () => {
+        expect(SplitFormSchema.safeParse(values([line("a", { keep: 6000, parts: [3000] })])).success).toBe(false);
+        expect(SplitFormSchema.safeParse(values([line("a", { keep: 30000, parts: [0] })])).success).toBe(false);
     });
     test("at most 10 parts", () => {
         expect(SPLIT_MAX_PARTS).toBe(10);
@@ -118,18 +149,6 @@ describe("sentCellPath (AC18)", () => {
         expect(sentCellPath(form, 1, 1)).toBe("lines.2.parts.2");
         expect(sentCellPath(form, 2, 0)).toBeNull();
         expect(sentCellPath(form, 1, 2)).toBeNull();
-    });
-});
-
-describe("unallocatedText (AC17)", () => {
-    test("names the remainder with its unit", () => {
-        expect(unallocatedText(values([line("a", { label: "Botol 30 ml", keep: 6000, parts: [3000] })]))).toBe("Unallocated Quantity: sisa 1.000 pcs (Botol 30 ml)");
-    });
-    test("is null when every remainder is 0", () => {
-        expect(unallocatedText(values([line("a", { keep: 6000, parts: [4000] })]))).toBeNull();
-    });
-    test("says so when the parts are above the line", () => {
-        expect(unallocatedText(values([line("a", { label: "Botol", keep: 6000, parts: [5000] })]))).toBe("Quantity Mismatch: lebih 1.000 pcs (Botol)");
     });
 });
 

@@ -31,6 +31,7 @@ const ORIGIN = -1;
 
 type LoadedLine = PlanLine & {
     po_id: string;
+    item_id: string | null;
     itemName: string;
     itemType: "FG" | "RM" | null;
     itemUnitName: string | null;
@@ -43,7 +44,7 @@ type Segment = {
     line: LoadedLine;
     qty: Prisma.Decimal;
     draft: number;
-    pieces: ReadonlyArray<{ allocated_qty: Prisma.Decimal; work_order_priority: RMWorkOrderPriority | null }>;
+    pieces: ReadonlyArray<{ allocated_qty: Prisma.Decimal; work_order_priority: RMWorkOrderPriority | null; recommendation_sign_off_id: string | null }>;
     manual_qty: Prisma.Decimal;
 };
 
@@ -59,7 +60,7 @@ const loadLines = async (db: Prisma.TransactionClient, poId: string): Promise<Lo
         include: { allocations: true, item: { select: { type: true, unit: { select: { name: true } } } }, unit: { select: { name: true } } },
     });
     return rows.map((row) => ({
-        id: row.id, slug: row.slug, po_id: row.po_id, ordered_qty: row.ordered_qty, cancelled_qty: row.cancelled_qty, manual_qty: row.manual_qty,
+        id: row.id, slug: row.slug, po_id: row.po_id, item_id: row.item_id, ordered_qty: row.ordered_qty, cancelled_qty: row.cancelled_qty, manual_qty: row.manual_qty,
         manual_reason: row.manual_reason, manual_priority: row.manual_priority, unit_price: row.unit_price, notes: row.notes, allocations: row.allocations,
         itemName: row.rm_name_snapshot, itemType: row.item?.type ?? null, itemUnitName: row.item?.unit.name ?? null, lineUnitName: row.unit?.name ?? null,
         ratio: row.item_unit_ratio_n === null || row.item_unit_ratio_d === null ? null : { n: row.item_unit_ratio_n.toFixed(), d: row.item_unit_ratio_d.toFixed() },
@@ -192,7 +193,43 @@ const planByLines = (lines: readonly LoadedLine[], body: SplitPreviewBody): Spli
     return { segments, draftCount: parts.length, refusals };
 };
 
-const planSplit = (lines: readonly LoadedLine[], body: SplitPreviewBody): SplitPlan => (body.kind === "PRIORITY" ? planByPriority(lines) : planByLines(lines, body));
+const itemUnitQtyOf = (line: LoadedLine, qty: Prisma.Decimal): Prisma.Decimal =>
+    line.ratio === null ? qty : qty.mul(line.ratio.n).div(line.ratio.d);
+
+/** The source of a resulting draft, with the rounding of `recomputeDraft`: the plan and the write agree. */
+const sourceOf = (segments: readonly Segment[]) => derivePurchaseOrderSource(segments.map((segment) => ({
+    ordered: itemUnitQtyOf(segment.line, segment.qty).toDecimalPlaces(2), allocated: segment.pieces.reduce((sum, piece) => sum.plus(piece.allocated_qty), ZERO),
+})));
+
+/**
+ * BR19 (S4-1 BR11) between the result drafts: an item without a Recommendation allocation lands in two drafts that are not
+ * `MANUAL`. The plan refuses it before any write. The rule query would name the new draft, and the rollback removes that draft.
+ */
+const dividedItemRefusal = (segments: readonly Segment[]): Refusal | null => {
+    const held = new Map<string, { name: string; drafts: Set<number>; slugs: Set<string> }>();
+    for (const draft of new Set(segments.map((segment) => segment.draft))) {
+        const group = segments.filter((segment) => segment.draft === draft);
+        if (sourceOf(group) === "MANUAL") continue;
+        for (const { line, pieces } of group) {
+            if (line.item_id === null || pieces.some((piece) => piece.recommendation_sign_off_id !== null)) continue;
+            const entry = held.get(line.item_id) ?? { name: line.itemName, drafts: new Set<number>(), slugs: new Set<string>() };
+            entry.drafts.add(draft);
+            entry.slugs.add(line.slug);
+            held.set(line.item_id, entry);
+        }
+    }
+    const divided = [...held.values()].filter((entry) => entry.drafts.size > 1).sort((a, b) => a.name.localeCompare(b.name, "id"));
+    if (divided.length === 0) return null;
+    const names = divided.map((entry) => entry.name).join(", ");
+    const message = `${names} tidak bisa dibagi ke beberapa draft: satu item hanya boleh ada di satu PO aktif per bulan. Pindahkan seluruh jumlahnya ke satu draft.`;
+    return { blocker: poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { itemSlugs: divided.flatMap((entry) => [...entry.slugs]), details: { message } }), message };
+};
+
+const planSplit = (lines: readonly LoadedLine[], body: SplitPreviewBody): SplitPlan => {
+    const plan = body.kind === "PRIORITY" ? planByPriority(lines) : planByLines(lines, body);
+    const divided = dividedItemRefusal(plan.segments);
+    return divided === null ? plan : { ...plan, refusals: [...plan.refusals, divided] };
+};
 
 /* --------------------------------- the write --------------------------------- */
 
@@ -273,6 +310,7 @@ const applySegments = async (
 /**
  * BR19: every resulting draft passes the PO date rule and the S4-1 BR11 rule (one active PO per item per month; the lines with a
  * Recommendation allocation are outside it, BR26). A refusal names the rule and the draft, and the transaction rolls back.
+ * The plan already refused a conflict between the result drafts (`dividedItemRefusal`), so the PO of a message here exists.
  */
 const checkSaveRules = async (tx: Prisma.TransactionClient, draft: { id: string; source: string }): Promise<Refusal[]> => {
     const po = await tx.purchaseOrder.findUniqueOrThrow({
@@ -385,16 +423,11 @@ export const splitDraft = async (slug: string, body: SplitBody, actor: RequestUs
 
 /* --------------------------------- the preview --------------------------------- */
 
-const itemUnitQtyOf = (line: LoadedLine, qty: Prisma.Decimal): Prisma.Decimal =>
-    line.ratio === null ? qty : qty.mul(line.ratio.n).div(line.ratio.d);
-
 const summarize = (segments: readonly Segment[]) => ({
     item_count: segments.length,
     total_amount: segments.reduce((sum, segment) => sum.plus(segment.qty.mul(segment.line.unit_price)), ZERO).toDecimalPlaces(2).toNumber(),
     priority_summary: prioritySummary(segments.map((segment) => linePriority({ manual_priority: segment.line.manual_priority, allocations: segment.pieces }))),
-    source: derivePurchaseOrderSource(segments.map((segment) => ({
-        ordered: itemUnitQtyOf(segment.line, segment.qty), allocated: segment.pieces.reduce((sum, piece) => sum.plus(piece.allocated_qty), ZERO),
-    }))),
+    source: sourceOf(segments),
 });
 
 /** POST /:slug/split/preview: the resulting drafts and every blocker, without locks and without a write (D8). The write repeats every check. */
