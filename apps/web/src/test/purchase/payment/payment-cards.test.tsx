@@ -62,6 +62,21 @@ describe("PaymentCards (BR5, BR6)", () => {
         expect(within(cardOf("Total Dibayar")).queryByRole("button")).toBeNull();
     });
 
+    test("the phone disclosure controls the summary and keeps currency rows aligned without inventing values", () => {
+        render(<PaymentCards summary={summary()} isLoading={false} isError={false} onRetry={vi.fn()} onSelectStatus={vi.fn()} />);
+        const toggle = screen.getByRole("button", { name: "Ringkasan pembayaran" });
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+        const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+        const overdue = cardOf("Lewat Jatuh Tempo");
+        expect(panel?.contains(overdue)).toBe(true);
+        expect(within(overdue).getByText("$1.000,00")).toBeTruthy();
+        expect(within(overdue).queryByText("Rp0")).toBeNull();
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    });
+
     test("busy state: card skeletons only, no values", () => {
         render(<PaymentCards summary={undefined} isLoading isError={false} onRetry={vi.fn()} onSelectStatus={vi.fn()} />);
         expect(screen.getByRole("status", { name: "Memuat ringkasan pembayaran" })).toBeTruthy();

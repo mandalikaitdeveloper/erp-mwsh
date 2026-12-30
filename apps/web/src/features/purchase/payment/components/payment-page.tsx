@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { Banknote } from "lucide-react";
 import type { PurchasePaymentTermStatusDTO } from "@erp/shared/purchase/payment/payment-term-status";
 import type { ResponsePurchasePaymentTermDTO } from "@erp/shared/purchase/payment/payment.schema";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -90,25 +89,24 @@ export function PaymentPage() {
     );
 
     return (
-        <div className="flex w-full flex-col gap-5">
-            <div className="flex items-start gap-3">
-                <div className="rounded-md bg-primary/10 p-2.5 text-primary"><Banknote className="size-5" aria-hidden="true" /></div>
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Purchase Payment</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">Pantau termin, riwayat pembayaran, invoice, dan jadwal pembayaran PO.</p>
-                </div>
+        <div className="flex w-full min-w-0 flex-col gap-3">
+            <h1 className="text-2xl font-bold tracking-tight text-primary max-sm:text-xl">Purchase Payment</h1>
+            <div className="min-w-0 bg-card">
+                <Tabs className="border-b px-2 sm:px-3" value={search.tab} onValueChange={(next) => setTab(PAYMENT_TABS.find((candidate) => candidate === next) ?? "terms")}>
+                    <TabsList aria-label="Tampilan pembayaran" className="h-auto w-full justify-start rounded-none bg-transparent p-0 max-sm:grid max-sm:grid-cols-2 sm:gap-4">
+                        {PAYMENT_TABS.map((value) => (
+                            <TabsTrigger key={value} value={value} className="h-11 flex-none whitespace-normal rounded-none border-0 border-b-2 border-transparent px-1 text-xs text-muted-foreground focus-visible:ring-inset max-[360px]:text-[11px] sm:text-[13px] data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-none">
+                                {PAYMENT_TAB_LABELS[value]}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
+                <PaymentFilters search={search} onChange={patch} onReset={reset} />
             </div>
-
-            <Tabs value={search.tab} onValueChange={(next) => setTab(PAYMENT_TABS.find((candidate) => candidate === next) ?? "terms")}>
-                <TabsList>
-                    {PAYMENT_TABS.map((value) => <TabsTrigger key={value} value={value}>{PAYMENT_TAB_LABELS[value]}</TabsTrigger>)}
-                </TabsList>
-            </Tabs>
-
-            <PaymentFilters search={search} onChange={patch} onReset={reset} />
 
             {showCards && (
                 <PaymentCards
+                    activeStatus={search.status}
                     summary={summary.data}
                     isLoading={summary.isLoading}
                     isError={summary.isError}
