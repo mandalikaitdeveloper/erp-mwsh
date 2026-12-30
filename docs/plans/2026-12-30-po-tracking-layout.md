@@ -18,24 +18,24 @@ L4 keeps dates, quantities by unit, progress, source, priority and remarks acces
 Keep tracking read and category grants. Preserve action guards, URL state, infinite loading and Back.
 Use a compact desktop table with pinned number and action. Keep the column menu local to the open list.
 Use one card per PO below 1024 px. Tablets align values across each card. Phones stack facts. Place Overdue second on narrow screens.
-Retain the shared tabs and search on Production and History. Keep their data tables and controls unchanged.
-Preserve zero filters, toggle behavior and the Completed shortcut to History. Search and category determine summary counts.
+Stack labels above full values in seven Open filters and four read-only Production totals. Keep Production and History tables unchanged.
+Keep zero counts clickable. Show the active filter with a check. Completed opens History. Preserve totals by unit.
 Reuse the approved PO layout and ERP tokens. Follow SAP Fiori List Report, Object Cell and Filter Feedback Bar guidance.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | UI | `apps/web/src/features/purchase/tracking/components/tracking-{list,open-cards,open-list}.tsx` | `frontend-design`, `frontend-ui` | Run tracking UI tests before and after. Verify categories, tabs, search, zero filters, Reset and Completed. | – |
+| T1 | fe | FE | UI | `apps/web/src/features/purchase/tracking/components/tracking-{list,open-cards,open-list,production-totals}.tsx` | `frontend-design`, `frontend-ui` | Run tracking UI tests before and after. Check category, tabs, search, filters, Reset, Completed, five-digit counts and multiple units. | – |
 | T2 | fe | FE | UI | `tracking-open-list.tsx`, `tracking-data-table.tsx`, responsive card and tracking tests | `frontend-ui`, `frontend-testing` | Check column access, units, indicators, guarded actions, Back, infinite loading and narrow layouts. | T1 |
 | T3 | fe | FE | Verification | `apps/web`, security evidence | `frontend-security-review`, `frontend-verify` | Check access loss and retry. Compare matched screenshots. Run web gate, UI, parity and security. Hand off to the user. | T2 |
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-30 (latest summary mockup and list plan)
 - Execution mode: 1
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
@@ -53,4 +53,8 @@ QA report: n/a — Fast frontend change.
 
 The offline mockup uses sample data. Chromium passed 11 widths from 320 to 1440 px.
 Checked category, tab, search, filter, reset, empty results, column visibility, keyboard, touch, Back and resize.
-Destinations are placeholders. Production and History demonstrate shared controls only.
+The second mockup uses 64 px summary tiles at standard text size and sample counts above 10,000.
+Desktop shows all seven filters at 1280 and 1440 px. Narrow screens allow horizontal scrolling.
+Use warning, destructive and success colors for upcoming ETA, overdue and completed counts. Keep labels visible.
+Production totals remain read-only. History retains its status selector. Mockup destinations are placeholders.
+Staging c1a997f0fd merged cleanly at 15bbeb7d7b. Tracking components and shared table files did not change.
