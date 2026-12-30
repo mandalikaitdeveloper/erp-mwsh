@@ -44,6 +44,15 @@ Below 1024 px, align tablet quantities and stack phone facts by PO and item. Use
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| implementation | T1 | codex:gpt-6 | f5088a071e → 77b58a26ee | bun run --cwd apps/web test:ui po-list-page po-infinite-lists po-status-radio --maxWorkers=2 | 0 | Four new expectations failed before implementation. All 94 tests passed after the toolbar changes. |
+| implementation | T2 | codex:gpt-6 | 77b58a26ee → 12a4b51ac4 | bun run --cwd apps/web test:ui po-list-page po-list-table po-item-view-table po-infinite-lists po-status-radio po-prodev-label po-card-selection po-list-columns --maxWorkers=2 | 0 | Four checks failed before the table changes. All 141 tests passed after them. |
+| verification | T2 | codex:gpt-6 | 12a4b51ac4 → 0b9b6bccb1 | verify-greps.ts and test:ui po-item-view-table | 0 | Replaced native disclosure with Collapsible. Six tests passed. No lesson. Check 6c already guards this case. |
+| self-review FE | T3 | codex:gpt-6 | 0b9b6bccb1 | Local Chromium with synthetic data | 0 | Checked ten widths from 320 to 1440 px. Added minimum widths for the PO number and SKU. No lesson. L152 covers the pinned column check. |
+| visual | T3 | codex:gpt-6 | 0b9b6bccb1 | Chromium keyboard and touch checks | 0 | Checked status, search, month, reset, column visibility, Back, Cancelled and details. Loaded 62 items across a resize. Saved seven comparison pairs outside the repository. |
+| security | T3 | codex:gpt-6 | 0b9b6bccb1 → 53de39b2bf | bun run check:security | 0 | [Security review](../reviews/2026-12-30-po-per-item-fe-security.md). security-quality: PASS (12 changed files, 1 security scope(s)) |
+| verification | T3 | codex:gpt-6 | 0b9b6bccb1 | NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate | 0 | TypeScript passed. Architecture passed 13 tests. Logic passed 8,263 tests with six existing skips. Three convention warnings affect unrelated files. |
+| verification | T3 | codex:gpt-6 | 0b9b6bccb1 | bun run --cwd apps/web test:ui --maxWorkers=2 | 0 | All 8,028 UI tests in 532 files passed. Host load at start was 14.82, 8.79 and 5.40. |
+| verification | T3 | codex:gpt-6 | 53de39b2bf | verify-greps.ts, check-parity.ts --strict, check:bun | 0 | No findings across 367 added lines. Parity passed. Bun 1.4.5 matched the pin. No route, configuration, contract or dependency changes. |
 
 ## Record
 
