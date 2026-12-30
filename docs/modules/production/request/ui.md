@@ -19,6 +19,8 @@ flowchart LR
   new -->|"Buat Permintaan (save)"| doc["Request document"]
   list -->|"row"| doc
   week -->|"row"| doc
+  week -->|"Atur Kapasitas, Ubah Kapasitas"| cap{{"Side panels of the capacity"}}
+  cap --> week
   doc -->|"Ubah, before the acceptance"| edit["Edit request page"]
   edit -->|"Simpan"| doc
   doc -->|"Terima, Kembalikan, Batalkan Permintaan"| dlg{{"Confirmation"}}
@@ -36,7 +38,7 @@ Entry per role:
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/production/request` | Tabs "Perlu Tindakan Saya", "Semua", and "Jadwal". P3 adds the tab "Sisa Racikan". The rework file adds the buttons "Buat Rework" and "Rework per Hari" | `production:request:read` | Buat Permintaan (`…:write`) | planned |
+| `/production/request` | Tabs "Perlu Tindakan Saya", "Semua", and "Jadwal". P3 adds the tab "Sisa Racikan". The rework file adds the buttons "Buat Rework" and "Rework per Hari" | `production:request:read` | Buat Permintaan, Atur Kapasitas, Ubah Kapasitas (`…:write`) | planned |
 | `/production/request/new` | Create one request | `…:read` and `…:write` | Buat Permintaan (`…:write`) | planned |
 | `/production/request/$slug` | One request: materials, decision, changes, history | `…:read` | by status, see "Actions per status" | planned |
 | `/production/request/$slug/edit` | Change a request before its acceptance | `…:read` and `…:write` | Simpan (`…:write`) | planned |
@@ -50,6 +52,8 @@ Entry per role:
 | List | List report. "Buat Permintaan" stands beside the title and is the one primary action. The two buttons of the rework file are outline buttons. No CSV and no print: the scope has none | DS-F01, F02, B01; README Out of scope |
 | Tabs | "Perlu Tindakan Saya (n)", "Semua", and "Jadwal". The fourth tab, "Sisa Racikan", belongs to P3 (its `ui.md`, "Leftover tab"). The menu item opens the first tab when its count is above 0, otherwise "Semua" | README Q10; ux-flow `ui.md` (slice 2) |
 | Jadwal | A tab of the list, not a page of its own. It shows one week, one group per day, and each request of the day. It has no pager, because a week holds about 50 requests | README BR46; workbook (2 to 13 per day) |
+| Capacity | Two side panels that open from "Jadwal", not a page. The weekdays are one fixed list of seven numbers. A date has a number and a note | DS-F04; README BR56, BR57 |
+| Head of a day | Each of the seven days shows, also in an empty week, so that a maker can set a holiday ahead. A mark is `warning` and always has its text. The capacity shows only in a mark or for a Kapasitas khusus | DS-C08; README BR49, BR57 to BR59, Q25 |
 | New and edit | Object page, not a side panel, because the material table is long and the user reads it before the save | DS-F03, F04, B02, O05 |
 | Materials | The table calculates again after each change of a field. It never waits for the save, because the shortage decides the quantity | README BR10, BR18, BR21 |
 | Recipe option | A radio group above the table, one per set. The proposal has a short reason. After a choice of the maker, the group keeps that choice and still shows the proposal | DS-O02; README BR14–BR16 |
@@ -63,7 +67,7 @@ Entry per role:
 | Time per size | One more column in the sheet "Lebih Isi" of P0b. The sheet then holds two values, so its name becomes "Pengaturan per Ukuran" | README BR48; P0b `ui.md` |
 | Status pill | "Menunggu Diterima" `warning`, "Dikembalikan" `destructive`, "Diterima" `success`, "Dibatalkan" neutral. The marks "Bahan kurang" and "Lewat jadwal" are `warning`. No pill uses color alone: the text always shows | DS-C08; actions-and-messages.md |
 
-User decisions: the tabs and the list mode (Q10), the option choice (Q9, Q12), and the planned minutes (Q11, Q16). The other rows follow `docs/DESIGN.md` or a stock document of today.
+User decisions: the tabs and the list mode (Q10), the option choice (Q9, Q12), the planned minutes (Q11, Q16), and the capacity (Q22 to Q27). The other rows follow `docs/DESIGN.md` or a stock document of today.
 
 ## Elements
 
@@ -87,7 +91,7 @@ Nomor | Produk | Jenis | Jumlah | Tanggal Produksi | Gudang | Bahan | Catatan | 
 | Tab "Semua (n)" | All requests of the user's Warehouses | `GET` list (ARC) | `…:read` | AC49 |
 | "Buat Permintaan" | – | open → `/production/request/new` | `…:write` (hidden otherwise) | AC1 |
 | Table row | Number (first, bold), FG SKU and name, type, quantity, production date, GP name, material status, note or "—", status pill | open → the document | `…:read` | AC12, AC49 |
-| Column "Bahan" | "Bahan kurang", "Perlu dari gudang lain", or "Cukup" | – | `…:read` | AC22, AC49 |
+| Column "Bahan" | "Bahan kurang", "Perlu dari gudang lain", or "Cukup". "–" for a cancelled request and after the finish of the production | – | `…:read` | AC22, AC49, AC76 |
 | Marks below the status | "Lewat jadwal", "Perubahan jumlah menunggu: 191", "Perubahan jumlah dikembalikan" | – | `…:read` | AC39, AC43, AC45 |
 | Search | Number, FG SKU, FG name | filter → `GET` list (ARC) | `…:read` | AC49 |
 | "Status", "Jenis", "Gudang" | The 4 statuses, and the 4 of P3; the 3 types; the user's STANDARD Warehouses | filter → `GET` list (ARC) | `…:read` | AC49 |
@@ -104,10 +108,13 @@ Task: GP and Admin Produksi see what the team makes on each day of the week.
 
 ```wireframe
 Perlu Tindakan Saya (2) | Semua (48) | Jadwal | Sisa Racikan
-Minggu Sebelumnya @muted | 21 sampai 27 Des 2026 | Minggu Berikutnya @muted | Minggu Ini @muted | Gudang: Semua
-Senin, 21 Des 2026 | 10 permintaan | 409 menit, hanya Produksi biasa
+Minggu Sebelumnya @muted | 21 sampai 27 Des 2026 | Minggu Berikutnya @muted | Minggu Ini @muted | Gudang: Semua | Atur Kapasitas @muted
+Senin, 21 Des 2026 | 10 permintaan | 409 menit, hanya Produksi biasa | Ubah Kapasitas @muted
 Nomor | Produk | Jenis | Jumlah | Menit | Bahan | Catatan | Status @table
-Selasa, 22 Des 2026 | 10 permintaan | 490 menit | Lewat 480 menit
+Selasa, 22 Des 2026 | 10 permintaan | 490 menit | 1 permintaan bahan kurang | Ubah Kapasitas @muted
+Nomor | Produk | Jenis | Jumlah | Menit | Bahan | Catatan | Status @table
+Jumat, 25 Des 2026 | Tidak ada permintaan | Libur: Natal | Ubah Kapasitas @muted
+Sabtu, 26 Des 2026 | 1 permintaan | 317 menit | Lewat 300 menit | Ubah Kapasitas @muted
 Nomor | Produk | Jenis | Jumlah | Menit | Bahan | Catatan | Status @table
 ```
 
@@ -116,12 +123,17 @@ Nomor | Produk | Jenis | Jumlah | Menit | Bahan | Catatan | Status @table
 | "Minggu Sebelumnya", "Minggu Berikutnya", "Minggu Ini" | The week from Monday to Sunday. No limit in the past | change the week → `GET` week (ARC) | `…:read` | AC51 |
 | "Gudang" | The user's STANDARD Warehouses. The totals follow the filter | filter → `GET` week (ARC) | `…:read` | – |
 | Day head | Day and date, count of requests, total minutes | – | `…:read` | AC51, AC54 |
-| Mark "Lewat 480 menit" | Shows when the shown total is above 480 | – | `…:read` | AC54 |
+| Mark "Lewat {n} menit" | Shows when the shown total is above the capacity of the day. {n} is that capacity | – | `…:read` | AC54, AC71, AC72, AC75 |
+| Mark "{n} permintaan bahan kurang" | Count of the requests of the day with "Bahan kurang". No mark at 0 | – | `…:read` | AC76, AC77 |
+| Text "Libur" | Shows on a day with the capacity 0. With a request on it, the day also has the mark "Ada permintaan di hari libur" | – | `…:read` | AC73 |
+| Text of a Kapasitas khusus | "Kapasitas khusus 480 menit: Lembur". For 0: "Libur: Natal". Without a note, the text ends before the colon | – | `…:read` | AC72, AC73 |
+| "Atur Kapasitas" | – | open → the side panel "Kapasitas per Hari" | `…:write` (hidden otherwise) | AC74, AC75 |
+| "Ubah Kapasitas" of a day | – | open → the side panel "Kapasitas Tanggal" for that date | `…:write` (hidden otherwise) | AC72, AC73, AC74 |
 | Text "hanya Produksi biasa" | Shows on a day with a Sisa racik or a Rework | – | `…:read` | AC55 |
 | Text "n permintaan tanpa waktu" | Count of the Produksi biasa requests whose size has no time | – | `…:read` | AC55 |
 | Row | Number, FG SKU and name, type, quantity, planned minutes or "–", material status, note, status pill with its marks | open → the document | `…:read` | AC51, AC52, AC55 |
 
-On a day, the rows follow the Urutan stok. A waiting or returned request stands after the accepted ones. A cancelled request is not here. A day without a request shows "Tidak ada permintaan".
+On a day, the rows follow the Urutan stok. A waiting or returned request stands after the accepted ones. A cancelled request is not here. A day without a request shows "Tidak ada permintaan", also in an empty week.
 
 ### New request `/production/request/new`
 
@@ -198,7 +210,8 @@ Kembalikan @muted | Terima @primary
 | "Pilihan bahan n" | The used option as text: "Pengganti, usulan sistem" or "Opsi utama, dipilih {nama}", with the reason of the proposal | – | `…:read` | AC17, AC20, AC25 |
 | Material table, before the acceptance | The columns of the new page | – | `…:read` | AC21, AC22, AC24, AC25, AC58 |
 | Material table, after the acceptance | SKU, name, Kebutuhan, Dipesan (reserved), Kekurangan, stock at the marked Warehouse, status | – | `…:read` | AC21, AC26, AC28, AC31, AC33, AC34, AC41, AC47, AC60, AC61, AC64, AC65, AC68 |
-| "Bisa dibuat sekarang: n dari m" | Pieces that the Jatah GP covers, and the quantity | – | `…:read` | AC23, AC47 |
+| Material table, after a cancel or the finish of the production | SKU, name, and Kebutuhan. The used quantities stand in the result (P3) | – | `…:read` | AC76 |
+| "Bisa dibuat sekarang: n dari m" | Pieces that the Jatah GP covers, and the quantity. Hidden after a cancel and after the finish of the production | – | `…:read` | AC23, AC47, AC76 |
 | Text after a loss | "Sebagian stok dialihkan ke PP-202612-00002 (22 Des)." After an opname: "Stok berkurang setelah opname SO-202612-00001." After a return of oil: "Bibit dikembalikan ke Gudang Manukan (KB-202612-00001)." After a production that used more than it reserved (P3 BR22): the first text. Shows above the table while the request has a Kekurangan from that loss. The number of a request opens it. The other numbers are plain text | open → that request | `…:read` | AC47, AC59, AC67 |
 | "Riwayat" | Each event with time, user, old and new value, and reason. A loss of stock names the item, the quantity, and the cause: the other request, the return, the opname, or the new date | – | `…:read` | AC47, AC56, AC59, AC66, AC67 |
 | "Ubah" | – | open → the edit page | `…:write` | AC36 |
@@ -278,6 +291,43 @@ Batal @muted | Ajukan @primary
 | "Alasan" | Required text | type | `…:write` | AC37 |
 | "Ajukan" | New quantity, reason, version | save → (ARC). It waits for an acceptance | `…:write` | AC39, AC41, AC43 |
 
+### Side panel "Kapasitas per Hari"
+
+```wireframe
+Kapasitas per Hari
+Menit rencana yang sanggup dikerjakan seluruh produksi dalam sehari. Isi 0 untuk hari libur. @muted
+Senin | 800
+Selasa | 800
+Rabu | 800
+Kamis | 800
+Jumat | 800
+Sabtu | 300
+Minggu | 0
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Seven numbers, "Senin" to "Minggu" | Whole number of 0 or more, in minutes | load, type | `…:write` | AC71, AC74, AC75 |
+| "Simpan" | The seven numbers, version | save → (ARC). It takes effect at once, also for past weeks | `…:write` | AC74, AC75 |
+
+### Side panel "Kapasitas Tanggal"
+
+```wireframe
+Kapasitas Tanggal
+Jumat, 25 Des 2026. Kapasitas hari Jumat 800 menit @muted
+Kapasitas khusus (menit) | Catatan
+Hapus Kapasitas Khusus @muted | Batal @muted | Simpan @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Head | The date of the day, and the number of its weekday | – | `…:write` | AC72 |
+| "Kapasitas khusus (menit)" | Whole number of 0 or more. Empty at first | type | `…:write` | AC72, AC73, AC74 |
+| "Catatan" | Optional text, for example "Lembur" or "Natal" | type | `…:write` | AC72, AC73 |
+| "Simpan" | Date, number, note, version | save → (ARC) | `…:write` | AC72, AC73, AC74 |
+| "Hapus Kapasitas Khusus" | Shows only when the date has one | confirm, then remove → (ARC) | `…:write` | AC72 |
+
 ### Size settings sheet (P0b, changed)
 
 P0b names this sheet "Lebih Isi". It is on `feature/production-recipe-data` and has no code yet. This feature adds one column and proposes the name "Pengaturan per Ukuran".
@@ -308,6 +358,8 @@ A maker and an acceptor also hold the read key. A user who holds several keys ge
 | Accept or return a request | deny | deny | allow, own Warehouses, not a request that the user created or changed | deny |
 | Move the date; ask for a new quantity; withdraw it; cancel | deny | allow, own Warehouses | deny | deny |
 | Accept or return a new quantity | deny | deny | allow, own Warehouses, not an own request or an own new quantity | deny |
+| See the marks of a day and a Kapasitas khusus | allow | allow | allow | deny without the read key |
+| Change the capacity of a weekday or of a date | deny | allow | deny | deny |
 | Read the time per size | deny without `production:recipe:read` | deny without `production:recipe:read` | deny without `production:recipe:read` | allow |
 | Change the time per size | deny | deny | deny | allow |
 
@@ -343,6 +395,8 @@ A change of the tab, of a filter, or of `take` goes back to page 1.
 | Ubah Jumlah | quantity, reason | Quantity → the field. A second open quantity, old version → `Alert` in the panel | planned |
 | Kembalikan, Kembalikan Jumlah Baru, Batalkan Permintaan | reason | Empty reason → the field. Old version → `Alert` in the dialog | planned |
 | Size settings | time per size | Value → the row | planned |
+| Kapasitas per Hari | seven numbers | Number → its weekday. Old version → `Alert` in the panel | planned |
+| Kapasitas Tanggal | number, note | Number → the field. Old version → `Alert` in the panel | planned |
 
 ## Messages
 
@@ -372,6 +426,10 @@ A change of the tab, of a filter, or of `take` goes back to page 1.
 | Date moved during an opname | `Alert` in the panel, before the save | "Gudang Produksi sedang opname. Tanggal berubah sekarang. Stok dibagi ulang setelah opname selesai." |
 | A second new quantity | `Alert` in the panel | "Permintaan ini sudah punya perubahan jumlah yang menunggu." |
 | Time per size | at the row | "Waktu harus lebih dari 0.", "Maksimal 2 angka desimal." |
+| Capacity saved, removed | toast | "Kapasitas disimpan", "Kapasitas khusus dihapus" |
+| Capacity | at the field | "Isi bilangan bulat, minimal 0." |
+| Old version of the capacity | `Alert` in the panel | "Kapasitas berubah. Muat ulang, lalu periksa lagi." |
+| Hapus Kapasitas Khusus | `ConfirmDialog` | "Hapus kapasitas khusus 26 Des 2026?" "Hari ini kembali memakai kapasitas hari Sabtu, 300 menit." [Batal] [Hapus Kapasitas Khusus] |
 | Lost answer of a save | `Alert` (warning), DS-M07 | "Status penyimpanan belum pasti", with "Kirim Ulang" and "Periksa Data" |
 
 ## States
@@ -381,7 +439,7 @@ A change of the tab, of a filter, or of `take` goes back to page 1.
 | List, no request | "Belum ada permintaan produksi", with "Buat Permintaan" for a maker | table skeleton | "Permintaan produksi tidak dapat dimuat", with "Muat Ulang" |
 | Tab "Perlu Tindakan Saya", empty | "Tidak ada permintaan yang menunggu tindakan Anda." | – | – |
 | List, no result | "Permintaan tidak ditemukan. Ubah pencarian atau filter." | – | – |
-| "Jadwal", a week without a request | "Tidak ada permintaan di minggu ini." | skeleton per day | "Jadwal tidak dapat dimuat", with "Muat Ulang" |
+| "Jadwal", a week without a request | the seven days, each with "Tidak ada permintaan" | skeleton per day | "Jadwal tidak dapat dimuat", with "Muat Ulang" |
 | Document, edit page | – | page skeleton | "Permintaan tidak dapat dimuat", with "Muat Ulang". A request out of scope: "Permintaan tidak ditemukan" |
 | Section "Bahan" of the new page | "Isi produk, jenis, jumlah, tanggal, dan gudang untuk melihat bahan." | the old numbers stay, muted, with "Menghitung..." | "Bahan tidak dapat dihitung", with "Coba Lagi". The save stays possible, because the server calculates again |
 | List of losing requests (Terima, Terima Jumlah Baru, Pindah Tanggal) | hidden | "Memeriksa stok permintaan lain..." The confirm button waits for the answer | "Dampak stok tidak dapat diperiksa", with "Coba Lagi". The confirm button stays disabled |
