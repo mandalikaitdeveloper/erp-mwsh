@@ -136,3 +136,15 @@ The route tree remains tracked and clean. Strict parity passed. This extension c
 Keep screenshots local. No GitHub issue, push or PR update.
 
 Lessons: none — the existing dialog focus fallback also covers a responsive list.
+
+### T7 follow-up — pinned tracking summary
+
+The user approved the proposed behavior on 2026-12-30 for local FE implementation.
+Reuse the existing purchase header. Keep the PO number, supplier, statuses, alerts and section links visible during scrolling.
+Collapse the date, category and five quantities on scroll. Restore them at the top or through the summary toggle.
+Offer pinning on tablet and desktop when there is enough room. Keep the phone toggle accessible without a pin.
+Keep pin state local to the current detail. Preserve separate units, read-only access, PO Delivery and purchase editor behavior.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T7a | fe | FE | Header | Tracking detail, PO navigation and tests | sap-fiori, frontend-design, frontend-ui, frontend-testing | Verify scroll, pin, unpin, collapse, resize, keyboard, anchors, Delivery and ordinary PO detail. DS-F03, FU04, FU05. | T7 |
