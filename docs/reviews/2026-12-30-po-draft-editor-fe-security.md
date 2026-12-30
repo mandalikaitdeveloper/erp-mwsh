@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po/components, apps/web/src/test/purchase/
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the shared navigation, keyboard resize, create and edit access, form ownership and the discard path at 91b24e5de.
+Re-review: Checked the shared navigation, keyboard resize, create and edit access, form ownership and the discard path at 91b24e5de. security-quality: PASS (75 changed files, 1 security scope(s))
 Status: PASS
 
 The page checks the draft capability against the actual PO category. It rejects a non-draft before rendering the editor.
