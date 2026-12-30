@@ -44,14 +44,36 @@ Use the existing deletion audit page, shared table controls and read hooks. Leav
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| Baseline | T1–T2 | codex:gpt-6 | 77854d44c | web gate, verify-greps, purchase UI | 0 | 13 architecture, 8,263 logic, 2,255 purchase UI tests passed |
+| RED | T1 | codex:gpt-6 | 77854d44c | test:ui po-deletion-audit | 1 | Four new list tests failed |
+| GREEN | T1 | codex:gpt-6 | 77854d44c → e3acd4de9 | test:ui po-deletion-audit | 0 | Six tests passed |
+| RED | T2 | codex:gpt-6 | e3acd4de9 | test:ui po-deletion-audit | 1 | Three detail tests failed. A further test exposed the long document section. |
+| GREEN | T2 | codex:gpt-6 | e3acd4de9 → 19dd39254 | test:ui po-deletion-audit and test:logic po-deletion-audit po-list-loaders | 0 | Ten UI and ten logic tests passed |
+| Visual | T1–T2 | codex:gpt-6 | 19dd39254 | Local Chromium and image comparison | 0 | Ten pairs and navigation checks passed |
+| Security | T1–T2 | codex:gpt-6 | 19dd39254 → 0795d6494 | frontend-security-review and check:security | 0 | [No findings](../reviews/2026-12-30-po-draft-logs-layout-fe-security.md) |
 
 ## Record
 
 Local Chromium baseline: ten screenshots under `.design-board/qa/po-audit-1216/draft-logs-before-*.png`.
 The session opened an existing audit record. It submitted no business changes.
 
-Verification: pending implementation.
+The local comparison at .design-board/po-draft-logs-comparison.html shows ten matching pairs at 320, 390, 768, 1440 and 1920 px.
+Each pair uses the same local records and viewport. The screenshots stay outside version control.
+The desktop table fits at 1440 px. Each detail action stays centered in its column.
+Tablet and phone cards replace the table below 1024 px. Neither screen caused page overflow.
+Chromium checked keyboard navigation, direct entry, search, category, page size, Reset, browser Back, reload and empty results.
+The return link preserved the filters and page size. Expanded items stayed open across viewport changes.
+These checks used browser viewports. They did not use physical devices.
+
+## Verification
+
+- The web gate passed for the T2 sources. All 13 architecture and 8,263 active logic tests passed.
+- Type checking passed. The six skipped tests and four unrelated warnings matched the baseline.
+- Strict parity, the tracked route tree, verify-greps and the security scan passed.
+- Routes, configuration, dependencies and shared contracts did not change. Build and dependency audit did not apply.
+- The FE self-review covered accessible labels, keyboard navigation, list state, audit visibility, permissions and error recovery.
+- Local FE hand-off only. No issue, PR change or push.
 
 QA report: n/a — Fast frontend layout change.
 
-Lessons: pending verification.
+Lessons: none. Existing responsive and permission checks covered the change.

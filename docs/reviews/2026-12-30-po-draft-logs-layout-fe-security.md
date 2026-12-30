@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po/components, apps/web/src/test/purchase/
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked list and detail permissions, return navigation and read-only rendering at 19dd39254. All 10 audit UI tests passed.
+Re-review: Checked list and detail permissions, return navigation and read-only rendering at 19dd39254. All 10 audit UI tests passed. security-quality: PASS (157 changed files, 1 security scope(s))
 Status: PASS
 
 ## Coverage
