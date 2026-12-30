@@ -67,6 +67,8 @@ Reuse the existing screen, grants, server queries, executor and local hand-off. 
 | Visual | T1–T3 | codex:gpt-6 | 08663c31d | Local Chromium | 0 | 20 pairs, keyboard, filters, shortcuts, panel cancellation |
 | Security | T1–T3 | codex:gpt-6 | 08663c31d → c39b1d0de | check:security | 0 | [Review](../reviews/2026-12-30-purchase-payment-layout-fe-security.md) |
 | Verification | T1–T3 | codex:gpt-6 | 08663c31d → e9eb1b5e7 | web gate, UI, parity, greps, security | 0 | 8,002 UI tests, no new warnings |
+| RED | T4 | codex:gpt-6 | d0a25e004 | test:ui payment-filters | 1 | Three failures for the draft panel, count and chips |
+| GREEN | T4 | codex:gpt-6 | d0a25e004 → abbf4c88f | Payment UI, logic, web check, Chromium, security | 0 | 74 UI, 33 logic, 13 architecture, no new warnings |
 
 ## Record
 
@@ -95,3 +97,14 @@ The browser allowed authentication and blocked other writes. It did not submit a
 QA report: n/a — Fast presentation change. No separate QA sign-off for local hand-off.
 
 Lessons: none — the desktop and phone checks covered action visibility, row identity and long amounts.
+
+## T4 follow-up checks
+
+The local comparison at .design-board/purchase-payment-filter-comparison.html shows the previous and revised toolbar for all 20 viewport pairs.
+Chromium checked drafts from 1920 to 320 px, including both sides of 640 and 1024 px. No page overflow occurred.
+The desktop action and cell centers differed by less than one pixel. Search and PO selection remained live.
+Apply, cancel, reset, chip removal, browser Back, supplier labels, invoice and status filters and forecast ranges passed.
+The approved inline panel adapts the SAP Android modal pattern to this short filter set. It moves results down when expanded.
+The local browser checks did not submit any transaction. No physical devices were tested.
+The follow-up used the bounded verification policy. Type checking, conventions, architecture, payment tests, verify-greps and security passed.
+The full suite counts above apply to T1–T3. The four existing warnings remain unchanged.
