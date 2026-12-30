@@ -267,7 +267,7 @@ describe("a failed background refresh of the same draft keeps the editor and its
         detailState = { data: draft(), isLoading: false, isError: true };
         view.rerender(<PurchaseOrderFormPage slug="po-a" />);
         expect(screen.getByLabelText("typed").textContent).toBe("x");
-        expect(screen.getByText(/Data terbaru gagal dimuat/)).toBeDefined();
+        expect(screen.getByText(/Data terbaru gagal dimuat/).previousElementSibling?.tagName).toBe("HEADER");
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(refetchMock).toHaveBeenCalledTimes(1);
         // The refresh recovers: the note goes, the inputs are still there.

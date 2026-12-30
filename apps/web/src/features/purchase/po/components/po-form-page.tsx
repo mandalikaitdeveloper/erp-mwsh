@@ -78,17 +78,10 @@ export function PurchaseOrderFormPage({ slug, category, focus, onFocusHandled, r
         );
     }
     return (
-        <>
-            {detail.isError && (
-                <p role="status" className="flex flex-wrap items-center gap-3 text-xs text-warning">
-                    Data terbaru gagal dimuat. Formulir memakai data tersimpan terakhir dan isian Anda tetap ada.
-                    <Button variant="outline" size="sm" onClick={() => void detail.refetch()}>Coba lagi</Button>
-                </p>
-            )}
-            <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
-                <FormBody key={po.slug} initial={po} category={po.category} returnSection={returnSection} focus={focus} onFocusHandled={onFocusHandled} />
-            </PurchaseOrderCapabilityGuard>
-        </>
+        <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
+            <FormBody key={po.slug} initial={po} category={po.category} returnSection={returnSection} focus={focus}
+                onFocusHandled={onFocusHandled} retryRefresh={detail.isError ? detail.refetch : undefined} />
+        </PurchaseOrderCapabilityGuard>
     );
 }
 
@@ -99,9 +92,9 @@ const formSections = [
     { id: "po-form-summary", label: "Ringkasan" },
 ];
 
-type FormBodyProps = { returnSection?: DraftReturnSection; initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory; focus?: FocusRequest; onFocusHandled?: () => void };
+type FormBodyProps = { retryRefresh?: () => void; returnSection?: DraftReturnSection; initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory; focus?: FocusRequest; onFocusHandled?: () => void };
 
-function FormBody({ initial, category, focus, onFocusHandled, returnSection }: FormBodyProps) {
+function FormBody({ retryRefresh, initial, category, focus, onFocusHandled, returnSection }: FormBodyProps) {
     const navigate = useNavigate();
     const [preview, setPreview] = useState<{ total: string; date: string }>();
     const [dirty, setDirty] = useState(false);
@@ -156,6 +149,12 @@ function FormBody({ initial, category, focus, onFocusHandled, returnSection }: F
                     {saved ? <span className="inline-flex items-center gap-1.5 text-primary"><Pencil className="size-4" aria-hidden />Sedang mengedit</span> : <PoSourceBadge source="MANUAL" />}
                 </div>
             } />
+            {retryRefresh && (
+                <p role="status" className="flex flex-wrap items-center gap-3 text-xs text-warning">
+                    Data terbaru gagal dimuat. Formulir memakai data tersimpan terakhir dan isian Anda tetap ada.
+                    <Button type="button" variant="outline" size="sm" onClick={() => retryRefresh()}>Coba lagi</Button>
+                </p>
+            )}
             {policy.isError && <p role="alert" className="text-sm text-destructive">
                 Pengaturan persetujuan PO belum dimuat.
                 <Button type="button" variant="link" disabled={busy || policy.isFetching} onClick={() => void policy.refetch()}>Coba lagi</Button>

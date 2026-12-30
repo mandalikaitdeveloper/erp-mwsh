@@ -34,12 +34,17 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
         const root = header?.parentElement;
         const main = header?.closest("main");
         if (!header || !root) return;
+        let pressing = false;
+        const press = () => { pressing = true; };
+        const release = () => { pressing = false; };
         const keepFieldVisible = () => {
             const field = document.activeElement;
             if (!editing || !main || !field || !root.contains(field) || !field.matches("input, textarea, button, [role=combobox]")) return;
             const region = field.closest("[role=region]");
             if (!region) return;
             if (sections.some(({ id }) => id === region.id)) setActive(region.id);
+            // Moving a control between pointerdown and pointerup cancels the click.
+            if (pressing) return;
             const bounds = field.getBoundingClientRect();
             const viewport = window.visualViewport;
             const top = Math.max(header.getBoundingClientRect().bottom, viewport?.offsetTop ?? 0) + 12;
@@ -51,14 +56,27 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
         };
         const resize = () => {
             root.style.setProperty("--object-page-header-h", `${header.offsetHeight}px`);
-            keepFieldVisible();
         };
         resize();
         const targets = [...sections].reverse().map(({ id }) => document.getElementById(id)).filter((el) => el !== null);
-        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+        // A compact header changes height during manual scroll. Only a viewport resize should reveal the field again.
+        let width = main?.clientWidth;
+        let height = main?.clientHeight;
+        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+            resize();
+            if (main && (width !== main.clientWidth || height !== main.clientHeight)) {
+                width = main.clientWidth;
+                height = main.clientHeight;
+                keepFieldVisible();
+            }
+        });
         observer?.observe(header);
         if (editing && main) {
             observer?.observe(main);
+            root.addEventListener("pointerdown", press, true);
+            window.addEventListener("pointerup", release, true);
+            window.addEventListener("pointercancel", release, true);
+            window.addEventListener("blur", release);
             root.addEventListener("focusin", keepFieldVisible);
             window.visualViewport?.addEventListener("resize", keepFieldVisible);
         }
@@ -87,10 +105,14 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
         return () => {
             main?.removeEventListener("scroll", sync);
             observer?.disconnect();
+            root.removeEventListener("pointerdown", press, true);
+            window.removeEventListener("pointerup", release, true);
+            window.removeEventListener("pointercancel", release, true);
+            window.removeEventListener("blur", release);
             root.removeEventListener("focusin", keepFieldVisible);
             window.visualViewport?.removeEventListener("resize", keepFieldVisible);
         };
-    }, [sections, pinned, more, compact, editing, hasFacts]);
+    }, [sections, pinned, more, editing, hasFacts]);
 
     function jump(id: string) {
         if (facts && !pinned) { setCompact(true); setMore(false); }
