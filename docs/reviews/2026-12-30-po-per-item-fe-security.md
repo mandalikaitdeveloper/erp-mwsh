@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po/components, apps/web/src/test/purchase/
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Verified category access on the table and cards at 0b9b6bccb1.
+Re-review: Verified category access on the table and cards at 0b9b6bccb1. security-quality: PASS (12 changed files, 1 security scope(s))
 Status: PASS
 
 The sidebar and list route retain the purchase category grants. The route calls `requirePurchaseOrderListCategory`.
