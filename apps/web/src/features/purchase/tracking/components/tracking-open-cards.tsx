@@ -24,7 +24,7 @@ const CARD_ORDER = Object.keys(TRACKING_CARD_LABELS) as CardKey[];
 
 const NARROW_ORDER: CardKey[] = ["open", "overdue", ...CARD_ORDER.filter((key) => key !== "open" && key !== "overdue")];
 
-const STRIP = "grid grid-flow-col auto-cols-[minmax(8rem,1fr)] gap-2 overflow-x-auto bg-card px-3 pt-3 pb-0.5 max-lg:auto-cols-[min(9.5rem,48%)] max-lg:snap-x max-lg:scroll-px-3 lg:gap-1.5 min-[87.5rem]:gap-2";
+const STRIP = "grid grid-flow-col auto-cols-[minmax(8rem,1fr)] gap-2 overflow-x-auto bg-card px-3 pt-3 pb-0.5 max-lg:auto-cols-[min(9.5rem,48%)] max-lg:snap-x max-lg:scroll-px-3 lg:gap-1.5 min-[90rem]:gap-2";
 const COUNT_COLORS: Partial<Record<CardKey, string>> = {
     upcoming_eta: "text-warning",
     overdue: "text-destructive",
@@ -95,13 +95,13 @@ export function TrackingOpenCards({ cards, search, onSelect, narrow }: TrackingO
                         aria-label={`${TRACKING_CARD_LABELS[key]} ${formatNumber(cards[key])}`}
                         onClick={select}
                         className={cn(
-                            "h-auto min-h-16 min-w-0 snap-start flex-col items-start gap-0.5 whitespace-normal rounded-md px-2 py-2 text-left shadow-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring max-[23rem]:px-1 lg:px-1.5 min-[87.5rem]:px-2.5",
+                            "h-auto min-h-16 min-w-0 snap-start flex-col items-start gap-0.5 whitespace-normal rounded-md px-2 py-2 text-left shadow-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring max-[23rem]:px-1 lg:px-1.5 min-[90rem]:px-2.5",
                             pressed ? "border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" : "bg-card text-muted-foreground",
                         )}
                     >
-                        <span className="text-[11px] font-medium leading-4 max-[23rem]:text-[10px] max-[23rem]:tracking-tight lg:max-[87.5rem]:text-[10px] lg:max-[87.5rem]:tracking-tight">{TRACKING_CARD_LABELS[key]}</span>
+                        <span className="text-[11px] font-medium leading-4 max-[23rem]:text-[10px] max-[23rem]:tracking-tight lg:max-[90rem]:text-[10px] lg:max-[90rem]:tracking-tight">{TRACKING_CARD_LABELS[key]}</span>
                         <span className="flex w-full items-center justify-between gap-1">
-                            <span className={cn("text-xl font-bold leading-6 tabular-nums", !pressed && (COUNT_COLORS[key] ?? "text-foreground"))}>
+                            <span className={cn("text-xl font-bold leading-6 tabular-nums [overflow-wrap:anywhere]", !pressed && (COUNT_COLORS[key] ?? "text-foreground"))}>
                                 {formatNumber(cards[key])}
                             </span>
                             {pressed ? <Check aria-hidden /> : key === "completed" && <ArrowUpRight aria-hidden />}
