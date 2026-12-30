@@ -31,6 +31,7 @@ export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable, onOp
     const canOpenIncoming = has(PERMISSIONS.qc.incomingRead);
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
+    const singleShipment = query.data?.total === 1;
     // A terminal error hides the cached rows and their links; a temporary one keeps them.
     const terminal = query.isError && isTerminalTrackingError(query.error);
 
@@ -66,6 +67,7 @@ export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable, onOp
                                 key={entry.slug}
                                 shipment={entry}
                                 canWrite={canWrite}
+                                singleShipment={singleShipment}
                                 canOpenIncoming={canOpenIncoming}
                                 onOpenShipment={onOpenShipment}
                             />

@@ -1,6 +1,7 @@
 import { Eye, Pencil } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { trackingDocumentAddress } from "../tracking-document-address";
 import { arrivalOfDates, formatTrackingDate, formatTransitDays } from "../tracking-format";
@@ -22,7 +23,7 @@ function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
 function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipmentDTO }) {
     const statusTone = shipment.arrived_on !== null ? TRACKING_STATUS_PILL_CLASSES.success : shipment.is_shipped ? TRACKING_STATUS_PILL_CLASSES.info : TRACKING_STATUS_PILL_CLASSES.neutral;
     return (
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:w-full">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:order-last max-sm:w-full">
             <span className={`${PILL} ${statusTone}`}>{statusOf(shipment)}</span>
             {shipment.overdue_days !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>Terlambat {shipment.overdue_days} hari</span>}
             {shipment.missing_eta && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.neutral}`}>{TRACKING_MISSING_ETA_LABEL}</span>}
@@ -87,40 +88,46 @@ export function shipmentSteps(shipment: ResponsePurchaseTrackingShipmentDTO): St
 export type TrackingShipmentCardProps = {
     shipment: ResponsePurchaseTrackingShipmentDTO;
     canWrite: boolean;
+    singleShipment?: boolean;
     canOpenIncoming: boolean;
     onOpenShipment: (shipmentSlug: string) => void;
 };
 
 /** One shipment: its dates (ETA, ATA), items, the status steps, the note, the QC document, and Ubah or Lihat. */
-export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOpenShipment }: TrackingShipmentCardProps) {
+export function TrackingShipmentCard({ shipment, canWrite, singleShipment, canOpenIncoming, onOpenShipment }: TrackingShipmentCardProps) {
+    const primaryEdit = canWrite && singleShipment;
     const name = shipment.reference ?? shipment.transport_method;
     // BR34: ATA − ETA of the shipment (a stored legacy ETA counts), from the detail dates.
     const arrival = arrivalOfDates(shipment.eta_date, shipment.arrived_on);
     return (
         <article aria-label={`Pengiriman ${name}`} className="flex min-w-0 flex-col gap-3 px-3 py-4 [overflow-wrap:anywhere] sm:px-5 max-lg:[&_button]:min-h-11 max-lg:[&_a]:min-h-11 [&_td]:px-2 [&_td]:py-2 [&_th]:px-2">
             <header className="flex flex-wrap items-center gap-2 sm:gap-4">
-                <div className="flex min-w-0 flex-col items-start gap-0.5">
+                <div className="flex min-w-0 flex-col items-start gap-0.5 max-sm:flex-1">
                     {shipment.reference !== null && <span className="text-xs font-medium text-muted-foreground">No. Referensi / BL</span>}
                     <span className="text-sm font-bold">{shipment.reference ?? "Tanpa referensi"}</span>
                     <span className="text-xs text-muted-foreground">{shipment.transport_method}</span>
                 </div>
                 <ShipmentStatus shipment={shipment} />
-                <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full [&_a]:h-auto [&_a]:min-h-8 [&_a]:whitespace-normal">
+                <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 max-sm:contents [&_a]:h-auto [&_a]:min-h-8 [&_a]:whitespace-normal">
                     {shipment.qc_incoming && canOpenIncoming && (
-                        <Button asChild variant="outline" size="sm">
+                        <Button asChild variant="outline" size="sm" className="max-sm:order-last max-sm:max-w-full">
                             <Link to="/qc/incoming/$slug" params={{ slug: shipment.qc_incoming.slug }} aria-label={`Buka dokumen QC ${shipment.qc_incoming.code}`}>{shipment.qc_incoming.code}</Link>
                         </Button>
                     )}
                     {/* After `Terima Fisik` a writer still edits the transport, the reference, and the note; the sheet locks the rest. */}
                     <Button
                         type="button"
-                        variant="outline"
-                        className="border-primary bg-card text-primary hover:bg-primary/10 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary max-sm:w-full"
+                        variant={primaryEdit ? "default" : "outline"}
+                        className={cn(
+                            "focus-visible:ring-2 focus-visible:ring-primary max-sm:gap-1.5 max-sm:px-3 max-sm:text-xs",
+                            !primaryEdit && "border-primary/50 text-primary hover:text-primary",
+                            canWrite && !primaryEdit && "bg-primary/10 hover:bg-primary/20",
+                        )}
                         aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`}
                         onClick={() => onOpenShipment(shipment.slug)}
                     >
                         {canWrite ? <Pencil aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                        {canWrite ? "Ubah Pengiriman" : "Lihat Pengiriman"}
+                        <span>{canWrite ? "Ubah" : "Lihat"}<span className="hidden sm:inline"> Pengiriman</span></span>
                     </Button>
                 </div>
             </header>
