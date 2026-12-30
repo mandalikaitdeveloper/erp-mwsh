@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronsUpDown, ListFilter, Search, X } from "lucide-react";
 import { PurchaseOrderCategory, SupplierCurrency } from "@erp/shared/enums";
 import { PurchasePaymentTermStatus } from "@erp/shared/purchase/payment/payment-term-status";
@@ -50,11 +50,16 @@ function FilterSelect({ label, value, onChange, options, allLabel }: {
 }
 
 /** Supplier filter: options come from the server and follow the typed text (DS-O02). */
-function SupplierFilter({ value, category, onChange }: { value: string | undefined; category: PaymentSearch["category"]; onChange: (slug: string | undefined) => void }) {
+function SupplierFilter({ value, name, category, onChange }: {
+    value?: string;
+    name?: string;
+    category: PaymentSearch["category"];
+    onChange: (slug?: string, name?: string) => void;
+}) {
     const [open, setOpen] = useState(false);
     const [text, setText] = useState("");
     const term = useDebounce(text.trim(), 300);
-    const suppliers = usePaymentSuppliers({ ...(term ? { search: term } : {}), ...(category ? { category } : {}), take: 20 }, open || value !== undefined);
+    const suppliers = usePaymentSuppliers({ ...(term ? { search: term } : {}), ...(category ? { category } : {}), take: 20 }, open);
     const options = suppliers.data?.items ?? [];
     const selected = options.find((option) => option.slug === value);
     return (
@@ -63,7 +68,7 @@ function SupplierFilter({ value, category, onChange }: { value: string | undefin
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                     <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Supplier" className="h-11 w-full justify-between bg-card text-xs font-medium lg:h-9">
-                        <span className="truncate">{value === undefined ? "Semua supplier" : (selected?.name ?? value)}</span>
+                        <span className="truncate">{value === undefined ? "Semua supplier" : (name ?? selected?.name ?? value)}</span>
                         <ChevronsUpDown className="size-4 opacity-50" aria-hidden="true" />
                     </Button>
                 </PopoverTrigger>
@@ -75,7 +80,7 @@ function SupplierFilter({ value, category, onChange }: { value: string | undefin
                             <CommandGroup>
                                 <CommandItem value={ALL} onSelect={() => { onChange(undefined); setOpen(false); }}>Semua supplier</CommandItem>
                                 {options.map((option) => (
-                                    <CommandItem key={option.slug} value={option.slug} onSelect={() => { onChange(option.slug); setOpen(false); }}>
+                                    <CommandItem key={option.slug} value={option.slug} onSelect={() => { onChange(option.slug, option.name); setOpen(false); }}>
                                         <span className="min-w-0 flex-1 truncate">{option.name}</span>
                                         <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{option.code}</span>
                                     </CommandItem>
@@ -91,53 +96,103 @@ function SupplierFilter({ value, category, onChange }: { value: string | undefin
 
 export type PaymentFiltersProps = {
     search: PaymentSearch;
-    /** Applies one change to the URL search; the page resets nothing else. */
+    /** Merge one patch into the current URL search. */
     onChange: (patch: Partial<PaymentSearch>) => void;
     onReset: () => void;
 };
 
-/**
- * Filter row of the page (ui.md → Page header and filter row). Each change applies at once and lives in the URL (DS-G01).
- * The category list holds only the categories the token reads. `status` belongs to the tab `Termin`, `invoice` to the tab
- * `Monitoring Invoice`, and `set` is hidden on the tab `Forecast`.
- */
+type FilterValues = Pick<PaymentSearch, "category" | "currency" | "supplier_slug" | "status" | "invoice" | "due_from" | "due_to">;
+
+function filterValues({ category, currency, supplier_slug, status, invoice, due_from, due_to }: FilterValues): FilterValues {
+    return { category, currency, supplier_slug, status, invoice, due_from, due_to };
+}
+
+function activeFilters(values: FilterValues, supplierName?: string) {
+    const chips: { label: string; remove: string; patch: FilterValues }[] = [];
+    const { category, currency, supplier_slug, status, invoice, due_from, due_to } = values;
+    if (category) {
+        const label = PURCHASE_ORDER_CATEGORY_LABELS[category];
+        chips.push({ label, remove: `Hapus kategori ${label}`, patch: { category: undefined } });
+    }
+    if (supplier_slug) {
+        const label = supplierName ?? supplier_slug;
+        chips.push({ label, remove: `Hapus supplier ${label}`, patch: { supplier_slug: undefined } });
+    }
+    if (currency) chips.push({ label: currency, remove: `Hapus mata uang ${currency}`, patch: { currency: undefined } });
+    if (status) {
+        const label = PAYMENT_STATUS_LABELS[status];
+        chips.push({ label, remove: `Hapus status ${label}`, patch: { status: undefined } });
+    }
+    if (invoice) {
+        const label = PAYMENT_INVOICE_FILTER_LABELS[invoice];
+        chips.push({ label, remove: `Hapus filter invoice ${label}`, patch: { invoice: undefined } });
+    }
+    if (due_from || due_to) {
+        const label = `Jatuh tempo ${due_from ? formatPaymentDay(due_from) : "…"} – ${due_to ? formatPaymentDay(due_to) : "…"}`;
+        chips.push({ label, remove: "Hapus rentang jatuh tempo", patch: { due_from: undefined, due_to: undefined } });
+    }
+    return chips;
+}
+
+function FilterChips({ chips, onRemove }: { chips: ReturnType<typeof activeFilters>; onRemove: (patch: FilterValues) => void }) {
+    return chips.map(({ label, remove, patch }) => (
+        <Button key={remove} variant="secondary" size="sm" aria-label={remove} onClick={() => onRemove(patch)}
+            className="h-auto min-h-8 max-w-full gap-1.5 whitespace-normal rounded-full border border-primary/20 bg-primary/10 px-3 text-xs font-medium text-primary max-lg:min-h-11">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span><X className="size-3.5" aria-hidden="true" />
+        </Button>
+    ));
+}
+
+/** Search and the PO set stay live. The panel owns only the pending secondary filters. */
 export function PaymentFilters({ search, onChange, onReset }: PaymentFiltersProps) {
     const { has } = usePermissions();
     const filterId = useId();
-    const [expanded, setExpanded] = useState(false);
-    const hasSecondary = Boolean(search.category || search.currency || search.supplier_slug || search.status || search.invoice);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const [draft, setDraft] = useState<FilterValues | null>(null);
+    const [supplier, setSupplier] = useState<{ slug: string; name: string }>();
+    const [draftName, setDraftName] = useState<string>();
+    const lookup = usePaymentSuppliers({ ...(search.category ? { category: search.category } : {}), take: 20 }, Boolean(search.supplier_slug && search.supplier_slug !== supplier?.slug));
+    const supplierName = supplier && supplier.slug === search.supplier_slug
+        ? supplier.name
+        : lookup.data?.items.find((option) => option.slug === search.supplier_slug)?.name;
+    const chips = activeFilters(search, supplierName);
     const rowFilter = [search.status && "status", search.invoice && "invoice", (search.due_from || search.due_to) && "rentang jatuh tempo"].filter(Boolean).join(" dan ");
     const input = useDebouncedUrlInput(search.search ?? "", (value) => onChange({ search: value.trim() || undefined }));
     const categories = PurchaseOrderCategory.filter((category) => has(poPermission(category, "read"))).map((value) => ({ value, label: PURCHASE_ORDER_CATEGORY_LABELS[value] }));
+
+    // Back, Forward, tab switches and summary shortcuts can replace the applied filters.
+    useEffect(() => {
+        setDraft(null);
+    }, [search.tab, search.category, search.currency, search.supplier_slug, search.status, search.invoice, search.due_from, search.due_to]);
+
+    const close = () => {
+        setDraft(null);
+        trigger.current?.focus();
+    };
+    const toggle = () => {
+        if (draft) return close();
+        setDraft(filterValues(search));
+        setDraftName(supplierName);
+    };
+    const apply = () => {
+        if (!draft) return;
+        if (draft.supplier_slug && draftName) setSupplier({ slug: draft.supplier_slug, name: draftName });
+        onChange(filterValues(draft));
+        close();
+    };
     const reset = () => {
         input.setValue("");
         onReset();
+        close();
     };
+
     return (
-        <div className="@container flex min-w-0 flex-col gap-2 p-3">
-            <div className="flex flex-wrap items-end gap-2.5">
-                <div className="flex min-w-0 grow basis-60 flex-col gap-1 max-sm:basis-full">
-                    <label htmlFor="payment-search" className="text-xs font-medium text-muted-foreground">Pencarian</label>
-                    <div className="relative">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                        <Input id="payment-search" placeholder="Cari nomor PO atau supplier" value={input.value} maxLength={100} onChange={(event) => input.setValue(event.target.value)} className="h-11 bg-card pl-9 text-xs lg:h-9" />
-                    </div>
-                </div>
-                {!hasSecondary && (
-                    <Button variant="outline" className="h-11 grow text-xs sm:hidden" aria-controls={filterId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                        <ListFilter aria-hidden="true" />Filter
-                    </Button>
-                )}
-                <div id={filterId} className={`${expanded || hasSecondary ? "grid" : "hidden"} min-w-0 grow basis-full gap-2.5 order-last @min-[66rem]:order-none sm:grid ${search.tab === "terms" || search.tab === "invoices" ? "sm:grid-cols-2 @min-[41rem]:grid-cols-[1fr_1.2fr_1.15fr_1.15fr]" : "sm:grid-cols-3"} @min-[66rem]:basis-[41rem]`}>
-                    <FilterSelect label="Kategori" allLabel="Semua kategori" value={search.category} options={categories} onChange={(value) => onChange({ category: PurchaseOrderCategory.find((category) => category === value) })} />
-                    <SupplierFilter value={search.supplier_slug} category={search.category} onChange={(supplier_slug) => onChange({ supplier_slug })} />
-                    <FilterSelect label="Mata Uang" allLabel="Semua mata uang" value={search.currency} options={SupplierCurrency.map((value) => ({ value, label: value }))} onChange={(value) => onChange({ currency: SupplierCurrency.find((currency) => currency === value) })} />
-                    {search.tab === "terms" && (
-                        <FilterSelect label="Status" allLabel="Semua status" value={search.status} options={PurchasePaymentTermStatus.map((value) => ({ value, label: PAYMENT_STATUS_LABELS[value] }))} onChange={(value) => onChange({ status: PurchasePaymentTermStatus.find((status) => status === value) })} />
-                    )}
-                    {search.tab === "invoices" && (
-                        <FilterSelect label="Invoice" allLabel={PAYMENT_INVOICE_FILTER_LABELS.all} value={search.invoice} options={[{ value: "missing", label: PAYMENT_INVOICE_FILTER_LABELS.missing }, { value: "present", label: PAYMENT_INVOICE_FILTER_LABELS.present }]} onChange={(value) => onChange({ invoice: value === "missing" || value === "present" ? value : undefined })} />
-                    )}
+        <div className="flex min-w-0 flex-col gap-2 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-0 grow basis-60 max-sm:basis-full">
+                    <label htmlFor="payment-search" className="sr-only">Cari nomor PO atau supplier</label>
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                    <Input id="payment-search" placeholder="Cari nomor PO atau supplier" value={input.value} maxLength={100} onChange={(event) => input.setValue(event.target.value)} className="h-11 bg-card pl-9 text-xs lg:h-9" />
                 </div>
                 {search.tab !== "forecast" && (
                     <ToggleGroup type="single" className="max-sm:grow [&_button]:h-11 [&_button]:flex-1 [&_button]:px-2.5 [&_button]:text-xs lg:[&_button]:h-9" variant="outline" size="sm" value={search.set ?? "open"} aria-label="Himpunan PO" onValueChange={(value) => { if (value === "open" || value === "all") onChange({ set: value }); }}>
@@ -145,14 +200,40 @@ export function PaymentFilters({ search, onChange, onReset }: PaymentFiltersProp
                         <ToggleGroupItem value="all">Semua</ToggleGroupItem>
                     </ToggleGroup>
                 )}
-                {isPaymentFiltered(search) && <Button variant="outline" className="h-11 px-2 text-xs lg:h-9" onClick={reset}>Reset</Button>}
+                <Button ref={trigger} variant="outline" className="h-11 gap-1.5 px-3 text-xs text-primary aria-expanded:bg-muted max-sm:grow lg:h-9" aria-controls={draft ? filterId : undefined} aria-expanded={Boolean(draft)} onClick={toggle}>
+                    <ListFilter aria-hidden="true" />{chips.length ? `Filter (${chips.length})` : "Filter"}
+                </Button>
+                {!draft && !chips.length && isPaymentFiltered(search) && <Button variant="ghost" className="h-11 px-2 text-xs lg:h-9" onClick={reset}>Reset</Button>}
             </div>
-            {search.tab === "terms" && (search.due_from || search.due_to) && (
-                <div className="flex">
-                    <Button variant="secondary" size="sm" className="h-auto min-h-9 whitespace-normal text-xs max-lg:min-h-11" aria-label="Hapus rentang jatuh tempo" onClick={() => onChange({ due_from: undefined, due_to: undefined })}>
-                        Jatuh tempo {search.due_from ? formatPaymentDay(search.due_from) : "…"} – {search.due_to ? formatPaymentDay(search.due_to) : "…"}
-                        <X className="size-4" aria-hidden="true" />
-                    </Button>
+            {draft ? (
+                <section id={filterId} aria-label="Filter pembayaran" className="space-y-3 border-t pt-3" onKeyDown={(event) => {
+                    if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) close();
+                }}>
+                    <div className={`grid min-w-0 gap-3 ${search.tab === "terms" || search.tab === "invoices" ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
+                        <FilterSelect label="Kategori" allLabel="Semua kategori" value={draft.category} options={categories} onChange={(value) => setDraft({ ...draft, category: PurchaseOrderCategory.find((category) => category === value) })} />
+                        <SupplierFilter value={draft.supplier_slug} category={draft.category} name={draftName} onChange={(supplier_slug, name) => {
+                            setDraft({ ...draft, supplier_slug });
+                            setDraftName(name);
+                        }} />
+                        <FilterSelect label="Mata Uang" allLabel="Semua mata uang" value={draft.currency} options={SupplierCurrency.map((value) => ({ value, label: value }))} onChange={(value) => setDraft({ ...draft, currency: SupplierCurrency.find((currency) => currency === value) })} />
+                        {search.tab === "terms" && (
+                            <FilterSelect label="Status" allLabel="Semua status" value={draft.status} options={PurchasePaymentTermStatus.map((value) => ({ value, label: PAYMENT_STATUS_LABELS[value] }))} onChange={(value) => setDraft({ ...draft, status: PurchasePaymentTermStatus.find((status) => status === value) })} />
+                        )}
+                        {search.tab === "invoices" && (
+                            <FilterSelect label="Invoice" allLabel={PAYMENT_INVOICE_FILTER_LABELS.all} value={draft.invoice} options={[{ value: "missing", label: PAYMENT_INVOICE_FILTER_LABELS.missing }, { value: "present", label: PAYMENT_INVOICE_FILTER_LABELS.present }]} onChange={(value) => setDraft({ ...draft, invoice: value === "missing" || value === "present" ? value : undefined })} />
+                        )}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1 [&_button]:min-h-11 [&_button]:px-2 [&_button]:text-xs lg:[&_button]:min-h-9">
+                        <FilterChips chips={activeFilters({ due_from: draft.due_from, due_to: draft.due_to })} onRemove={(patch) => setDraft({ ...draft, ...patch })} />
+                        <Button variant="ghost" size="sm" className="mr-auto text-primary" disabled={!activeFilters(draft).length} onClick={() => setDraft({})}>Reset Semua</Button>
+                        <Button variant="outline" size="sm" onClick={close}>Batal</Button>
+                        <Button size="sm" onClick={apply}>Terapkan</Button>
+                    </div>
+                </section>
+            ) : chips.length > 0 && (
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <FilterChips chips={chips} onRemove={(patch) => { onChange(patch); trigger.current?.focus(); }} />
+                    <Button variant="ghost" size="sm" className="px-2 text-xs text-primary max-lg:min-h-11" onClick={reset}>Reset</Button>
                 </div>
             )}
             {rowFilter && <p className="text-xs text-muted-foreground">Filter {rowFilter} berlaku untuk daftar saja dan tidak mengubah ringkasan.</p>}

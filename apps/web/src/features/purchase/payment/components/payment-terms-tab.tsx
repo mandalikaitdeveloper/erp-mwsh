@@ -187,7 +187,7 @@ function columnsFor(loadingSlug: string | null, onPay: (poSlug: string) => void)
         { id: "paid", header: "Dibayar", meta: RIGHT, cell: ({ row }) => formatCurrencyAmount(row.original.paid_amount, row.original.currency) },
         { id: "remaining", header: "Sisa", meta: RIGHT, cell: ({ row }) => <Balance row={row.original} /> },
         { id: "status", header: "Status", cell: ({ row }) => <StatusCell row={row.original} /> },
-        { id: "actions", header: "Aksi", enableHiding: false, enablePinning: false, cell: ({ row }) => <PayAction row={row.original} loadingSlug={loadingSlug} onPay={onPay} /> },
+        { id: "actions", header: "Aksi", meta: { getCellClassName: () => "text-center", headerClassName: "[&>div>div]:justify-center" }, enableHiding: false, enablePinning: false, cell: ({ row }) => <PayAction row={row.original} loadingSlug={loadingSlug} onPay={onPay} /> },
     ];
 }
 

@@ -27,3 +27,11 @@ Status: PASS
 - A10. The feed retains its retry, empty and loading states. The read-only browser check submitted no payment or document.
 - Race conditions and N+1. The layout switch mounts one list and one sentinel. Shared row actions use the same PO target.
   A row uses the feed data. The detail request still starts on action selection.
+
+## Approved filter follow-up
+
+The filter panel reuses the current query fields and supplier lookup. A draft does not update list queries before Apply.
+The PO set and search keep their live behavior. Category options still use the category read grants.
+React renders the selected supplier name as text. The component adds no browser storage or request fields.
+The payment action keeps the same grant and remaining amount checks. Only the cell alignment changed.
+The browser verified filter removal, navigation and cancellation without writes. All 74 payment UI tests passed.
