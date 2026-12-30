@@ -42,10 +42,11 @@ On 2026-12-29 the changes of `staging` up to `0534effa2` were checked. They touc
 ### Workbook
 
 - **A new workbook starts each month.** Its opening stock comes from the opname file of the month before (`REKAP STOCK!F`). [Certain]
-- **Gudang Pusat reads the output of production.** `STOCK IN PUSAT!F` of "REKAP STOCK PUSAT NOVEMBER 2026" imports `Production Output!AL` of the November workbook. [Certain] Its December file is not shared with the SA. It probably reads the December workbook. [Likely]
+- **Gudang Pusat reads the output of production.** `STOCK IN PUSAT!F` of "REKAP STOCK PUSAT DESEMBER 2026" imports `Production Output!AL` of the December workbook. Its file of November reads the workbook of November. [Certain]
 - **Gudang Pusat ships often.** Its file of November has 67 shipments to 9 destinations, and 19 other issues, for example samples and goods for management. 71 returned pieces came in from shops. [Certain]
 - **Vendor goods.** `INCOMING` of December has 151 entries on 118 SKUs, and 100 of them up to 20 December. Some entries are corrections of oil. [Certain]
 - **`FCST` is behind.** The tab in the December workbook still compares with the forecast of November (`FORECAST!F`). [Certain] So probably nobody uses it now. [Likely]
+- **The delivery file of the FG Warehouses reads the forecast of the workbook.** "PENGIRIMAN GUDANG DESEMBER 2026" imports `FORECAST!F` of December, and plans the shipments to each FG Warehouse with it. [Certain]
 - **The tab of old materials holds materials in use too.** `STOCK DISCONTINUE` lists 116 SKUs with a rest at GM or GP. 57 of them stand in no recipe of the merged list and did not move in December, for example `PB100E-ICO` with 750 pieces. The other 59 stand in a recipe, for example `TS110E-GOR`. [Certain]
 - **36 more materials are missing in ERP.** 61 of the 116 are not in the RM export of 2026-12-22. The list of 76 missing items (P8) has 25 of them. Of the other 36, three hangtags stand in final recipes: `HTME-HOL`, `HTMP-GOR`, and `HTMP-HOL`. [Certain]
 - **Recipes.** GP made 93 products in December, 77,021 pieces with rework. 82 products have a final recipe in the merged list of P0b. The other 11, with 6,326 pieces, wait for questions no. 1, 3, and 4. [Certain]
@@ -79,6 +80,7 @@ Known defects of the workbook, read from 22 to 24 December. They make the workbo
 - **An opname blocks the Warehouse** until its posting or its cancel (item-stock BR8, BR57). [Certain]
 - **A stock list downloads as CSV** (item-stock BR36, [item-stock-live](../../warehouse/item-stock-live/README.md) BR13). [Certain]
 - **DRP is a separate application.** It uses the login of ERP (`docs/product-context.md:66`). [Certain]
+- **DRP holds plans per shop, not shipments.** Gudang Pusat shipped 90 times in December, until the 29th. DRP has 5 final plans of it, and none between Warehouses. [Certain]
 
 ### Not found
 
@@ -112,7 +114,7 @@ Known defects of the workbook, read from 22 to 24 December. They make the workbo
 7. **W7. The way back needs a fresh download.** ERP that is down gives no export. Without the file of the evening before, the workbook has no opening stock.
 8. **W8. The move costs one and a half days of production.** GP does not produce on the count day. On the first day it has no oil until GM sends it (BR13, BR17).
 9. **W9. A rehearsal needs saved days.** The `DAY` tabs are used again, so a day that nobody copied cannot be typed later.
-10. **W10. Step 2 has no design.** Nobody has designed the link with DRP, and DRP can also become a part of ERP (OQ5).
+10. **W10. Step 2 has no design.** Four Warehouses type each shipment in ERP. For a shop, DRP has the quantities already, so without an import the staff types them twice. Nobody has decided who receives the goods of a shop in ERP (OQ10).
 11. **W11. P8 changes more Warehouses than step 1.** The manual "Adjust" ends at each Warehouse (P8 BR25). So Bandung, Cibubur, and Bali need a BA and a second person from the release of P8 on. The three deployments run the same release (item release, runbook §7), so this also holds for `flamboyan` and `performance` (G12).
 12. **W12. The wrong count of GM can still be in use.** The purchase recommendation reads this stock. The opening count corrects it, but that is months away (OQ1).
 13. **W13. A return of a shop waits up to one month** before a rework can use it (BR26).
@@ -171,7 +173,8 @@ In step 1:
 - Vendor goods come in through the PO and QC of ERP, before the first day.
 
 In step 2, with its own discovery:
-- Each other issue of the FG Warehouses, from the shipments of DRP.
+- Each other issue of the FG Warehouses, typed with "Transfer Stok" in ERP (BR4).
+- The page "Kebutuhan Produksi" (P7). It is right only with the stock of all FG Warehouses.
 
 Out of scope:
 - **Old documents.** No request, result, or BA of an old month comes into ERP.
@@ -196,7 +199,7 @@ Out of scope:
 | `REJECT PRODUCTION`, `REJECT SEPT` | Laporan Produksi, tab "Kemasan": per material, and per Bagian and kind (Report BR12, BR27) |
 | `STOCK DISCONTINUE`, `DISCONTINUE` | Stok RM, after the import of BR7. A filter for Discontinue comes with the same recap |
 | `FD`, `FORECASTING`, `BASE FORECASTING`, `FORECAST`, `FFO` | Forecast and Recommendation of ERP |
-| `FCST` | No place on the first day. The planned quantity will come from DRP (Changes to other slices) |
+| `FCST` | No place on the first day. From step 2 on, "Kebutuhan Produksi" (P7) says what to make (Changes to other slices) |
 | `DB` | The minutes per piece and the capacity in P1. The pieces per carton in P3 (P3 BR61) |
 | `LOGS`, `_AUDIT_STATE`, `PRODUCTION REPORT PG2`, `_PRODUCTION_FORMULA_TEST` | The history of each document |
 
@@ -207,7 +210,7 @@ Out of scope:
 | BR1 | From the first day on, requests, materials, results, reworks, and BAs of production are typed in ERP only | user (P1 Q3); user 2026-12-28 (Q1) | SA | planned |
 | BR2 | The whole workbook closes on the count day, its planning tabs too. It becomes read-only after its last entry, and its scripts stop. It stays as an archive | user 2026-12-28 (Q8); ERPNext practice; ASSUMPTION A8 | SA | planned |
 | BR3 | In step 1, Gudang Pusat types in ERP: the count of the output, receipts from QC, goods for GP, each move into Gudang Return, a BA on returned goods, and its opname. Its shipments to branches and outlets stay in its own file | user 2026-12-28 (Q3, Q5); P3 BR25; Rework BR3, BR7, BR9 | SA | planned |
-| BR4 | Step 2 moves each other issue of the FG Warehouses into ERP. It starts on the first workday of a month. Before that, an opname passes BR19, and DRP sends its shipments to ERP | user 2026-12-28 (Q5, Q9) | SA | planned |
+| BR4 | Step 2 moves each other issue of the FG Warehouses into ERP. Gudang Pusat, Bandung, Cibubur, and Bali record each shipment with "Transfer Stok", in place of their own files. All four start on the first workday of a month. Before that, an opname passes BR19, and a count brings the stock of each of the four into ERP | user 2026-12-28 (Q5) and 2026-12-30 (Q15); derived from BR14 | SA | planned |
 | BR5 | Until step 2, a planner runs the product forecast and the purchase recommendation right after the month-end opnames | user 2026-12-28 (Q3); fg-items BR3 | planner | planned |
 | BR6 | From one month before the first day at the latest, each vendor delivery passes the PO, "Terima Fisik", QC, and `Penyerahan` of ERP | user 2026-12-28 (Q2) | Purchasing, QC, GM | planned |
 | BR7 | Before the rehearsal, ERP has each item that GM or GP holds or uses. This includes the 76 missing items of P8 and 36 more of `STOCK DISCONTINUE`. A material gets the status Discontinue only when the production team says that nobody uses it | user 2026-12-22 (P8); user 2026-12-28 (Q11) | SA | planned |
@@ -230,6 +233,7 @@ Out of scope:
 | BR24 | Each step with a second person still works when one person is absent | S14; P1 BR26; ASSUMPTION A3 | SA | planned |
 | BR25 | A material with the type FG belongs to Gudang Pusat, on the shelf and in ERP. From the start of BR6 on, Gudang Pusat receives its deliveries. GM brings the rest before the count. These are `BUK-P`, `GB-10`, five `GS15` boxes, and `PB15-HS`. The atomizers of 10 ml follow when they get no own SKU (G1) | user 2026-12-28 (Q12); P1 BR52; P2 BR2 | GM, Gudang Pusat | planned |
 | BR26 | In step 1, returned goods of outlets and marketplaces come into ERP with the next opname of Gudang Pusat, with their origin. Until then they stand on the shelf for returns, and no rework uses them | user 2026-12-28 (Q13); Opname Return BR4, BR26 | Gudang Pusat | planned |
+| BR27 | Until step 2, a planner puts the forecast of ERP into the delivery file of the FG Warehouses at the start of each month. The tab `FORECAST` that this file reads closes on the count day (BR2) | derived from BR2; user 2026-12-30 | planner, FG Warehouses | planned |
 
 ## Conditions for the "go"
 
@@ -249,6 +253,7 @@ Out of scope:
 | G10 | Returned goods stand on their own shelf, or have a label, per origin | Gudang Pusat, GP | A picture | H − 1 week |
 | G11 | The backup is ready: an empty copy, a Drive folder, and a named person (BR20) | SA | One download as a test | H − 1 week |
 | G12 | On each deployment, each STANDARD Warehouse has a Kode gudang, a maker, and an approver of a BA. None of them records shipments with "Adjust" (OQ3) | `ARC`, SA | A list per deployment, and the reasons of the old movements | Before the release of P8 |
+| G13 | The delivery file of the FG Warehouses has its own forecast tab and no longer reads the workbook (BR27) | Planner, FG Warehouses | The file, filled for the first month | H − 1 week |
 
 Settings of G6:
 
@@ -289,7 +294,7 @@ The dates are an example, not a plan: the first day is Monday, 1 March 2027, and
 | AC1 | BR1 | Given 3 March. When Admin Produksi plans 500 `A10M-HOL`, then the request stands in ERP, and no workbook has an entry of March | go-live check |
 | AC2 | BR2 | Given the last result of February is typed. When a user other than the SA types in `DAY 1` or in `FCST`, then the workbook refuses it | go-live check |
 | AC3 | BR3 | Given GP finishes 373 `PP120E-ONL` on 2 March. When Gudang Pusat counts 373, then its stock in ERP rises by 373. When it ships 200 of them to Cibubur, only its own file changes | rehearsal, then go-live check |
-| AC4 | BR4 | Given the opname of 31 March passes, and DRP sends nothing to ERP yet, then step 2 does not start on 1 April. When DRP sends from 20 April on, step 2 can start on the first workday of May | go-live check |
+| AC4 | BR4 | Given the opname of 31 March passes, but Cibubur still ships with its own file only, then step 2 does not start on 1 April. When all four can record a shipment in ERP, and their counts of 30 April are in ERP, step 2 starts on the first workday of May | go-live check |
 | AC5 | BR5 | Given 1,000 `V2E-HOL` at Gudang Pusat on 1 April, 1,600 made and 1,900 shipped until 20 April. Then ERP shows 2,600, and the shelf has 700. A planner waits for the opname of 30 April before the next forecast | go-live check |
 | AC6 | BR6 | Given a PO of 5,000 `GB-2L`. When the goods arrive on 10 February, QC releases them, and GM receives the `Penyerahan`, then GM has 5,000 more in ERP | QA black box |
 | AC7 | BR6, BR11 | Given a delivery of 16 February that stands in `INCOMING` and has no receipt in ERP, then G3 is open | go-live check |
@@ -318,6 +323,7 @@ The dates are an example, not a plan: the first day is Monday, 1 March 2027, and
 | AC30 | BR25 | Given 594 `GB-10` still stand at GM and are counted there. When Admin Produksi asks GM for 100, then `GB-10` is not in the list (P2 AC11) | rehearsal |
 | AC31 | BR26 | Given 53 returned `PP120E-NO1` come from a shop on 17 March. Then no rework can ask for them in March. When the opname of 31 March adds 53 with the origin Outlet, then a rework of April can use them after its test (Rework BR14) | go-live check |
 | AC32 | BR15 | Given QC has sent a `Penyerahan` of 5,000 `GB-2L`, and GM has not received it when its count starts. Then the opname page names it under "Jangan dihitung", and GM does not count it. After the receipt on 1 March, GM has 5,000 more. Another 2,000 that QC still holds stand in Gudang QC, and the page does not name them | go-live check |
+| AC33 | BR27 | Given the workbook closes on 26 February. When a planner has put the forecast of March into the delivery file, then it plans the shipments of March with this forecast. Without it, the file still shows the last forecast of the workbook, and G13 is open | go-live check |
 
 ## Abuse cases
 
@@ -343,7 +349,7 @@ The dates are an example, not a plan: the first day is Monday, 1 March 2027, and
 | C6 | States and transitions | Clear | Conditions for the "go", Timeline, BR22, BR23 |
 | C7 | UX flow and list mode | N/A | No screen |
 | C8 | Edge, failure, and abuse cases | Clear | BR21 to BR23, AB1–AB7 |
-| C9 | Integrations and background work | Clear | The link with DRP is step 2 (BR4, OQ5) |
+| C9 | Integrations and background work | Clear | no link with DRP is needed (BR4) |
 | C10 | Non-functional, privacy, compliance | Clear | Names of staff stay outside the repo. The downloads hold stock only |
 | C11 | Impact on modules and the contract | Clear | Changes to other slices; For `ARC` |
 | C12 | Terminology | Clear | Terms |
@@ -368,6 +374,11 @@ The dates are an example, not a plan: the first day is Monday, 1 March 2027, and
 - Q13: How do returned goods of shops come into ERP in step 1? → A: with the monthly opname (user) → BR26
 - Q14: When do the three Warehouses count? → A: on the last workday, without production. The first day has half of the normal plan (user) → BR13
 
+### Session 2026-12-30 (P7, what to make)
+
+- Q15: DRP holds plans per shop, and no shipments. How do the shipments come into ERP in step 2? → A: Gudang Pusat, Bandung, Cibubur, and Bali record them with "Transfer Stok", in place of their own files (user) → BR4. This replaces the answer of Q9
+- Q16: Where does the planned quantity come from? → A: from the sales of the shops in "Issuance", not from the shipments of DRP (user) → Changes to other slices. This replaces the second part of the answer of Q8
+
 Assumptions:
 
 - ASSUMPTION A1: the go-live is for the deployment `mandalika` only. The workbook has no product of `performance`, and `flamboyan` has no recipe in ERP.
@@ -385,16 +396,17 @@ Assumptions:
 - **OQ1 (`ARC`, urgent).** Did somebody correct the stock of GM after `SO-202612-00001`? — blocks: nothing here. The purchase recommendation reads this stock now.
 - **OQ2 (`ARC`).** Which Warehouses does the live server have, and does an unused one, for example Kandangan, still hold stock? The forecast counts it. — blocks: G6
 - **OQ3 (`ARC`).** Who types the 1,163 OUT and 1,105 IN movements of products in the old ledger, and with which reason? When an FG Warehouse records shipments with "Adjust", P8 BR25 takes this way from it. — blocks: G12, the release of P8
-- **OQ4 (Gudang Pusat, no. 48).** Does its file of December read the workbook, and what else does it need from it? — blocks: nothing. It types the arrivals by hand
-- **OQ5 (user with `ARC`).** Does DRP send its shipments to ERP, or does DRP become a part of ERP? A link that is soon thrown away costs time. — blocks: step 2
+- **OQ4 (Gudang Pusat, no. 48), answered on 2026-12-30.** Its file of December reads the output of the December workbook. The delivery file reads its forecast (BR27).
+- **OQ5, answered on 2026-12-30.** DRP does not send its shipments (Q15). An import of its plans can still save typing (W10).
 - **OQ6 (production team, no. 1, 3, 4).** The recipes of 11 products that GP made in December. — blocks: G5
 - **OQ7 (production team, no. 34, 36, 37, 46).** How long the count takes, how many people and devices each place has, which tab somebody reads each day, and the shelves per origin. — blocks: G9, G10
 - **OQ8 (production team, no. 47).** Does nobody use the 57 materials that stand in no recipe and did not move in December? — blocks: the status Discontinue in G4
 - **OQ9 (production team, no. 49).** Which kinds of damage are in the first list, and which Bagian does each propose? — blocks: G6
+- **OQ10 (user with `ARC`).** Who receives the goods of a shop in ERP? After the send they stand in "Dalam Perjalanan" until somebody receives them (item-stock BR77). The product forecast and the purchase recommendation count them there. — blocks: step 2
 
 ## Changes to other slices
 
-These documents are Ready on their own branches. The user agreed on 2026-12-29, and each change stands on its branch since that day. P7 has no document yet, so its change goes into the roadmap.
+These documents are Ready on their own branches. The user agreed on 2026-12-29, and each change stands on its branch since that day. The changes for P7 followed on 2026-12-30.
 
 - **Success signals of P1, P2, P3, P8, and the rework.** They said "in the parallel run". Now they name the rehearsal (BR10). P2 and P3 also name the daily count, because it covers the stock of GM and GP only (BR18). P1 compares no date, because a request of the rehearsal has the day of its typing (BR9).
 - **P8, Deadline and "Before the rehearsal".** P8 is live before the rehearsal, not before a parallel run. GP and GM type their BAs in ERP from the first day on (BR1). The list of missing items stays, and 36 items join it (BR7).
@@ -404,7 +416,8 @@ These documents are Ready on their own branches. The user agreed on 2026-12-29, 
 - **P8 W8.** Paper BAs and BAs of ERP do not run side by side, because no BA is typed in two places. They meet in one month only after an outage or a way back (BR21, BR22).
 - **P1, Out of scope.** "The parallel run starts with new requests" is now "the first day starts with new requests".
 - **Opname Return, "P13, the cutover", and Rework, "P13, the cutover".** "Saldo Awal" comes first only for a product without stock in ERP (BR14). It refuses each item that the item release has brought in.
-- **P7, the need of production.** Its source is the average shipments of DRP, not the product forecast (Q8). Question no. 42 for the production team stays, because it asks about today.
+- **P7, what to make.** It has its own file since 2026-12-30: `docs/modules/production/need/README.md` on `feature/production-need`. It takes the sales from "Issuance" (Q16) and starts with step 2. Question no. 42 for the production team stays, because it asks about today.
+- **P1, BR5.** A request can name a product before its launch (user 2026-12-30).
 - **Rework, OQ2 (no. 30 and 31).** Returned goods of shops wait for the opname in step 1 (BR26). The answer decides if that is good enough.
 - **The reports (part one of P9).** They belong to the go-live release (user 2026-12-29). The sheet closes on the first day, and no screen of ERP had its totals. They have their own QA report (G7).
 - **P3 and the rework.** Each Rusak Produksi gets a Bagian, and a kind when the recorder knows it (P3 BR60). The first days of the rehearsal need this entry too.
@@ -443,16 +456,20 @@ Change after the Ready (2026-12-30, approved by the user): the cartons (P6) come
 Change after the Ready (2026-12-30, approved by the user): the stock recap has a document of its own.
 - Changed: one line of the scope and two rows of the tab map. No rule or example changed.
 
+Change after the Ready (2026-12-30, approved by the user with the Ready of P7): step 2 without DRP.
+- Changed: BR4, AC4, W10, C9, OQ4, OQ5, two findings, two lines of the scope, and the row `FCST` of the tab map. Q15 and Q16 replace parts of Q8 and Q9.
+- New: BR27, AC33, G13, OQ10, and two findings. The delivery file of the FG Warehouses loses its forecast on the count day.
+
 SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session):
-- **Self-review SA:** pass. 26 rules, 32 examples, 7 abuse cases, and 12 conditions. Each user answer (Q1–Q14) is in the docs. A1 to A9 stay assumptions: the user saw them and changed none. There is no `ui.md`, because there is no screen. The repo check scripts did not run, because Bun is not installed here.
+- **Self-review SA:** pass. 27 rules, 33 examples, 7 abuse cases, and 13 conditions. Each user answer (Q1–Q16) is in the docs. A1 to A9 stay assumptions: the user saw them and changed none. There is no `ui.md`, because there is no screen. The repo check scripts did not run, because Bun is not installed here.
 - **Urgent, OQ1:** the stock of GM can still hold the wrong count of 2 December. The purchase recommendation reads it now, so this does not wait for the go-live.
 - **Before release 1, G1:** the empty 10 ml atomizer needs an answer first, because release 1 cannot be undone. Also check the two new codes in "For `ARC`".
 - **A short way to OQ1, OQ2, and OQ3:** a read-only look at a fresh copy of the live data. The rehearsal of the purchase slice PU2 used such copies of the three deployments on 2026-12-29 ([release note](../../purchase/draft-flexibility/README.md#release-note)).
-- **Read first:** G1 to G12, then the timeline. The rules BR11 to BR17 explain its last week.
+- **Read first:** G1 to G13, then the timeline. The rules BR11 to BR17 explain its last week.
 - **Risk 1, no date:** the first day depends on release 1 and on seven slices that nobody has built yet (W1).
 - **Risk 2, P8 reaches further than production:** it ends "Adjust" at each Warehouse of the three deployments (W11, G12).
 - **Risk 3, the papers of a delivery:** a vendor without a Packing List stops the receipt, and then GM cannot send the material (W5, G3). Purchasing can ask each vendor for it before BR6 starts.
 - **Risk 4, three Warehouses in one day:** a count that is not approved on the count day delays the start of GP (AB7, BR17).
-- **Not blocking the runbook:** OQ4 to OQ9. OQ5 blocks only step 2.
+- **Not blocking the runbook:** OQ4 to OQ10. OQ4 and OQ5 are answered, and OQ10 blocks only step 2.
 - **Open for `ARC`:** the list "For `ARC`" above, and OQ1 to OQ3.
 - **Next:** `ARC`.
