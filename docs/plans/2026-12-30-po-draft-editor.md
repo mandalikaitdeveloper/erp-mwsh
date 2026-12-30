@@ -125,3 +125,15 @@ All browser purchase writes used intercepted responses. The publication check si
 The dialog required a signed document. Cancel returned to detail without a submit. The footer fit widths of 320, 390, 768 and 1440 pixels.
 The UI suite ran on a 14-core host with initial load averages of 4.55, 3.18 and 2.65.
 The local hand-off excludes backend changes, live PO decisions and remote publication.
+
+## Independent review follow-up · PR 1216
+
+The user approved all twelve findings from the read-only Opus review of f895d1d86.
+Kujangga continues as FE with Codex GPT-6 inline. Keep the work local. No GitHub tracking.
+Keep the existing purchase plans, wire contract, authority for totals and permission checks.
+
+| ID | Track | Owner | Task | Files | REQUIRED SKILL | Verification | Needs |
+|---|---|---|---|---|---|---|---|
+| R4 | fe | FE | Editor focus and refresh (F1–F3) | PO navigation, form shell and tests | bug-fix, frontend-testing | Reproduce focus jumps and hidden retry. Check keyboard focus, clicks and stale reads in Chromium and Vitest. FU04, FU05. | – |
+| R5 | fe | FE | Lists, formatting and filters (F4–F6, F8–F9, F12) | PO, payment, tracking lists, table defaults, hooks and draft UI docs | frontend-testing | Reproduce empty pages and reset errors. Check paging, column reset, responsive views, values and filter drafts. DS-G06, FD08, FT05. | R4 |
+| R6 | fe | FE | Delivery and tracking (F7, F10–F11) | Shipment form, tracking summaries, journal, tests and UI docs | frontend-testing, frontend-verify | Check unit totals, journal coverage, shipment permissions, typecheck, UI suite and security. FA08, FA10, FD09. | R5 |
