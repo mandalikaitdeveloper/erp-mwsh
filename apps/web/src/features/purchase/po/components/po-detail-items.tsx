@@ -21,6 +21,9 @@ type Props = {
     canEdit: boolean;
 };
 
+// With the column "Aksi", each column gets its own width, so no amount breaks inside its digits between `md` and `xl`.
+const ACTION_WIDTHS = ["w-[25%]", "w-[12%]", "w-[15%]", "w-[13%]", "w-[19%]"] as const;
+
 const labels = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
 
 function Value({ column, children }: { column: 1 | 2 | 3 | 4; children: ReactNode }) {
@@ -37,11 +40,13 @@ function Summary({ po, corrected, canEdit }: Props) {
     const canChangeSupplier = canEdit && po.status === "DRAFT";
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
-    return <Table aria-label="Item PO" className="max-md:block md:table-fixed">
+    return <Table aria-label="Item PO" className={cn("max-md:block md:table-fixed",
+        canChangeSupplier && "md:[&_:is(td,th):not(:first-child,:last-child)]:px-2 xl:[&_:is(td,th):not(:first-child,:last-child)]:px-3")}>
         <TableHeader className="bg-background max-md:sr-only">
             <TableRow>{labels.map((label, index) => (
                 <TableHead key={label} scope="col" className={cn("h-11 px-3 text-xs font-semibold tracking-normal whitespace-normal normal-case xl:px-5 xl:text-[13px]",
-                    index === 0 ? "w-[28%] xl:w-[34%]" : index === 1 ? "text-center" : "text-right")}>{label}</TableHead>
+                    index === 1 ? "text-center" : index > 1 && "text-right",
+                    canChangeSupplier ? ACTION_WIDTHS[index] : index === 0 && "w-[28%] xl:w-[34%]")}>{label}</TableHead>
             ))}
                 {canChangeSupplier && <TableHead scope="col" className="h-11 w-[16%] px-3 text-right text-xs font-semibold tracking-normal normal-case xl:px-5 xl:text-[13px]">Aksi</TableHead>}
             </TableRow>
@@ -88,7 +93,7 @@ function Summary({ po, corrected, canEdit }: Props) {
                     </Value>
                     {canChangeSupplier && (
                         <TableCell className="flex justify-end px-0 pt-3 pb-0 whitespace-normal md:table-cell md:px-3 md:py-4 md:text-right xl:px-5">
-                            <Button asChild variant="outline" size="sm" className="h-auto min-h-9 whitespace-normal max-md:w-full">
+                            <Button asChild variant="outline" size="sm" className="h-auto min-h-9 text-center whitespace-normal max-md:w-full">
                                 <Link to="/purchase/po/$slug/supplier" params={{ slug: po.slug }} search={{ lines: line.slug }}>
                                     <ArrowLeftRight aria-hidden className="size-4 md:max-xl:hidden" />
                                     <span>Ganti Supplier <span className="sr-only">{lineItemName(line)}</span></span>
