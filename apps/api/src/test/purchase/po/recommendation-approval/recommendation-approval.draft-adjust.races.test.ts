@@ -3,7 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { approveRecommendation } from "../../../../modules/application/purchase/po/recommendation-approval/recommendation-approval.service.js";
 import { deleteSignOffRows } from "../../../fixtures/recommendation-units.js";
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
-import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { cleanupApproveFlow, holdRows, valueOf, whileHeld } from "./recommendation-approval.fixtures.js";
 import { allocationsOf, seedRevisedUnit } from "./recommendation-approval.draft-adjust.fixtures.js";
 

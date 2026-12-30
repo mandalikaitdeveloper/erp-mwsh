@@ -176,9 +176,9 @@ describe("sidebar permission filtering", () => {
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
             "Data master": ["Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
-            PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Pengaturan Forecast"],
+            PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Estimasi Pembelian", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
-            Purchasing: ["Approval PO", "Pesanan Pembelian", "Kandidat WO Lama", "PO Tracking", "PO Delivery", "Purchase Payment", "Draft Logs"],
+            Purchasing: ["Approval PO", "Pesanan Pembelian", "PO Tracking", "PO Delivery", "Purchase Payment", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"],
             Inventory: ["Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
@@ -777,14 +777,22 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Purchase Order")).toBe(false);
     });
 
-    it("shows Kandidat WO Lama only with a candidate key (T47, BR17)", () => {
-        const withKey = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.importCandidateCorrection]));
-        const entry = groupNamed(withKey, "Purchasing")?.items.find((item) => item.title === "Kandidat WO Lama");
-        expect(entry).toEqual(expect.objectContaining({ url: "/purchase/candidates" }));
-
-        for (const keys of [[PERMISSIONS.purchase.localRead], [PERMISSIONS.forecastRm.submit], [PERMISSIONS.purchase.localWrite]]) {
-            const without = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys));
-            expect(titlesOf(without).has("Kandidat WO Lama")).toBe(false);
+    it("shows no Kandidat WO Lama item for any key set, also with a candidate key (BR14, AC20)", () => {
+        // Removed key (T37); a session from before the release can still hold it.
+        const candidateKeys = [
+            "purchase:po:fragrance:candidate-approve", "purchase:po:fragrance:candidate-correction",
+            "purchase:po:import:candidate-approve", "purchase:po:import:candidate-correction",
+            "purchase:po:local:candidate-approve", "purchase:po:local:candidate-correction",
+        ];
+        const keySets = [
+            candidateKeys,
+            [...candidateKeys, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead],
+            [PERMISSIONS.purchase.localRead], [PERMISSIONS.forecastRm.submit], [PERMISSIONS.purchase.localWrite],
+        ];
+        for (const keys of keySets) {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys));
+            expect(titlesOf(groups).has("Kandidat WO Lama")).toBe(false);
+            expect(SIDEBAR_GROUPS.flatMap((group) => group.items ?? []).some((item) => item.url === "/purchase/candidates")).toBe(false);
         }
     });
 
@@ -924,5 +932,24 @@ describe("sidebar sibling titles (stable React key)", () => {
         };
         groups.forEach((group) => walk(group.items, group.label ?? "group"));
         expect([...new Set(duplicates)]).toEqual([]);
+    });
+});
+
+describe("sidebar Estimasi Pembelian (BR1, AC1, AC2)", () => {
+    it("AC1: a key holder sees the item in PPIC after Discontinue, before Pengaturan Forecast", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.purchaseEstimateRead]));
+        const ppic = groupNamed(groups, "PPIC");
+        expect(ppic?.items.map((item) => item.title)).toEqual(["Estimasi Pembelian"]);
+        const full = groupNamed(SIDEBAR_GROUPS, "PPIC")?.items.map((item) => item.title) ?? [];
+        expect(full.indexOf("Estimasi Pembelian")).toBe(full.indexOf("Discontinue") + 1);
+        expect(full.indexOf("Pengaturan Forecast")).toBe(full.indexOf("Estimasi Pembelian") + 1);
+        expect(itemsOf(groups, "Estimasi Pembelian")[0]).toEqual(
+            expect.objectContaining({ url: "/forecast/purchase-estimate", perm: PERMISSIONS.forecastRm.purchaseEstimateRead }),
+        );
+    });
+
+    it("AC2: a token with forecast:rm:read only does not see the item", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]));
+        expect(titlesOf(groups).has("Estimasi Pembelian")).toBe(false);
     });
 });

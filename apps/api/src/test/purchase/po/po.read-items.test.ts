@@ -6,7 +6,6 @@ import { NotFoundError } from "../../../lib/errors.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { createDraft, detail, list, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
-import { listSuppliersForItemWithClient } from "../../../modules/application/purchase/po/suppliers/suppliers.service.js";
 import { requestCorrectionData, submitCompleteDraft } from "./po-gate.fixture.js";
 import { PO_ITEM_ACTOR, poItemFixture } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -184,25 +183,5 @@ describe("approval correction on an item line (BR21, AC22)", () => {
         const replaced = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } } });
         expect(replaced.slug).toBe(line.slug);
         expect((await detail(slug, system)).approvals?.at(-1)?.corrections[0]).toMatchObject({ anchor_po_item_slug: line.slug, item: { id: shr.id } });
-    });
-});
-
-describe("supplier comparison reads item_suppliers (suppliers/**)", () => {
-    test("the comparison lists the supplier with the master price per item unit and no RM field", async () => {
-        const result = await listSuppliersForItemWithClient(prisma, shr.id);
-
-        expect(result).toMatchObject({
-            item: { id: shr.id, sku: shr.sku, type: "RM" },
-            item_unit: { id: shr.pcs },
-            suppliers: [{ supplier_slug: supplierS.slug, unit_price: 250, currency: "IDR", is_preferred: true, merge_draft: null }],
-        });
-        for (const key of ["rm_slug", "rm_code", "rm_name", "uom"]) expect(Object.keys(result)).not.toContain(key);
-    });
-
-    test("an unknown item is 404 and a draft that holds the item is the merge target", async () => {
-        const held = await draftOf([lineBody(shr.id, shr.roll, 3, 100_000)]);
-
-        await expect(listSuppliersForItemWithClient(prisma, crypto.randomUUID())).rejects.toBeInstanceOf(NotFoundError);
-        expect((await listSuppliersForItemWithClient(prisma, shr.id)).suppliers[0]?.merge_draft).toMatchObject({ slug: held.slug });
     });
 });

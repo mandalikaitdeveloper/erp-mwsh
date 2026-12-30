@@ -3,7 +3,7 @@ import type { RecommendationApproveEntryDTO } from "@erp/shared/forecast/recomme
 import { loadUnitContent, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { setRecommendationStage } from "../../../fixtures/recommendation-units.js";
 import { createFlowWorkOrder, insertSignOffRow } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
-import { createCandidateItem, createPoLine } from "../candidates/prodev-source.fixture.js";
+import { createCandidateItem, createPoLine } from "../../../fixtures/legacy-move.fixture.js";
 import { refOf } from "./recommendation-approval.fixtures.js";
 
 // T45 (be-return-revise): the fixtures of the draft adjustment suites. A revised unit holds WOs at their NEW approved quantity, and each

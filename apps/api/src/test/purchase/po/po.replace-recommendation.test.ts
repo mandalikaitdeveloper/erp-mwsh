@@ -8,7 +8,7 @@ import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { discontinueUnit } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { codeOf, postJson, tokenFor } from "../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, createWorkOrder, markLegacyUnitsOf, type SignerFixture } from "../../forecast/sign-off/sign-off.fixtures.js";
-import { createPoLine, createSupplier } from "./candidates/prodev-source.fixture.js";
+import { createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cleanupDeleteFlow, makeRecommendationDraft } from "./recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { addItem, holdUnit, sleep } from "./recommendation-approval/recommendation-approval.fixtures.js";
 

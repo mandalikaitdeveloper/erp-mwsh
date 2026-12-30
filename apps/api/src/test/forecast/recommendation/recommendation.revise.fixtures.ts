@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
-import { createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cancelPoOfLine } from "../sign-off/recommendation-flow.fixtures.js";
 import { createItemRm, createWorkOrder, type PreferredKind } from "../sign-off/sign-off.fixtures.js";
 import { postJson } from "../sign-off/sign-off.route-helpers.js";

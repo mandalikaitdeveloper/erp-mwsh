@@ -6,7 +6,7 @@ import { createFlowWorkOrder, discontinueUnit } from "../../../forecast/sign-off
 import { itemPlanningFixture } from "../../../forecast/rm/fixtures/item-planning.fixture.js";
 import { createSigner, WOSG } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { codeOf, dataOf, postJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
-import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { cleanupApproveFlow, signedEntry } from "./recommendation-approval.fixtures.js";
 
 // CODE branch review r3 (T85), R3-F1: a single-unit approve of a unit whose line is above the bound of a PO line answers 422, not 500.

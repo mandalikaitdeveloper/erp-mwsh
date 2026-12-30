@@ -11,7 +11,7 @@ import { discard, upsert } from "../../../modules/application/prodev/work-order/
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { cleanupRecommendationFlow, trashItem } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { ACTOR, createRmItem } from "../prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
 

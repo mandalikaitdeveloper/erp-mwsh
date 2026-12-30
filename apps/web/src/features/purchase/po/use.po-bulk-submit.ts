@@ -9,7 +9,6 @@ import { ApiClientError, apiErrorCode, type ApiOutcomeUnknownError } from "@/lib
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
-import { candidatesKeys } from "./candidates/candidates.queries";
 import { purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { invalidatePurchaseAndForecast, useDecisionIdempotencyKey } from "./use.po";
@@ -35,7 +34,7 @@ const cachedBulkSubmitReads = (queryClient: QueryClient): readonly QueryKey[] =>
  * observed refresh of `cachedBulkSubmitReads` is the only fetch of those keys and decides the state.
  */
 function markOtherReadsStale(queryClient: QueryClient): void {
-    for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, recommendationKeys.all]) {
+    for (const queryKey of [purchasePoKeys.all, forecastRmKeys.all, recommendationKeys.all]) {
         void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
     }
 }

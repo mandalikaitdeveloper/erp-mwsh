@@ -6,7 +6,7 @@ import { useApprovalRelease } from "../../../fixtures/recommendation-release.js"
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { cleanupApproveFlow, holdUnit, only, waitingUnit, whileHeld } from "./recommendation-approval.fixtures.js";
 
 // PU2 T9 (N11, PLAN r1 p1-s2-F1; BR12, BR17): the migration 20261231060100 dropped the old key (work_order_id, recommendation_sign_off_id)

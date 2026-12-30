@@ -40,11 +40,9 @@ type Writers = {
     bulk: ReturnType<typeof useActionBulkSubmitPurchaseOrders>;
 };
 
-// The old list of `invalidatePurchaseAndForecast` with its options (S2-R1-F6), plus the Recommendation reads only: the
-// Kandidat WO root keeps its own call, so no key is invalidated twice (S2-R1-F4).
+// The old list of `invalidatePurchaseAndForecast` with its options (S2-R1-F6), plus the Recommendation reads only.
 const PURCHASE_AND_FORECAST = [
     [{ queryKey: ["purchase-po"], type: "all" }],
-    [{ queryKey: ["purchase-po-candidates"], type: "all" }],
     [{ queryKey: ["forecast-rm"], type: "all" }],
     [{ queryKey: ["forecast-rm", "workorders"], type: "all" }],
     ...RECOMMENDATION_READS_INVALIDATIONS,

@@ -1,5 +1,7 @@
 # Forecast — Signatures on the Recommendation and the Work Order approval
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented ([2026-11-23-wo-recommendation-signature](../../../plans/2026-11-23-wo-recommendation-signature.md), branch `feature/wo-recommendation-signature`)
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/`, `forecast/discontinue/`, `prodev/work-order/`, `purchase/po/candidates/`; contract `packages/shared/src/forecast/`, `packages/shared/src/prodev/`, `packages/shared/src/purchase/po/candidates/`; frontend `apps/web/src/features/forecast/rm/`, `forecast/discontinue/`, `prodev/`, `purchase/po/candidates/`
 Base path: `/api/app/forecast/rm/sign-off`, `/api/app/forecast/discontinue/sign-off`, `/api/app/prodev/projections/:id/sign-off`, `/api/app/purchase/po/candidates/<category>/approvers` ([api.md](api.md))

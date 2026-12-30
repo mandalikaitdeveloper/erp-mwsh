@@ -15,7 +15,7 @@ import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { markLegacyUnits, setRecommendationStage } from "../fixtures/recommendation-units.js";
 import { REVISION_ALLOCATION_QTY, cancelPoOfLine, cleanupRecommendationFlow } from "../forecast/sign-off/recommendation-flow.fixtures.js";
 import { OTHER_MONTH, PERIOD, createItemRm, createWorkOrder } from "../forecast/sign-off/sign-off.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../fixtures/legacy-move.fixture.js";
 
 // Supplier writers and the planning group move (recommendation approval T26: BR3, BR14b, A14, A28, AB15, AC40e, AC40f, AC48,
 // PD1, PE3): a `source` change, a delete, and a restore of the main and the Fragrance supplier service, and the supplier import,

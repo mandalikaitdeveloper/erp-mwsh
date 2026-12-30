@@ -41,6 +41,11 @@ describe("permission dependencies", () => {
         expect(permissionPrerequisites("forecast:rm:buffer")).toEqual([]);
     });
 
+    test("the Estimasi Pembelian read key needs forecast:rm:read (purchase-estimate api.md → Keys)", () => {
+        expect(permissionPrerequisites("forecast:rm:purchase-estimate:read")).toEqual(["forecast:rm:read"]);
+        expect(permissionDependents("forecast:rm:read")).toContain("forecast:rm:purchase-estimate:read");
+    });
+
     test("each PO write key needs its draft bundle", () => {
         for (const category of ["FRAGRANCE", "IMPORT", "LOCAL"] as const) {
             const [, write, ...rest] = purchaseCapabilityPermissions(category, "draft");

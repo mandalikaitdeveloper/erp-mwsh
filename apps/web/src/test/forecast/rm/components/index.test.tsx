@@ -626,8 +626,8 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Sembunyikan RM (1)" }));
         expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
-    // wo-single-approval AC24, AC25 (2026-11-13): bulk approval returns to the toolbar; row review stays.
-    test("offers Work Order approval from the selection toolbar and from row review", async () => {
+    // D13, BR14: the old bulk approval and the row review are gone, also for an open legacy unit.
+    test("offers no Work Order approval in the selection toolbar and no review in the row", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         planningMocks.stage = "DRAFT";
         localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["sku", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
@@ -643,14 +643,13 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
         fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         const toolbar = within(screen.getByLabelText("Aksi RM terpilih"));
-        expect(toolbar.getByRole("button", { name: "Setujui 1 WO" })).toBeTruthy();
+        expect(toolbar.queryByRole("button", { name: /^Setujui \d+ WO$/ })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         expect(within(table).getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
-        fireEvent.click(within(table).getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        const dialog = screen.getByRole("dialog", { name: "Tinjau Work Order Kain Katun" });
-        expect(within(dialog).getByRole("button", { name: "Setujui WO" })).toBeTruthy();
+        expect(within(table).queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+        expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull();
     });
-    // T61 r1 (R1-R1-F4, R3-R1-F2, BR21, BR27, AC59): the old approval controls open only for a legacy unit that is not finished.
+    // T61 r1 (R1-R1-F4, R3-R1-F2, BR21, BR27, AC59): no old approval control shows, for any unit state.
     test.each([
         ["a unit of the new flow", () => { planningMocks.waitingApproval = true; }],
         ["a legacy unit that finished after the screen loaded", () => { planningMocks.stage = "DIRILIS"; planningMocks.legacyFinished = true; }],
@@ -934,67 +933,6 @@ describe("ForecastRmList", () => {
         vi.unstubAllGlobals();
     });
 
-    // T61 r2 (R3-R2-F6, BR27, AC59): the unit finishes after the screen loaded and the dialog is already open; the refresh after the
-    // 409 closes it, and the toolbar and the review button leave with it.
-    test("closes an open Work Order review dialog when the unit read says that the legacy unit finished", async () => {
-        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
-        planningMocks.stage = "DRAFT";
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
-        await screen.findByText("RM-001");
-        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        expect(screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ })).toBeTruthy();
-
-        planningMocks.stage = "DIRILIS";
-        planningMocks.legacyFinished = true;
-        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
-
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull());
-        expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
-    });
-
-    // T61 r3 (S2-R3-F5): the action in the dialog answers 409 RECOMMENDATION_LEGACY_CLOSED; the hook reads the unit again and the dialog follows.
-    test("a 409 RECOMMENDATION_LEGACY_CLOSED from the approve in the review dialog reads the unit again and closes the dialog", async () => {
-        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
-        planningMocks.stage = "DRAFT";
-        planningMocks.live = true;
-        planningMocks.approveItemWorkOrder.mockImplementation(async () => {
-            // The server finished the legacy unit: the next read of the unit says so.
-            planningMocks.stage = "DIRILIS";
-            planningMocks.legacyFinished = true;
-            throw new ApiClientError(409, "server text", { code: "RECOMMENDATION_LEGACY_CLOSED" });
-        });
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
-        await screen.findByText("RM-001");
-        fireEvent.click(await screen.findByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        const dialog = screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ });
-
-        fireEvent.click(within(dialog).getByRole("button", { name: "Setujui WO" }));
-
-        await waitFor(() => expect(planningMocks.approveItemWorkOrder).toHaveBeenCalledTimes(1));
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull());
-        expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
-    });
-
-    test("closes the Work Order review dialog when the period scope changes, and keeps it closed after", async () => {
-        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
-        // The old review opens only for a legacy unit that has not finished (T61 r1, BR27).
-        planningMocks.stage = "DRAFT";
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
-        await screen.findByText("RM-001");
-        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        expect(screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ })).toBeTruthy();
-        planningMocks.search = { group: "FFO", start_month: 2, start_year: 2026 };
-        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
-        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        // The same slug in the next context must not reopen the dialog.
-        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
-        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
-        await screen.findByText("RM-001");
-        expect(screen.queryByRole("dialog")).toBeNull();
-    });
     test("hides header and row run buttons when FG forecast is active", async () => {
         renderList();
         const code = await screen.findByText("RM-001");

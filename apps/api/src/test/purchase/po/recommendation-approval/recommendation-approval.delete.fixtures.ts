@@ -3,7 +3,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { dataOf, postJson } from "../../../forecast/sign-off/sign-off.route-helpers.js";
-import { createSupplier, SUPPLIER_PREFIX } from "../candidates/prodev-source.fixture.js";
+import { createSupplier, SUPPLIER_PREFIX } from "../../../fixtures/legacy-move.fixture.js";
 import { cleanupApproveFlow, only, waitingUnit } from "./recommendation-approval.fixtures.js";
 
 // Fixtures of the draft delete tests (T38): a Draft PO that a real approve made, and the DELETE request. The files keep their own years.

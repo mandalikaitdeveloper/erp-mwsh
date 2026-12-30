@@ -1,6 +1,5 @@
 import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { nextListPage } from "@erp/shared/lib/boundary";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { recommendationApprovalKeys } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
 import type {
     QueryRecommendationDraftPosDTO,
@@ -95,13 +94,7 @@ function refreshApprovePreview(queryClient: QueryClient): Promise<void> {
     return queryClient.invalidateQueries(filters);
 }
 
-/**
- * The Recommendation reads and the Kandidat WO totals. A writer whose existing list has no Kandidat WO call uses this
- * one; a writer that already refreshes the Kandidat WO root uses `invalidateRecommendationReads` (T19).
- */
+/** The Recommendation reads. A writer of master data outside Recommendation uses this one (T19). */
 export async function invalidateRecommendationQueries(queryClient: QueryClient): Promise<void> {
-    await Promise.all([
-        invalidateRecommendationReads(queryClient),
-        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
-    ]);
+    await invalidateRecommendationReads(queryClient);
 }

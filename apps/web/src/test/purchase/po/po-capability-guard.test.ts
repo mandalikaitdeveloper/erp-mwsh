@@ -76,7 +76,8 @@ describe("purchase order capability resolution", () => {
 
         it("refuses a token without any purchase read key, also with a candidate key", () => {
             denied(() => requirePurchaseOrderListCategory(storeOf([PERMISSIONS.supplier.read]), {}));
-            denied(() => requirePurchaseOrderListCategory(storeOf([PERMISSIONS.purchase.localCandidateApprove]), { category: "LOCAL" }));
+            // Removed key (T37); a session from before the release can still hold it.
+            denied(() => requirePurchaseOrderListCategory(storeOf(["purchase:po:local:candidate-approve"]), { category: "LOCAL" }));
         });
 
         it("passes a token with the read key of the URL category", () => {

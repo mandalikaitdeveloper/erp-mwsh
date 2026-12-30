@@ -14,11 +14,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ChevronDown, ChevronRight, Download, Printer, Flag, Play, Lock, LockOpen, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-export function PlanningToolbar({ selectedCount, actionCount = selectedCount, reportActions, approvalAction, priorityAction, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, resetLocked = false, isPending = false, planningActions = true }: {
+export function PlanningToolbar({ selectedCount, actionCount = selectedCount, reportActions, priorityAction, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, resetLocked = false, isPending = false, planningActions = true }: {
   selectedCount: number; hideCount: number; unhideCount: number;
   actionCount?: number; reportActions?: ReactNode;
-  /** Bulk WO approval of the selection (wo-single-approval AC24); the action gates itself by permission. */
-  approvalAction?: ReactNode;
   /** The selection menu "Aksi" with "Atur Priority" (recommendation-approval AC3); it gates itself by permission. */
   priorityAction?: ReactNode;
   onHorizon: () => void; onVisibility: (hidden: boolean) => void; onClear: () => void; onReset?: () => void; /** The unit is submitted: the server refuses a reset (BR22). */ resetLocked?: boolean; isPending?: boolean; planningActions?: boolean;
@@ -33,7 +31,6 @@ export function PlanningToolbar({ selectedCount, actionCount = selectedCount, re
       {planningActions && unhideCount > 0 && <Button size="sm" variant="outline" disabled={isPending || unhideCount > 500} onClick={() => onVisibility(false)}>Tampilkan RM ({unhideCount})</Button>}
       {onReset && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={resetLocked || isPending || !actionCount} onClick={onReset}>Bulk Reset</Button>}
     </Can>
-    {approvalAction}
     {priorityAction}
     <Button size="sm" variant="ghost" onClick={onClear}>Batal pilih</Button>
   </div>;
@@ -53,16 +50,16 @@ export function RecommendationDownloads({count, csv, print, busy}: {
     </>}</RmMenu>;
 }
 
-type SelectedActions = Pick<React.ComponentProps<typeof PlanningToolbar>, "hideCount" | "unhideCount" | "onHorizon" | "onVisibility" | "onReset" | "resetLocked" | "isPending" | "approvalAction">;
+type SelectedActions = Pick<React.ComponentProps<typeof PlanningToolbar>, "hideCount" | "unhideCount" | "onHorizon" | "onVisibility" | "onReset" | "resetLocked" | "isPending">;
 
 export function RecommendationActions({priority, targets, count, elsewhere, hideCount, unhideCount, onHorizon, onVisibility,
-    onReset, resetLocked, isPending, approvalAction, onSuccess, picker, canAdjust}: SelectedActions & {
+    onReset, resetLocked, isPending, onSuccess, picker, canAdjust}: SelectedActions & {
     priority: RmPriority; targets: PriorityTarget[]; count: number; elsewhere: number; onSuccess: () => void; picker: (close: () => void) => ReactNode; canAdjust:boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const reason = priorityReason(priority,targets.length);
-    const disabled = !count || !(priority.allowed || canAdjust || approvalAction);
+    const disabled = !count || !(priority.allowed || canAdjust);
     const run = (action: () => void) => { setOpen(false); action(); };
     return <Popover open={open && !disabled} onOpenChange={setOpen}>
         <PopoverTrigger asChild><Button disabled={disabled} className="h-11 gap-1 px-3 text-xs lg:h-9 lg:px-5">Aksi<ChevronDown/></Button></PopoverTrigger>
@@ -85,7 +82,6 @@ export function RecommendationActions({priority, targets, count, elsewhere, hide
                 {onReset && <Button variant="ghost" disabled={isPending || resetLocked || count > 500} onClick={() => run(onReset)}>Hapus Forecast</Button>}
                 {onReset && resetLocked && <p>Periode terkunci</p>}
             </>}
-            {approvalAction}
             {canAdjust && <div className="border-t pt-2"><Button variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Pilih RM lain secara terpisah</Button>
                 {expanded && picker(() => setOpen(false))}
             </div>}

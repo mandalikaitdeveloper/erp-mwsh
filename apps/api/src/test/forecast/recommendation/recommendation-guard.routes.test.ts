@@ -114,7 +114,7 @@ describe("N9: the route files of forecast/recommendation hold the 503 guard", ()
 
 describe("503 RECOMMENDATION_NOT_RELEASED before the backfill (BR20, A20, N9)", () => {
   test("Given approval_released_at is null, then every GET registration of the folder answers 503 for a token with every key", async () => {
-    const token = await tokenWith([KEY.read, KEY.prodevRead, KEY.submit, KEY.approve]);
+    const token = await tokenWith([KEY.read, KEY.prodevRead, KEY.submit, KEY.approve, KEY.purchaseEstimateRead]);
     const paths = routeFiles().flatMap((file) => registrations(readFileSync(join(FOLDER, file), "utf8")))
       .filter((route) => route.method === "get" && route.literal).map((route) => route.path);
     expect(paths.length).toBeGreaterThan(0);

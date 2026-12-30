@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
-import { signOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { cleanupLegacyUnits, deleteSignOffRows, markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { PERIOD, cleanupDiscontinue, createItemFg, createItemRm, setItemAnchor, setItemRecipe } from "./discontinue.fixtures.js";
@@ -45,9 +44,12 @@ describe("Discontinue save gate (BR22)", () => {
   test("DIAJUKAN refuses the save with 409 RECOMMENDATION_LOCKED and nothing changes", async () => {
     const { fg } = await seed();
     await saveWorkOrders(body(), SAVER);
-    // The old maker sign works only for an unfinished legacy unit (recommendation approval BR20, BR27).
+    // The old maker sign was removed (purchase-estimate BR14): the fixture writes the MAKER row of an unfinished legacy unit.
     await markLegacyUnits([UNIT]);
-    await signOff(prisma, UNIT, (await loadUnitContent(prisma, UNIT)).fingerprint, MAKER);
+    await prisma.recommendationSignOff.create({ data: {
+      scope: "DISCONTINUE", month: PERIOD.month, year: PERIOD.year, fingerprint: (await loadUnitContent(prisma, UNIT)).fingerprint,
+      role: "MAKER", signer_account_id: MAKER.id, signer_email: MAKER.email, signer_name: "Maker",
+    } });
     await prisma.discontinueAnchor.updateMany({ where: { item_id: fg.id }, data: { quantity: 15 } });
     const before = await orders();
 

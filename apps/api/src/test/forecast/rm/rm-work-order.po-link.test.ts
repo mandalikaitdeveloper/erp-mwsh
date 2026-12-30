@@ -6,7 +6,7 @@ import { saveWorkOrders } from "../../../modules/application/forecast/discontinu
 import { upsert } from "../../../modules/application/prodev/work-order/work-order.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { setPoState } from "../recommendation/recommendation.revise.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cleanupRecommendationFlow } from "../sign-off/recommendation-flow.fixtures.js";
 import { PERIOD, createItemRm, createWorkOrder } from "../sign-off/sign-off.fixtures.js";
 import { PERIOD as DISC_PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemRm as createDiscRm, setItemAnchor, setItemRecipe } from "../discontinue/discontinue.fixtures.js";

@@ -423,11 +423,11 @@ export const RM_WORK_ORDER_SOURCE = ["GENERAL", "PRODEV", "DISCONTINUE"] as cons
 
 // Prisma enums RecommendationSignOffScope and RecommendationSignOffEndReason (wo-signature).
 export const RECOMMENDATION_SIGN_OFF_SCOPE = ["RM_GROUP", "PRODEV", "DISCONTINUE"] as const;
-// recommendation-approval adds REJECTED, REVISED, and EMPTY_ENDED (data.md → Enums).
-export const RECOMMENDATION_SIGN_OFF_END_REASON = ["REVOKED", "REPLACED_STALE", "REJECTED", "REVISED", "EMPTY_ENDED"] as const;
+// recommendation-approval adds REJECTED, REVISED, and EMPTY_ENDED (data.md → Enums). purchase-estimate adds LEGACY_MOVED (BR11).
+export const RECOMMENDATION_SIGN_OFF_END_REASON = ["REVOKED", "REPLACED_STALE", "REJECTED", "REVISED", "EMPTY_ENDED", "LEGACY_MOVED"] as const;
 // Prisma enum RecommendationSignOffRole (wo-signature workflow change, BR21).
 export const RECOMMENDATION_SIGN_OFF_ROLE = ["MAKER", "APPROVER"] as const;
 // Prisma enum RMWorkOrderPriority (recommendation-approval BR2).
 export const RM_WORK_ORDER_PRIORITY = ["PRIORITY", "NON_PRIORITY"] as const;
 // Prisma enum RecommendationUnitEventType (recommendation-approval BR22, A25).
-export const RECOMMENDATION_UNIT_EVENT_TYPE = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN", "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT", "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const;
+export const RECOMMENDATION_UNIT_EVENT_TYPE = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN", "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT", "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED", "LEGACY_MOVED"] as const;

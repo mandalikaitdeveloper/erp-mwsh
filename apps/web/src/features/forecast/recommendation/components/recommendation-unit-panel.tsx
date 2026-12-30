@@ -5,6 +5,7 @@ import { recommendationUnitKey, type QueryRecommendationUnitDTO, type ResponseRe
 import { StagePill } from "@/components/signature/stage-pill";
 import { ApproverBoxes, MakerBox, SignatureCardActions, SignatureGrid } from "@/components/signature/signature-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,7 +47,7 @@ export interface RecommendationPanelDialogContext {
 export interface RecommendationUnitPanelProps {
     responsive?: boolean;
     unit: QueryRecommendationUnitDTO;
-    /** The old signature panel of the screen, for `flow = LEGACY` (BR20). `legacyFinished` hides its approval controls (BR27, AC59). */
+    /** The read-only signature view of the screen, for `flow = LEGACY` (BR12, D15). It has no sign, revoke, or approver control. */
     renderLegacy: (legacyFinished: boolean) => ReactNode;
     /** The dialogs of the signed actions. The host stays mounted, so they stay mounted with it. */
     renderDialog?: (context: RecommendationPanelDialogContext) => ReactNode;
@@ -117,6 +118,11 @@ function AttemptNotice({ attempt, unitKey, unit, onOpen }: { attempt: Recommenda
     return <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => onOpen(attempt.target.kind, unitKey)} />;
 }
 
+/** The label of a finished unit of the old flow: the unit stays as read-only history (BR12, AC10, D15). */
+function LegacyFlowLabel() {
+    return <Badge variant="outline" className="text-muted-foreground">Alur lama</Badge>;
+}
+
 interface UnitLayoutProps {
     view: ResponseRecommendationUnitDTO;
     unit: QueryRecommendationUnitDTO;
@@ -134,6 +140,7 @@ function UnitLayout({ view, unit, responsive, readStale, onReload, notices, chil
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{view.label}</h3>
                     {view.flow === "LEGACY" ? <StagePill stage={view.stage} /> : <RecommendationStagePill responsive={responsive} stage={view.stage} />}
+                    {view.flow === "LEGACY" && view.legacy_finished ? <LegacyFlowLabel /> : null}
                 </div>
                 <div className={responsive ? "col-span-full grid min-w-0 grid-cols-1 gap-2 [overflow-wrap:anywhere]" : "contents"}>
                     {readStale && (
@@ -273,6 +280,7 @@ export function RecommendationUnitPanel({ responsive, unit, renderLegacy, render
         }
         return (
             <>
+                {finished ? <LegacyFlowLabel /> : null}
                 {finished ? <RecommendationBlockerStrip blockers={view.blockers.filter((blocker) => blocker.cause === "LEGACY_FINISHED")} rejectNote={null} /> : null}
                 {renderLegacy(finished)}
             </>

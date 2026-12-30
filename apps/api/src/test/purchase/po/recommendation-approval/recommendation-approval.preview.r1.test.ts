@@ -4,7 +4,7 @@ import { ResponseRecommendationApprovePreviewSchema, type RecommendationApproveE
 import prisma from "../../../../config/prisma.js";
 import { previewApproval } from "../../../../modules/application/purchase/po/recommendation-approval/recommendation-approval.service.js";
 import { cleanupRecommendationFlow, discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
-import { cleanupPurchaseProdev, createSupplier } from "../candidates/prodev-source.fixture.js";
+import { cleanupPurchaseProdev, createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { coveredUnit, waitingUnit } from "./recommendation-approval.fixtures.js";
 
 // CODE review r1 of be-approve (T42), preview: A1-R1-F3, A1-R1-F6, A1-R1-F7, and A2-R1-F3 on the preview, which runs the same

@@ -11,7 +11,7 @@ import {
     actAsTokenFor, cleanupActAsPair, codeOf, createActAsPair, dataOf, endActAs, postJson, tokenFor,
 } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { seedRevisedUnit } from "./recommendation-approval.draft-adjust.fixtures.js";
 import { cleanupApproveFlow, createSnapshot, draftPosOf, emptyEntry, only, refOf, waitingUnit } from "./recommendation-approval.fixtures.js";
 

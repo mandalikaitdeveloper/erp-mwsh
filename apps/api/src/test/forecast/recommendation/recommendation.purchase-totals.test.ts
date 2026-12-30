@@ -5,12 +5,11 @@ import {
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { listUnitPurchaseTotals } from "../../../modules/application/forecast/recommendation/recommendation.service.js";
-import { listCandidates } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupRecommendationStages, markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { cleanupSignOff, createItemRm, createWorkOrder } from "../sign-off/sign-off.fixtures.js";
-import { createPoLine } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createPoLine } from "../../fixtures/legacy-move.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // T32 (be-totals): the read behind GET unit/purchase-totals (BR18, AC33, N9). One row per WO of the unit that is APPROVED or holds
@@ -159,20 +158,20 @@ describe("listUnitPurchaseTotals: the sums, the summary, and the order", () => {
 describe("listUnitPurchaseTotals: the WO set equals the Kandidat WO read (N9)", () => {
   useApprovalRelease();
 
-  test("Given APPROVED, allocated DRAFT, and plain DRAFT WOs of one unit, then both reads name the same WO ids", async () => {
+  // The second read of this test, the Kandidat WO list, is removed with BR14: the totals read stays and names the WO ids.
+  test("Given APPROVED, allocated DRAFT, and plain DRAFT WOs of one unit, then the totals read names the APPROVED and the allocated WO", async () => {
     const period = { month: 7, year: YEAR };
     const itemA = await createItemRm("PT8A", "FP_LOCAL");
     const itemB = await createItemRm("PT8B", "FP_LOCAL");
     const itemC = await createItemRm("PT8C", "FP_LOCAL");
-    await createWorkOrder(itemA.id, 10, { period, status: "APPROVED" });
+    const approved = await createWorkOrder(itemA.id, 10, { period, status: "APPROVED" });
     const allocated = await createWorkOrder(itemB.id, 80, { period });
     await createWorkOrder(itemC.id, 40, { period });
     await setRecommendationStage(unitOf(7), "REVISION_REQUIRED", { allocations: [{ workOrderId: allocated.id, poItemId: await emptyLine(itemB.id, 60), allocatedQty: 60 }] });
 
     const totals = await read(7);
-    const candidates = await listCandidates("LOCAL", period, actor);
 
     expect(totals.items.length).toBe(2);
-    expect(totals.items.map((row) => row.work_order_id).sort()).toEqual(candidates.map((row) => row.work_order_id).sort());
+    expect(totals.items.map((row) => row.work_order_id).sort()).toEqual([approved.id, allocated.id].sort());
   });
 });

@@ -7,7 +7,7 @@ import { cleanupRecommendationStages, deleteSignOffRows, setRecommendationStage 
 import { cleanupActivity } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createItemRm, createWorkOrder } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupRecommendationFlow, createFlowWorkOrder, insertSignOffRow, periodOf } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
-import { SUPPLIER_PREFIX, cleanupPurchaseProdev, createCandidateItem, createPoLine } from "../candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, cleanupPurchaseProdev, createCandidateItem, createPoLine } from "../../../fixtures/legacy-move.fixture.js";
 
 // Fixtures that the approve test files of this folder share (T36, T37): a unit with items, its SIGNED entry, a snapshot of
 // the exchange rate, and the second connection of a held-lock test. Each file keeps its own cleanup and its own years.

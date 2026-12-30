@@ -10,9 +10,9 @@ import { markLegacyUnits, setRecommendationStage, unitShape } from "../../fixtur
 import { traceStatements } from "../../fixtures/statements.js";
 import { UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createRmItem } from "../../prodev/prodev.fixtures.js";
-import { createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { createItemRm, createSigner, createWorkOrder } from "../sign-off/sign-off.fixtures.js";
-import { createPoLine } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createPoLine } from "../../fixtures/legacy-move.fixture.js";
 import { insertSignOffRow, signLegacyUnit } from "../sign-off/recommendation-flow.fixtures.js";
 import { BASE, KEY, cleanupT27, codeOf, countByStatement, dataOf, get, legacyFingerprintOf, tokenWith } from "./recommendation.fixtures.js";
 

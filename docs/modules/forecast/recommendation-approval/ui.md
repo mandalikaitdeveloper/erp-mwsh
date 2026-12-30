@@ -1,5 +1,7 @@
 # Forecast — Recommendation approval — UI
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this file about them is history.
+
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/rm/`,
 `apps/web/src/features/forecast/discontinue/`, `apps/web/src/features/prodev/`,
 `apps/web/src/features/purchase/po/` (Kandidat WO tab and PO detail). Routes: none new.

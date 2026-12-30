@@ -6,6 +6,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import type {
     QueryRecommendationDraftPosDTO,
     QueryRecommendationHistoryDTO,
+    QueryRecommendationPurchaseEstimateDTO,
     QueryRecommendationPurchaseTotalsDTO,
     QueryRecommendationUnitDTO,
     QueryRecommendationUnitsDTO,
@@ -39,6 +40,12 @@ export const draftPosHandler = async (c: Context) => {
 export const purchaseTotalsHandler = async (c: Context) => {
     const query = getValidated<QueryRecommendationPurchaseTotalsDTO>(c, "query");
     return sendSuccess(c, await recommendationService.listUnitPurchaseTotals(c.get("user") as RequestUser, query), 200);
+};
+
+// A read: the key scope is every unit (AB4), so the service takes no actor and the handler writes no activity log row.
+export const purchaseEstimateHandler = async (c: Context) => {
+    const query = getValidated<QueryRecommendationPurchaseEstimateDTO>(c, "query");
+    return sendSuccess(c, await recommendationService.getUnitPurchaseEstimate(query), 200);
 };
 
 export const historyHandler =async (c: Context) => {

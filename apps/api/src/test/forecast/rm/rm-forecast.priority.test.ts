@@ -7,7 +7,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { traceStatements } from "../../fixtures/statements.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { countByStatement } from "../recommendation/recommendation.fixtures.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 

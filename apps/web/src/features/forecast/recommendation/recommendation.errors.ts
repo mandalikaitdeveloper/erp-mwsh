@@ -105,7 +105,7 @@ function codeMessage(code: string | undefined, action: RecommendationErrorAction
         case CODE.IDEMPOTENCY_CONFLICT: return "Permintaan bentrok dengan kiriman sebelumnya. Tutup dialog, lalu coba lagi.";
         case CODE.RECOMMENDATION_GROUPING_REQUIRED: return "Pengelompokan belum dipilih. Pilih Gabung atau Pisah.";
         case CODE.WORK_ORDER_LINKED_TO_PO: return error === undefined ? null : workOrderLinkedMessage(error);
-        case CODE.RECOMMENDATION_LEGACY_UNIT: return "Unit masih memakai alur lama. Selesaikan di halaman Kandidat WO.";
+        case CODE.RECOMMENDATION_LEGACY_UNIT: return "Unit ini memakai alur lama dan sudah selesai. Unit hanya dapat dibaca.";
         case CODE.RECOMMENDATION_SUPPLIER_MISSING: return "Supplier belum tersedia untuk sebagian item. Lengkapi supplier, lalu coba lagi.";
         case CODE.RECOMMENDATION_RATE_MISSING: return "Kurs belum tersedia. Perbarui kurs, lalu coba lagi.";
         case CODE.RECOMMENDATION_LOCK_SET_CHANGED: return "Kelompok unit berubah saat diproses. Muat ulang data.";

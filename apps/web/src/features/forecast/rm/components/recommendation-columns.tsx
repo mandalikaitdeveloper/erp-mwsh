@@ -1,6 +1,6 @@
 import { flexRender, type Cell, type ColumnDef } from "@tanstack/react-table";
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
-import { ChevronRight, ClipboardCheck, LockKeyhole } from "lucide-react";
+import { ChevronRight, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { stockLineText } from "../stock.labels";
 import { formatRmQuantity, planningNeedCells, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
-import { poPermission } from "@/features/purchase/po/po-permissions";
 import type { getForecastRmColumns } from "./columns";
 import { ForecastModelSummary } from "@/features/forecast/components/forecast-model-summary";
 import { FormulaHint, ItemNameCell } from "./column-cells";
@@ -104,25 +103,10 @@ const REVIEW_STRIP: Partial<Record<WorkOrderReviewState, string>> = {
     approved: "shadow-[inset_4px_0_0_var(--color-success)]",
 };
 
-// Approval and correction run in the Purchase candidate dialog, gated by the permission of the RM's purchase category.
-export function WorkOrderReviewCell({ row, readOnly, onReview, responsive }: { responsive?: boolean; row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
+// The Work Order status only. The old approval and correction controls are gone (BR12, BR14, D13).
+export function WorkOrderReviewCell({ row, responsive }: { responsive?: boolean; row: ResponseForecastRmDTO }) {
     const state = workOrderReviewState(row);
-    const category = row.planning?.purchase_category ?? null;
-    const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{(responsive ? RM_REVIEW_LABELS : REVIEW_LABELS)[state]}</span>;
-    // Review is open while the period has no Work Order or a DRAFT one; APPROVED closes it.
-    if (row.work_order_status === "APPROVED" || readOnly || !onReview) return pill;
-    if (!category) return <div className="flex flex-col gap-1">{pill}<span className="text-[9px] text-muted-foreground">Supplier prioritas belum valid</span></div>;
-    // Without a Work Order only the correction can run, so only its key opens the review.
-    const keys = row.work_order_status === "DRAFT"
-        ? [poPermission(category, "candidate-approve"), poPermission(category, "candidate-correction")]
-        : [poPermission(category, "candidate-correction")];
-    return <div className="flex flex-wrap items-center gap-2">{pill}
-        <Can anyOf={keys}>
-            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-label={`Approve atau koreksi Work Order ${row.name}`} onClick={() => onReview(row)}>
-                <ClipboardCheck className="size-3.5" aria-hidden /> Review
-            </Button>
-        </Can>
-    </div>;
+    return <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{(responsive ? RM_REVIEW_LABELS : REVIEW_LABELS)[state]}</span>;
 }
 
 /**
@@ -200,12 +184,9 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     onNote?: (target:{row: ResponseForecastRmDTO; history:boolean}) => void;
     onDetail?: (id: string) => void;
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
-    onReviewWorkOrder?: (row: ResponseForecastRmDTO) => void;
     group?: string;
     /** Adds the "Cadangan Prodev" column. The list sets it from `hasProdevReservation`. */
     showProdevReservation?: boolean;
-    /** Failure note of the last bulk WO approval by Work Order id (wo-single-approval AC25), shown in Status WO. */
-    approvalFailures?: ReadonlyMap<number, string>;
     /** The read month of the unit (the WO month). The row menu needs it with `group` to name the unit (AB7). */
     period?: { month: number; year: number };
     /** "Reset" of the row menu: opens the existing Work Order dialog, which holds the reset (ui.md:144). */
@@ -294,14 +275,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             if (correction?.quantity == null) return <span className="text-xs text-muted-foreground">—</span>;
             return <div className="flex max-w-40 flex-col whitespace-normal"><Quantity value={correction.quantity} />{correction.reason && <span className="text-[9px] text-muted-foreground [overflow-wrap:anywhere]">{correction.reason}</span>}</div>;
         } },
-        { id: "work_order_review", header: "Status WO", cell: ({ row }) => {
-            const { work_order_id } = row.original;
-            const failure = work_order_id == null ? undefined : options.approvalFailures?.get(work_order_id);
-            return <div className="space-y-1">
-                <WorkOrderReviewCell responsive={options.responsive} row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} />
-                {failure && <p role="alert" className="max-w-40 whitespace-normal text-xs text-destructive">{failure}</p>}
-            </div>;
-        } },
+        { id: "work_order_review", header: "Status WO", cell: ({ row }) => <WorkOrderReviewCell responsive={options.responsive} row={row.original} /> },
     ];
     const withMeta = (column: ColumnDef<ResponseForecastRmDTO>): ColumnDef<ResponseForecastRmDTO> => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: (row: ResponseForecastRmDTO, cell: Cell<ResponseForecastRmDTO, unknown>) => {
         const state = workOrderReviewState(row);

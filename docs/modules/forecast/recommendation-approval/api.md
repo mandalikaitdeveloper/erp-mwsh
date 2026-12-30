@@ -1,5 +1,7 @@
 # Forecast — Recommendation approval — API
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this file about them is history.
+
 After the contract lock, the source of truth is `@erp/shared` and the route files. This file lists
 endpoints, permissions, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`. Rules and examples: [README.md](README.md). Screens: [ui.md](ui.md).
@@ -41,17 +43,19 @@ Who may do what, per source of WO (Q36, A13):
   scope key from the `kind` of the request **before** it looks up the unit id, so a Projection that does not exist and a
   Projection the user may not read both answer 403 (S3-R2-F5, S05, AC50). Only a holder of a key of the scope gets 404 for an unknown
   id. A user without any of these keys gets 403 for any unit id (AB10).
-- The old Prodev sign-off routes (`prodev/sign-off/sign-off.route.ts:15-16`) keep `prodev:manage` for legacy units.
-- `forecast:rm:finalize` keeps only the period lock. The sign routes of wo-signature keep it for legacy units.
-- The six keys `purchase:po:<fragrance|local|import>:candidate-approve` and `:candidate-correction`
-  (`permissions.ts:161-162,173-174,188-189`) stay in the registry. They open legacy units only while BR27 holds. A
-  later chore removes them (Q38).
+- The Estimasi Pembelian job removed the old sign routes of Prodev, RM, and Discontinue ([purchase-estimate README BR14](../purchase-estimate/README.md)).
+  Only their `GET` sign-off views stay, with the read key of the scope, for a finished legacy unit (BR12).
+- `forecast:rm:finalize` keeps only the period lock.
+- **Removed by the Estimasi Pembelian job** ([purchase-estimate README BR15](../purchase-estimate/README.md)): the six keys
+  below leave the registry and every role in one data migration, so the "stay in the registry" text is history. A seventh
+  key, `forecast:rm:purchase-estimate:read`, is new ([purchase-estimate api.md → Keys](../purchase-estimate/api.md#keys)).
 - Cross-track item: the `fe` track adds both new keys to `SCOPE_DEFINITIONS` of
   `apps/web/src/features/rbac/permission/permission-scopes.ts`, or the test "covers the static registry without
   falling back to unknown" fails (`backend-auth` checklist A, step 7).
 - **Provisioning.** A permission lives on a Role, not on a Position. The RBAC seed
   (`apps/api/prisma/seed-data/rbac.ts:79-87`) creates a role with empty permissions and never edits an existing role.
-  The release runbook therefore grants the keys in the RBAC editor: `forecast:rm:submit` (with
+  The release runbook therefore grants the keys in the RBAC editor, and the line gains the new key
+  `forecast:rm:purchase-estimate:read` for the PPIC role and the Manager SC role: `forecast:rm:submit` (with
   `forecast:rm:read`, `forecast:rm:workorder-write` and, for Prodev WOs, `prodev:manage` and `prodev:read`) to the PPIC
   role, and `forecast:rm:approve` with `forecast:rm:read` (and `prodev:read` for the Prodev screen) to the Manager SC
   role. The read key is part of the grant because every screen guard needs it: the RM route requires
@@ -227,8 +231,8 @@ Additive only (H06), except the rows marked yes. No endpoint is renamed, so ther
 | Item save that moves the planning group (`item.service.ts:688-757`) | Refused with 409 `RECOMMENDATION_LOCKED` when the origin or the destination unit is WAITING_APPROVAL or APPROVED (A14), or when a moved WO is in a legacy unit that is not finished, is APPROVED, or holds an allocation (A28). Answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` when the group or the month set of the item changed after its locks ([flow.md](flow.md#wo-writer-guards)). The General WO writer answers the same code when the group changed after its item lock | no |
 | Supplier `source` change, delete, and restore: `PUT /api/app/suppliers/:slug`, `DELETE /api/app/suppliers/:slug`, `POST /api/app/suppliers/:slug/restore`, and the same three under `/api/app/suppliers/fragrance` (`supplier.service.ts` and `fragrance.service.ts`: `update`, `softDelete`, `restore`) | The planning group of an item reads its preferred supplier (`source`, `is_fragrance`, not deleted), so these writes move WOs. They follow the group move rule of the row above, for every item that prefers the supplier: 409 `RECOMMENDATION_LOCKED` and 409 `RECOMMENDATION_LOCK_SET_CHANGED` with the same meaning (A14, A28, AC40e, AC40f, plan review r1 PD1). The lock order is domain, unit, supplier, item. A write that moves no WO is never refused. The purge of a trashed supplier changes nothing. The two bulk import writers follow the same rule: the supplier import (`suppliers/import/bulk/bulk.upsert.ts`, an upsert that sets `source`, `is_fragrance`, and `deleted_at = NULL`) and the item import (`item/import/bulk/bulk.upsert.ts`, which sets the preferred supplier). Each takes the unit locks of every affected unit before it locks suppliers and items. The permission keys do not change. The main routes keep `supplier:update`, `supplier:delete`, and `supplier:restore`. The fragrance routes under `/api/app/suppliers/fragrance` keep `supplier:fragrance:update`, `supplier:fragrance:delete`, and `supplier:fragrance:restore` (`fragrance.route.ts:87-104`). A holder of only the main key gets 403 on the fragrance routes (PLAN review r2, PE3) | no |
 | Item Trash and restore: `DELETE /api/app/item/rm/:id`, `PATCH /api/app/item/rm/:id/restore`, `DELETE /api/app/item/fg/:id` (also with `delete_recipe` and `version`, the Trash with the recipe delete), `PATCH /api/app/item/fg/:id/restore` (`item-trash.service.ts:120-186`) | The unit content reads only items that are not in Trash, so these writes change which WOs a unit holds (BR3, A14). Refused with 409 `RECOMMENDATION_LOCKED` when a unit that holds a WO of the item is WAITING_APPROVAL or APPROVED; the item stays as it was. Answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` when the unit identity of a WO of the item or the month set of the item changed after its locks ([flow.md](flow.md#wo-writer-guards), P2-R5-F1). A restore that brings back a WO above 0 into a CONFIRMED_EMPTY unit ends its confirmation (BR14b, AC40g). The item import (`POST /api/app/item/rm/import/execute`, `POST /api/app/item/fg/import/execute`, the worker `item/import/bulk/bulk.upsert.ts:286-298`) restores a trashed item too, so its restore rows follow the same rule, in the same way as its group move rows (the row above, P2-R5-F2). The permission keys and the request and response shapes do not change (plan review r4, P2-R4-F1) | no |
-| Maker and approver sign and revoke of wo-signature (`.../sign-off`, `.../sign-off/approver`, and the Prodev copies), and the `approvers` read of Kandidat WO | The sign and revoke answer 409 `RECOMMENDATION_FLOW_UNIT` for a unit of the new flow and 409 `RECOMMENDATION_LEGACY_CLOSED` for a finished legacy unit ([Legacy endpoints](#legacy-endpoints)). The `approvers` read is a collection: it answers 200, omits these units, and returns an empty list when none is left (AC27e) | no |
-| Candidates WO approve (single and bulk), correction save and delete, add-to-draft, and the Forecast RM routes `POST /workorder/:item_id/approve`, `PUT` and `DELETE /workorder/:item_id/correction` (`rm-forecast.route.ts:113-134`) | 409 `RECOMMENDATION_FLOW_UNIT` for a WO of a new-flow unit (BR21, AC28). A bulk row fails with the same code. For an unfinished legacy unit they work. For a finished legacy unit, 409 `RECOMMENDATION_LEGACY_CLOSED` (BR27) | yes for a deployed web build: `PurchaseRmCandidateBulkApproveCode` gains the codes. Deploy API and web together |
+| Removed by the Estimasi Pembelian job (purchase-estimate BR14; history): Maker and approver sign and revoke of wo-signature (`.../sign-off`, `.../sign-off/approver`, and the Prodev copies), and the `approvers` read of Kandidat WO | The sign and revoke answer 409 `RECOMMENDATION_FLOW_UNIT` for a unit of the new flow and 409 `RECOMMENDATION_LEGACY_CLOSED` for a finished legacy unit ([Legacy endpoints](#legacy-endpoints)). The `approvers` read is a collection: it answers 200, omits these units, and returns an empty list when none is left (AC27e) | no |
+| Removed by the Estimasi Pembelian job (purchase-estimate BR14; history): Candidates WO approve (single and bulk), correction save and delete, add-to-draft, and the Forecast RM routes `POST /workorder/:item_id/approve`, `PUT` and `DELETE /workorder/:item_id/correction` (`rm-forecast.route.ts:113-134`) | 409 `RECOMMENDATION_FLOW_UNIT` for a WO of a new-flow unit (BR21, AC28). A bulk row fails with the same code. For an unfinished legacy unit they work. For a finished legacy unit, 409 `RECOMMENDATION_LEGACY_CLOSED` (BR27) | yes for a deployed web build: `PurchaseRmCandidateBulkApproveCode` gains the codes. Deploy API and web together |
 | PO cancel (`po.service.ts:1634-1700`) | No change on this branch. The allocation cancel unit fix, the check order, the cancel dialog, and the data repair belong to `bugfix/po-cancel-allocation-unit`, which merges first (README BR29, [flow.md](flow.md#po-cancel-and-the-allocation-unit-a24)) | no (on this branch) |
 | Draft create, draft replace, supplier compare draft | An allocation of a new-flow WO that the PO does not hold yet, or a higher `allocated_qty`, answers 409 `RECOMMENDATION_FLOW_UNIT`. A replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to any new line of a draft that holds a Recommendation allocation, answers 409 `RECOMMENDATION_ALLOCATION_LOCKED` (BR28, AC41, AC41b, AC41c). A replace that keeps them unchanged passes and keeps the link. A new line with a manual quantity passes | no |
 | Draft delete and PO commercial approval | The delete writes `DRAFT_PO_DELETED` rows. The approval writes `PO_ALLOCATED` rows ([History events](#history-events)) | no |
@@ -239,32 +243,38 @@ Additive only (H06), except the rows marked yes. No endpoint is renamed, so ther
 
 ### Legacy endpoints
 
-The old endpoints keep their keys. This table lists each one with its key, its category scope, and its closing
-condition (S3-R2-F4, S2-R2-F10, R3, R11, R25). Every per-unit endpoint checks the unit of its own WO (BR27): it works
-only for a legacy unit that is not finished. A new-flow unit answers 409 `RECOMMENDATION_FLOW_UNIT`. A finished legacy
-unit answers 409 `RECOMMENDATION_LEGACY_CLOSED`. The `approvers` read is a collection and never answers 409: it omits
-the units that no longer qualify and answers 200 with an empty list when none is left. A test per endpoint covers 401,
-403, a new-flow unit, a finished legacy unit, and an unfinished legacy unit (the `approvers` test checks the filtered
-list). The retirement chore of Q38 removes the keys, the routes that serve legacy units only, the role grants, and the guards
-([README.md](README.md#actors-and-permissions)). It keeps `GET /api/app/purchase/po/candidates/<category>`: that read is
-the purchase totals of PPIC and Manager SC, and the chore removes only its old-key branch and its legacy rows (R36).
+**Removed by the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`, purchase-estimate README
+BR14): every endpoint of the table below is gone and answers 404, and the unfinished legacy units move to this flow at the
+release (BR11). The list of removed paths is in [purchase-estimate api.md → Removed endpoints](../purchase-estimate/api.md#removed-endpoints).
+Only the `GET` sign-off views stay, with the read key of the scope, for a finished legacy unit (BR12). The purchase totals
+read is the page Estimasi Pembelian. The text and the table below are history.
+
+> History (before 2026-12-29): The old endpoints keep their keys. This table lists each one with its key, its category scope, and its closing
+> condition (S3-R2-F4, S2-R2-F10, R3, R11, R25). Every per-unit endpoint checks the unit of its own WO (BR27): it works
+> only for a legacy unit that is not finished. A new-flow unit answers 409 `RECOMMENDATION_FLOW_UNIT`. A finished legacy
+> unit answers 409 `RECOMMENDATION_LEGACY_CLOSED`. The `approvers` read is a collection and never answers 409: it omits
+> the units that no longer qualify and answers 200 with an empty list when none is left. A test per endpoint covers 401,
+> 403, a new-flow unit, a finished legacy unit, and an unfinished legacy unit (the `approvers` test checks the filtered
+> list). The retirement chore of Q38 removes the keys, the routes that serve legacy units only, the role grants, and the guards
+> ([README.md](README.md#actors-and-permissions)). It keeps `GET /api/app/purchase/po/candidates/<category>`: that read is
+> the purchase totals of PPIC and Manager SC, and the chore removes only its old-key branch and its legacy rows (R36).
 
 | Endpoint | Key (unchanged unless marked) | Category scope | Closing condition |
 |---|---|---|---|
-| `GET /api/app/purchase/po/candidates/<category>` | **changed**: any of `forecast:rm:submit`, `forecast:rm:approve`, `purchase:po:<category>:candidate-approve`, `purchase:po:<category>:candidate-correction`. `purchase:po:<category>:read` alone answers 403 (AC28b). A forecast key reads the totals of the new flow ([flow.md](flow.md#kandidat-wo-totals-a19)) and the legacy rows read-only. Each bucket row (`ResponsePurchaseRmCandidateBucketSchema`) adds two optional fields next to `approved_qty` and `remaining_qty`: `allocated_qty`, the sum of (allocated − cancelled) of the WO in the item unit, and `work_order_flow` (`RECOMMENDATION` or `LEGACY`), so the screen keeps the old row actions only for `LEGACY` (A19, plan review r3 PF7). An old key sees only unfinished legacy units | the category of the path | the rows of a finished legacy unit are not returned to an old key. When the category holds no unfinished legacy unit, a token with only old candidate keys gets 403 `FORBIDDEN`, and a forecast key still gets 200 (AC28d). The retirement chore keeps this endpoint |
-| `GET .../candidates/<category>/:item_id/suppliers` | `purchase:po:<category>:read` (`candidates.route.ts:57,64,71`). It lists supplier choices of an item and holds no unit data | the category | none. The legacy "Tambah ke PO" needs it, so a user of that action needs the read key of the category (R11) |
-| `GET .../<category>/approvers` (`candidates.route.ts:52-54`) | `purchase:po:<category>:read` | the category | a collection: answers 200 with the boxes of unfinished legacy units only. A new-flow unit and a finished legacy unit are omitted, and an empty list means that none is left. Never 409 (AC27e) |
-| `POST .../<category>/:item_id/add-to-draft` | `purchase:po:<category>:write` (`candidates.route.ts:58,65,72`) | the category | per unit as above |
-| `POST .../<category>/:item_id/work-order/approve` and `approve-bulk` | `purchase:po:<category>:candidate-approve` + `forbidActAs` | the category | per unit as above. A bulk row fails with the code |
-| `PUT` and `DELETE .../<category>/:item_id/correction` | `purchase:po:<category>:candidate-correction` | the category | per unit as above |
-| `POST` maker sign and revoke of `forecast/rm` (`forecast/rm/sign-off/sign-off.route.ts:14-15`) | `forecast:rm:finalize` + `forbidActAs` | the group | per unit as above |
-| `POST` approver sign and revoke (`forecast/rm/sign-off/sign-off.route.ts:19-20`, `prodev/sign-off/sign-off.route.ts:20-21`) | any of the three candidate-approve keys + `forbidActAs`; the service checks the key of the group | the group | per unit as above |
-| Prodev maker sign and revoke (`prodev/sign-off/sign-off.route.ts:15-16`) | `prodev:manage` + `forbidActAs` | the Projection | per unit as above |
-| `POST /workorder/:item_id/approve`, `PUT` and `DELETE /workorder/:item_id/correction` of Forecast RM | the candidate-approve or candidate-correction keys, the service checks the bucket key | the bucket of the item | per unit as above |
+| Removed: `GET /api/app/purchase/po/candidates/<category>` | **changed**: any of `forecast:rm:submit`, `forecast:rm:approve`, `purchase:po:<category>:candidate-approve`, `purchase:po:<category>:candidate-correction`. `purchase:po:<category>:read` alone answers 403 (AC28b). A forecast key reads the totals of the new flow ([flow.md](flow.md#kandidat-wo-totals-a19)) and the legacy rows read-only. Each bucket row (`ResponsePurchaseRmCandidateBucketSchema`) adds two optional fields next to `approved_qty` and `remaining_qty`: `allocated_qty`, the sum of (allocated − cancelled) of the WO in the item unit, and `work_order_flow` (`RECOMMENDATION` or `LEGACY`), so the screen keeps the old row actions only for `LEGACY` (A19, plan review r3 PF7). An old key sees only unfinished legacy units | the category of the path | the rows of a finished legacy unit are not returned to an old key. When the category holds no unfinished legacy unit, a token with only old candidate keys gets 403 `FORBIDDEN`, and a forecast key still gets 200 (AC28d). The retirement chore keeps this endpoint |
+| Removed: `GET .../candidates/<category>/:item_id/suppliers` | `purchase:po:<category>:read` (`candidates.route.ts:57,64,71`). It lists supplier choices of an item and holds no unit data | the category | none. The legacy "Tambah ke PO" needs it, so a user of that action needs the read key of the category (R11) |
+| Removed: `GET .../<category>/approvers` (`candidates.route.ts:52-54`) | `purchase:po:<category>:read` | the category | a collection: answers 200 with the boxes of unfinished legacy units only. A new-flow unit and a finished legacy unit are omitted, and an empty list means that none is left. Never 409 (AC27e) |
+| Removed: `POST .../<category>/:item_id/add-to-draft` | `purchase:po:<category>:write` (`candidates.route.ts:58,65,72`) | the category | per unit as above |
+| Removed: `POST .../<category>/:item_id/work-order/approve` and `approve-bulk` | `purchase:po:<category>:candidate-approve` + `forbidActAs` | the category | per unit as above. A bulk row fails with the code |
+| Removed: `PUT` and `DELETE .../<category>/:item_id/correction` | `purchase:po:<category>:candidate-correction` | the category | per unit as above |
+| Removed: `POST` maker sign and revoke of `forecast/rm` (`forecast/rm/sign-off/sign-off.route.ts:14-15`) | `forecast:rm:finalize` + `forbidActAs` | the group | per unit as above |
+| Removed: `POST` approver sign and revoke (`forecast/rm/sign-off/sign-off.route.ts:19-20`, `prodev/sign-off/sign-off.route.ts:20-21`) | any of the three candidate-approve keys + `forbidActAs`; the service checks the key of the group | the group | per unit as above |
+| Removed: Prodev maker sign and revoke (`prodev/sign-off/sign-off.route.ts:15-16`) | `prodev:manage` + `forbidActAs` | the Projection | per unit as above |
+| Removed: `POST /workorder/:item_id/approve`, `PUT` and `DELETE /workorder/:item_id/correction` of Forecast RM | the candidate-approve or candidate-correction keys, the service checks the bucket key | the bucket of the item | per unit as above |
 
-The screen of a legacy user lists only the categories where the user holds the read key, so the supplier lookup and the
-add-to-draft call both pass (see [ui.md](ui.md#screen-design-decisions)). A holder of a forecast key sees all three
-categories for the totals.
+> History (before 2026-12-29): The screen of a legacy user lists only the categories where the user holds the read key, so the supplier lookup and the
+> add-to-draft call both pass (see [ui.md](ui.md#screen-design-decisions)). A holder of a forecast key sees all three
+> categories for the totals.
 
 ## Error cases
 

@@ -5,12 +5,12 @@ const at = (path: string, content: string) => ({ path, content });
 
 test("S1 finds a relative import into another top-level feature", () => {
     const hits = findCrossFeatureImports([
-        at("src/modules/application/purchase/po/candidates/candidates.service.ts",
-            `import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";`),
+        at("src/modules/application/purchase/po/po.service.ts",
+            `import { findApproverSnapshot } from "../../forecast/internal/sign-off/sign-off.shared.js";`),
     ]);
 
     expect(hits).toEqual([{
-        file: "src/modules/application/purchase/po/candidates/candidates.service.ts",
+        file: "src/modules/application/purchase/po/po.service.ts",
         target: "src/modules/application/forecast/internal/sign-off/sign-off.shared.js",
     }]);
 });

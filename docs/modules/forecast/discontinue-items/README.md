@@ -1,5 +1,7 @@
 # Forecast Discontinue on items (item slice S9b)
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented on `feature/item-s9-prodev` ([plan](../../../plans/2026-12-16-item-s9b-discontinue.md)); QA pending
 Owner modules: backend `apps/api/src/modules/application/forecast/discontinue/` (with `material/`, `sign-off/`), the Discontinue parts of `forecast/internal/sign-off/` and `purchase/po/candidates/`; contract `packages/shared/src/forecast/discontinue/`; frontend `apps/web/src/features/forecast/discontinue/`
 Base path: `/api/app/forecast/discontinue`

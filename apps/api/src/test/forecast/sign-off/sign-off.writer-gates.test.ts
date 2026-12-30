@@ -3,8 +3,6 @@ import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
-import { approverSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.approver.shared.js";
-import { signOff, revokeSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { discard, upsert } from "../../../modules/application/prodev/work-order/work-order.service.js";
 import { setCorrections } from "../../../modules/application/prodev/recommendation/recommendation.service.js";
@@ -13,7 +11,7 @@ import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
+import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, revokeMaker, signApprover, signMaker } from "./sign-off.fixtures.js";
 
 // Every WO writer refuses a DIAJUKAN or DIRILIS unit with 409 RECOMMENDATION_LOCKED and changes nothing (BR22, AC40, AB8).
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
@@ -31,13 +29,14 @@ beforeEach(async () => {
   await markLegacyUnits([FFO]);
 });
 afterAll(cleanup);
-// The tests lock units through the sign and revoke functions, which are writes that need the release (L1-R2-F1, BR20, N19).
+// The writers under test are writes that need the release (L1-R2-F1, BR20, N19).
 useApprovalRelease();
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
-const makerSign = async (unit: SignOffUnit, maker: { actor: { id: string; email: string } }) => signOff(prisma, unit, await fingerprintOf(unit), maker.actor);
+// The old sign functions were removed (purchase-estimate BR14): the fixtures write the rows they wrote.
+const makerSign = async (unit: SignOffUnit, maker: { actor: { id: string; email: string } }) => signMaker(unit, await fingerprintOf(unit), maker.actor);
 const approverSign = async (unit: SignOffUnit, approver: { actor: { id: string; email: string } }) =>
-  approverSignOff(prisma, unit, await fingerprintOf(unit), { ...approver.actor, perms: [], is_system: true });
+  signApprover(unit, await fingerprintOf(unit), approver.actor);
 
 async function seedRm() {
   const approver = await createSigner("ApproverC");
@@ -93,7 +92,7 @@ describe("RM save and reset (BR22)", () => {
     const wo1 = await approve((await createWorkOrder(rm2.id, 5)).id, approver);
     const wo2 = await createWorkOrder((await createItemRm("GATE4", "FFO")).id, 7);
     await makerSign(FFO, maker);
-    await revokeSignOff(prisma, FFO, maker.actor);
+    await revokeMaker(FFO, maker.actor);
     const wo3 = (await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: rm.id } }));
     const target = await approve(wo3.id, approver);
 

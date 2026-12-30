@@ -74,10 +74,6 @@ vi.mock("@/features/prodev/use.projection", () => ({
 // The sign-off hooks have their own tests; this tab test fakes them and checks the wiring.
 vi.mock("@/features/prodev/sign-off/use.sign-off", () => ({
     useProdevSignOff: () => hooks.signOff,
-    useActionProdevSignOff: () => hooks.sign,
-    useActionProdevRevokeSignOff: () => hooks.revoke,
-    useActionProdevApproverSignOff: () => hooks.approverSign,
-    useActionProdevApproverRevokeSignOff: () => hooks.approverRevoke,
     useActionProdevRecommendationPrint: () => ({ printPdf: hooks.print, isPending: false }),
 }));
 // The unit panel host and the lock read the unit of the Recommendation module. This tab test checks the legacy panel,
@@ -675,41 +671,32 @@ describe("prodev Rekomendasi RM, signatures and print (AC4, AC6, AC34)", () => {
         expect(labels.indexOf("Cetak / PDF")).toBeLessThan(labels.indexOf("Buat Draft WO"));
     });
 
-    it("shows the unsigned box and the sign button to prodev:manage, also when the tab cannot edit (A4)", () => {
+    // BR12, D15: the legacy sign-off view is read only. No role gets a sign or revoke control, also prodev:manage.
+    it("shows the unsigned box and no sign button, also for prodev:manage", () => {
         renderTab({ permissions: MANAGE, canEdit: false });
 
         expect(screen.getByText("Belum ditandatangani")).toBeTruthy();
-        expect(button("Tandatangani")).toBeTruthy();
+        expect(queryButton("Tandatangani")).toBeNull();
     });
 
-    it("hides the sign button from a reader without prodev:manage", () => {
+    it("shows the unsigned box and no sign button to a reader without prodev:manage", () => {
         renderTab({ permissions: READ });
 
         expect(screen.getByText("Belum ditandatangani")).toBeTruthy();
         expect(queryButton("Tandatangani")).toBeNull();
     });
 
-    it("signs the Periode WO month with the fingerprint of the view", async () => {
-        renderTab();
-
-        fireEvent.click(button("Tandatangani"));
-        fireEvent.click((await screen.findAllByRole("button", { name: "Tandatangani" })).at(-1) as HTMLElement);
-
-        await waitFor(() => expect(hooks.sign.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR, fingerprint: "7".repeat(64) }));
-    });
-
-    it("revokes the Periode WO month", async () => {
+    it("shows the signer of a submitted unit and no revoke button", () => {
         hooks.signOff.data = { status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null, signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS, stage: "DIAJUKAN" };
-        renderTab();
+        renderTab({ permissions: MANAGE });
 
-        fireEvent.click(button("Batalkan tanda tangan"));
-        fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
-
-        await waitFor(() => expect(hooks.revoke.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR }));
+        expect(screen.getByText("Mika")).toBeTruthy();
+        expect(queryButton("Batalkan tanda tangan")).toBeNull();
     });
 });
 
-const APPROVER = [PERMISSIONS.prodev.read, PERMISSIONS.purchase.localCandidateApprove];
+// Removed key (T37); a session from before the release can still hold it.
+const APPROVER = [PERMISSIONS.prodev.read, "purchase:po:local:candidate-approve"];
 const submitted = (patch: Record<string, unknown> = {}) => ({
     status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null,
     signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS, stage: "DIAJUKAN", ...patch,
@@ -751,24 +738,21 @@ describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
         expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
     });
 
-    it("lets an approver with any candidate-approve key sign Diketahui with the fingerprint of the view", async () => {
+    // BR12, D13: an approver with a candidate-approve key gets no approver sign or revoke control.
+    it("shows no approver sign button to an approver with a candidate-approve key", () => {
         hooks.signOff.data = submitted({ all_approved: true });
         renderTab({ permissions: APPROVER, canEdit: false });
 
-        fireEvent.click(button("Tandatangani (Diketahui)"));
-        fireEvent.click((await screen.findAllByRole("button", { name: "Tandatangani" })).at(-1) as HTMLElement);
-
-        await waitFor(() => expect(hooks.approverSign.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR, fingerprint: "7".repeat(64) }));
+        expect(queryButton("Tandatangani (Diketahui)")).toBeNull();
+        expect(queryButton("Tandatangani")).toBeNull();
     });
 
-    it("revokes the approver sign-off of a released unit", async () => {
+    it("shows the approver sign-off of a released unit and no revoke button", () => {
         hooks.signOff.data = submitted({ stage: "DIRILIS", all_approved: true, approver_sign_off: { signer_name: "Nama E", signature_url: null, signed_at: new Date("2026-11-25T03:00:00.000Z") } });
         renderTab({ permissions: APPROVER, canEdit: false });
 
-        fireEvent.click(button("Batalkan tanda tangan"));
-        fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
-
-        await waitFor(() => expect(hooks.approverRevoke.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR }));
+        expect(screen.getByText("Nama E")).toBeTruthy();
+        expect(queryButton("Batalkan tanda tangan")).toBeNull();
     });
 });
 

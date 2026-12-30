@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -37,10 +37,10 @@ const withPlanning = (row: ResponseForecastRmDTO, category: "LOCAL" | "IMPORT" |
     },
 });
 
-function Table({ rows, approvalFailures }: { rows: ResponseForecastRmDTO[]; approvalFailures?: ReadonlyMap<number, string> }) {
+function Table({ rows }: { rows: ResponseForecastRmDTO[] }) {
     const columns = getRmRecommendationColumns({
         periods: [], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(),
-        onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(), readOnly: false, approvalFailures,
+        onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(), readOnly: false,
     });
     const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() });
     return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead>
@@ -60,13 +60,4 @@ describe("Recommendation columns and bulk WO approval", () => {
         expect(screen.queryByTestId("rm-1:bulk_approve")).toBeNull();
     });
 
-    test("shows the failure note of the last bulk call in Status WO", () => {
-        render(<Table rows={[withPlanning(base, "LOCAL")]} approvalFailures={new Map([[7, "Work Order berubah"]])} />);
-        expect(within(screen.getByTestId("rm-1:work_order_review")).getByRole("alert").textContent).toBe("Work Order berubah");
-    });
-
-    test("shows no note for a Work Order without a failure", () => {
-        render(<Table rows={[withPlanning(base, "LOCAL")]} approvalFailures={new Map([[99, "Lain"]])} />);
-        expect(within(screen.getByTestId("rm-1:work_order_review")).queryByRole("alert")).toBeNull();
-    });
 });

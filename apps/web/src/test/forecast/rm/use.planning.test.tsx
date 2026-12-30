@@ -11,13 +11,12 @@ vi.mock("@/features/forecast/rm/planning.service", () => service);
 vi.mock("@/shared/store", () => ({ notificationAtom: "notification", errorAtom: "error" }));
 vi.mock("jotai", () => ({ useSetAtom: (atom: string) => atom === "notification" ? notices.success : notices.error }));
 import { useActionRmPlanningHorizon, useFormRmPlanningOverride, useActionRmPlanningReset, useActionRmPlanningVisibility } from "@/features/forecast/rm/use.planning";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 const ITEM_ID = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const keys = [["forecast-rm", "list"], ["forecast-rm", "workorders"], ["forecast-rm", "run", "job"], candidatesKeys.list("LOCAL", { month: 12, year: 2026 })];
+  const keys = [["forecast-rm", "list"], ["forecast-rm", "workorders"], ["forecast-rm", "run", "job"]];
   keys.forEach(key => client.setQueryData(key, {}));
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   return { client, keys, wrapper };
@@ -26,21 +25,21 @@ function setup() {
 describe("planning mutations", () => {
   beforeEach(() => { vi.clearAllMocks(); Object.values(service).forEach(mock => mock.mockResolvedValue({ message: "Tersimpan", count: 1 })); });
 
-  test("zero override is preserved and refreshes RM/Purchase excluding run jobs", async () => {
+  test("zero override is preserved and refreshes RM planning excluding run jobs", async () => {
     const { wrapper, client, keys } = setup();
     const { result } = renderHook(useFormRmPlanningOverride, { wrapper });
     const body = { item_id: ITEM_ID, month: 12, year: 2026, quantity: 0 };
     await act(() => result.current.mutateAsync(body));
     expect(service.saveOverride).toHaveBeenCalledWith(body);
-    expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, true]);
+    expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false]);
     expect(notices.success).toHaveBeenCalledOnce();
   });
 
-  test("visibility refreshes planning without changing Purchase coverage cache", async () => {
+  test("visibility refreshes planning", async () => {
     const { wrapper, client, keys } = setup();
     const { result } = renderHook(useActionRmPlanningVisibility, { wrapper });
     await act(() => result.current.mutateAsync({ item_ids: [ITEM_ID], month: 12, year: 2026, hidden: true }));
-    expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, false]);
+    expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false]);
   });
 
   test("failed write reports error without success or invalidating data", async () => {
@@ -52,7 +51,7 @@ describe("planning mutations", () => {
     });
     expect(notices.success).not.toHaveBeenCalled();
     expect(notices.error).toHaveBeenCalledWith({ message: "Periode sudah di-finalize" });
-    expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([false, false, false, false]);
+    expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([false, false, false]);
   });
 
   test("horizon and reset invoke only their designated services", async () => {

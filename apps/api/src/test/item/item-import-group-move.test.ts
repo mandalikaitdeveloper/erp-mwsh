@@ -8,7 +8,7 @@ import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { traceStatements } from "../fixtures/statements.js";
 import { setRecommendationStage } from "../fixtures/recommendation-units.js";
 import { REVISION_ALLOCATION_QTY, cancelPoOfLine, cleanupRecommendationFlow, createFlowWorkOrder, discontinueUnit } from "../forecast/sign-off/recommendation-flow.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../fixtures/legacy-move.fixture.js";
 import { OTHER_MONTH, PERIOD, createItemRm, createWorkOrder } from "../forecast/sign-off/sign-off.fixtures.js";
 import { createRmItem } from "../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../prodev/prodev.seed.js";

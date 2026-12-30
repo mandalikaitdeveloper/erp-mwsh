@@ -10,7 +10,7 @@ import { markLegacyUnits, setRecommendationStage } from "../fixtures/recommendat
 import { itemPlanningFixture } from "../forecast/rm/fixtures/item-planning.fixture.js";
 import { cleanupRecommendationFlow } from "../forecast/sign-off/recommendation-flow.fixtures.js";
 import { OTHER_MONTH, PERIOD, createItemRm, createWorkOrder, setPreferred } from "../forecast/sign-off/sign-off.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../fixtures/legacy-move.fixture.js";
 
 // Planning group move of an item (recommendation approval T25: BR3, BR14b, A14, A28, AB15, AC40, AC40b, AC40c, AC40d, AC40e,
 // AC48, PF6, PV1, PQ2): the item save and the bulk `plan_purchase` change of FG items take the unit locks of every origin and

@@ -29,6 +29,8 @@ export const HISTORY_EVENT_LABELS: Record<RecommendationHistoryEventDTO, string>
     // transaction-control (ui.md → Recommendation unit panel): `historyEventText` adds the draft that the row names.
     DRAFT_PO_WO_RETURNED: "WO dikembalikan Purchase",
     DRAFT_PO_ADJUSTED: "Draft PO disesuaikan",
+    // purchase-estimate (BR17): the release step moves a legacy unit to the Recommendation flow.
+    LEGACY_MOVED: "Dipindahkan dari alur lama",
 };
 
 export const RM_HISTORY_EVENT_LABELS = {
