@@ -32,10 +32,10 @@ Keep Forecast totals aligned with period and currency. Preserve month selection,
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-30 (Plan stop, all four tabs)
 - Execution mode: 1
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
@@ -51,7 +51,7 @@ Keep Forecast totals aligned with period and currency. Preserve month selection,
 
 Local baseline: 20 screenshots under `.design-board/qa/po-audit-1216/payment-before-*.png`. No payments or invoices submitted.
 
-Verification: pending approval.
+Verification: pending execution.
 
 QA report: pending FE hand-off.
 
