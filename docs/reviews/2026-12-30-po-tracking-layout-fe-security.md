@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/tracking/components, apps/web/src/test/pur
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the table and card paths at 292c0ab49c, including cached data after permission loss and retry after a failed read.
+Re-review: Checked the table and card paths at 292c0ab49c, including cached data after permission loss and retry after a failed read. security-quality: PASS (33 changed files, 1 security scope(s))
 Status: PASS
 
 The sidebar and route use the tracking read key and a PO category read grant.
