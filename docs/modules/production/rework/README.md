@@ -385,6 +385,7 @@ Item-stock and stock-opname are in `staging` already. BR2 to BR4 are built with 
 
 ## For `ARC`
 
+- **The link of each stock movement.** Each posting of this file must be traceable to its document from the first day. The movement names it, or the document keeps the posting group. The stock recap reads it (`docs/modules/warehouse/stock-recap/README.md`, on `feature/stock-recap`, BR4 and W1). Nobody can add the link later.
 - **Origin.** The balance, the movements, and the reservations of RETURN need the origin. Decide if it is a part of the balance key or a table of its own. Existing RETURN stock needs a first value.
 - **Condition on lines.** The lines of the production request, the material request, and the result need a condition and an origin. An item can stand twice in one document: GOOD as a component and RETURN as a source piece.
 - **Reservation.** Item-stock BR72 already allows a reservation on RETURN and REJECT. The Urutan stok of P1 then needs one queue per item, condition, and origin.
@@ -416,6 +417,8 @@ Change after the Ready (2026-12-29, approved by the user with the Ready of the r
 
 Change after the Ready (2026-12-30, approved by the user with the cartons of P3): the number of cartons stays typed in a rework, because one carton can hold several products (P3 BR63).
 - In `ui.md`: a text above the day table. No rule or example changed.
+
+Change after the Ready (2026-12-30, approved by the user with the stock recap): one line for `ARC`, the link of each stock movement. No rule or example changed.
 
 SA hand-off (2026-12-25, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 32 rules, 38 examples, and 8 abuse cases. Each user answer (Q1–Q16, A1–A20) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
