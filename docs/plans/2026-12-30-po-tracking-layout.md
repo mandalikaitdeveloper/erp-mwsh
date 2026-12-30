@@ -136,3 +136,10 @@ The route tree remains tracked and clean. Strict parity passed. This extension c
 Keep screenshots local. No GitHub issue, push or PR update.
 
 Lessons: none — the existing dialog focus fallback also covers a responsive list.
+
+### T7 refinement — ETA and delivery quantities
+
+The user approved the local responsive mockup for both Tracking sections on 2026-12-30. Keep the T7 executor and scope.
+- Show the latest ETA first. Collapse history and retain its order, paging, retry and permissions. Verify partial pages and missing dates.
+- Show net orders by unit. Group shipment and QC columns, switch groups at medium widths and expand phone rows.
+- Verify values, unavailable states, keyboard focus, viewport transitions, ETA editing and PO Delivery isolation. Repeat T6 locally.

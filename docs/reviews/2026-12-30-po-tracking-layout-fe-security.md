@@ -56,3 +56,15 @@ Status: PASS
   The other coverage entries above still apply.
 
 Re-review: d58e0112f adds a focus target to the results heading. It changes no data, permission or command path.
+
+### T7 re-review — ETA and delivery quantities
+
+- The sidebar and route retain tracking read and PO category access. The history endpoint requires tracking read.
+  The ETA endpoint checks both read and write at `tracking.route.ts:123–125`. The edit action retains both capability and write checks.
+- The panel retains the same schema, version, request key and outcome handling. Only its close label and focus return changed.
+- Terminal history failures hide cached details. React escapes reasons, shipment references, actors and item labels.
+  The collapsed summary shows the revision type and time only when the final page is available.
+- The layout uses the same detail response. It groups order and cancellation quantities by unit for display.
+  Net totals and QC quantities remain server values. Local state stores only the group, expanded rows and help visibility.
+- Chromium used a local Developer session. No business write ran. Component tests cover the read-only role.
+  No new access, injection, replay or exposure finding. The remaining coverage entries above still apply.

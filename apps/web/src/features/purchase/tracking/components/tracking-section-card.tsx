@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 type Props = {
-    label: string;
+    label: ReactNode;
     action?: ReactNode;
     children: ReactNode;
     contentClassName?: string;

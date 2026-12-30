@@ -1321,7 +1321,7 @@ describe("TrackingDetail PU4 header and ETA section (AC4-AC7, AC11, AC27)", () =
         const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
         expect(links.map((link) => link.textContent)).toEqual(["Item PO", "ETA", "Keterangan", "Riwayat Perubahan"]);
         const section = document.getElementById("tracking-eta") as HTMLElement;
-        expect(within(section).getByText("Selisih dari ETA Awal").nextSibling?.textContent).toBe("8 hari lebih lambat");
+        expect(within(section).getByText("Selisih dari ETA awal").nextSibling?.textContent).toBe("8 hari lebih lambat");
     });
 
     test("Ubah ETA shows for a writer when can_revise is true", () => {

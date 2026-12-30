@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
-import { screen, within, render } from "@testing-library/react";
+import { act, screen, within, render, fireEvent } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { detail, total, trackingItem } from "./fixtures";
@@ -35,16 +35,67 @@ describe("Section Pengiriman dan QC", () => {
         renderSection();
         const table = screen.getByRole("table", { name: "Pengiriman dan QC" });
         const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent);
-        expect(headers).toEqual(["Item", "Dipesan", "Belum Dikirim", "Dalam Perjalanan", "Diterima", "Outstanding", "Belum Diputuskan", "HOLD", "GOOD", "REJECT", "Belum Terpenuhi Baik"]);
-        const rows = within(table).getAllByRole("row").slice(1);
-        expect(cells(rows[0] as HTMLElement).slice(1)).toEqual(["10.000 pcs", "2.000", "1.000", "7.000", "3.000", "0", "500", "6.000", "500", "4.000"]);
+        expect(headers).toEqual(["ItemSatuan pcs", "Pengiriman", "Pemeriksaan kualitas (QC)", "Pesanan neto", "Belum dikirim", "Dalam perjalanan", "Diterima", "Outstanding", "Belum diputuskan", "HOLD", "GOOD", "REJECT", "Kekurangan GOOD"]);
+        const rows = within(table).getAllByRole("row").slice(2);
+        expect(cells(rows[0] as HTMLElement).slice(1)).toEqual(["10.000", "2.000", "1.000", "7.000", "3.000", "0", "500", "6.000", "500", "4.000"]);
         expect(cells(rows[1] as HTMLElement)).toEqual(["Total pcs", "10.000", "2.000", "1.000", "7.000", "3.000", "0", "500", "6.000", "500", "4.000"]);
+    });
+
+    test("explains the net order and keeps shipment and QC help available on demand", () => {
+        renderSection({}, { items: [item({ ordered_qty: 10500, cancelled_qty: 500 })] });
+        expect(screen.getByText("10.000 pcs neto").closest("p")?.textContent).toBe("10.500 dipesan− 500 dibatalkan=10.000 pcs neto");
+        expect(screen.getByText("10.000 pcs neto")).toBeTruthy();
+        const help = screen.getByRole("button", { name: "Arti kolom" });
+        fireEvent.click(help);
+        expect(screen.getByText(/Jumlah yang dipesan setelah/)).toBeTruthy();
+        fireEvent.click(help);
+        expect(help.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    test("keeps units, the selected group and expanded items across layout changes", () => {
+        let resize: (width: number) => void = () => {};
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: (entries: { contentRect: { width: number } }[]) => void) {
+                resize = width => act(() => callback([{ contentRect: { width } }]));
+            }
+            observe() {}
+            disconnect() {}
+        });
+        try {
+            renderSection({}, {
+                items: [item(), item({ slug: "item-b", unit: "kg" })],
+                totals: [totalOf(), totalOf({ unit: "kg" })],
+            });
+            resize(720);
+            fireEvent.click(screen.getByRole("radio", { name: "QC" }));
+            const table = screen.getByRole("table");
+            expect(within(table).queryByText("Outstanding")).toBeNull();
+            expect(within(table).getByText("Kekurangan GOOD")).toBeTruthy();
+            expect(table.textContent).toContain("RM-A · kg");
+            resize(320);
+            expect(screen.queryByRole("table")).toBeNull();
+            const first = screen.getAllByRole("listitem")[0] as HTMLElement;
+            const toggle = within(first).getByRole("button");
+            expect(within(first).getAllByRole("definition").map(node => node.textContent)).toEqual(["10.000 pcs", "7.000", "6.000"]);
+            fireEvent.click(toggle);
+            expect(within(first).getAllByRole("definition")).toHaveLength(10);
+            toggle.focus();
+            resize(1500);
+            expect(document.activeElement).toBe(screen.getByRole("group", { name: "Jumlah pengiriman dan QC" }));
+            expect(within(screen.getByRole("table")).getByText("Outstanding")).toBeTruthy();
+            resize(720);
+            expect(screen.getByRole("radio", { name: "QC" }).getAttribute("aria-checked")).toBe("true");
+            resize(320);
+            expect(screen.getAllByRole("button", { name: /Bahan A/ })[0]?.getAttribute("aria-expanded")).toBe("true");
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     test("AC3: a received quantity without a decision shows as Belum Diputuskan, with HOLD and GOOD at 0", () => {
         const undecided = { undecided_qty: 7000, hold_qty: 0, good_qty: 0, reject_qty: 0, good_shortfall_qty: 10000 };
         renderSection({}, { items: [item({ qc: undecided })], totals: [totalOf({ qc: undecided })] });
-        const row = within(screen.getByRole("table", { name: "Pengiriman dan QC" })).getAllByRole("row")[1] as HTMLElement;
+        const row = within(screen.getByRole("table", { name: "Pengiriman dan QC" })).getAllByRole("row")[2] as HTMLElement;
         expect(cells(row).slice(6, 9)).toEqual(["7.000", "0", "0"]);
     });
 
@@ -56,11 +107,15 @@ describe("Section Pengiriman dan QC", () => {
         const table = screen.getByRole("table", { name: "Pengiriman dan QC" });
         expect(within(table).getByText("Total pcs")).toBeTruthy();
         expect(within(table).getByText("Total kg")).toBeTruthy();
+        expect(screen.getByText("10.000 pcs neto")).toBeTruthy();
+        expect(screen.getByText("5 kg neto")).toBeTruthy();
+        expect(within(table).getByText("10.000 pcs")).toBeTruthy();
+        expect(within(table).getByText("5 kg")).toBeTruthy();
     });
 
     test("shows Tidak tersedia where the server sends no shipment or QC data (history PO)", () => {
         renderSection({}, { items: [item({ remaining_to_ship_qty: null, in_transit_qty: undefined, qc: undefined })], totals: [totalOf({ remaining_to_ship_qty: null, in_transit_qty: null, qc: undefined })] });
-        const row = within(screen.getByRole("table", { name: "Pengiriman dan QC" })).getAllByRole("row")[1] as HTMLElement;
+        const row = within(screen.getByRole("table", { name: "Pengiriman dan QC" })).getAllByRole("row")[2] as HTMLElement;
         expect(cells(row).slice(2, 4)).toEqual(["Tidak tersedia", "Tidak tersedia"]);
         expect(cells(row).slice(6)).toEqual(["Tidak tersedia", "Tidak tersedia", "Tidak tersedia", "Tidak tersedia", "Tidak tersedia"]);
     });
