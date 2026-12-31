@@ -12,7 +12,7 @@ The message was `expected '<key>' not to be '<key>'`. The same test passed 5 of 
 
 The test waited with `findByText("Diperiksa")` for a 422 refusal with the message "Diperiksa". The lot shows the label
 "Diperiksa" from the start, so the wait ended before the refusal was shown. When the dialog closed in that gap, the reopen
-kept the attempt as a draft. The unchanged retry then reused the key (BR11).
+kept the attempt as a draft. The unchanged retry then reused the key by design (`acknowledge`, `use-command-outcome.ts:397-410`).
 
 ## Rule
 
