@@ -4,6 +4,7 @@ import { PurchaseOrderCategory, SupplierCurrency } from "@erp/shared/enums";
 import { PurchasePaymentTermStatus } from "@erp/shared/purchase/payment/payment-term-status";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { MonthPicker } from "@/components/ui/form/month-picker";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,6 +16,7 @@ import { useDebounce, useDebouncedUrlInput } from "@/shared/hooks";
 import { PAYMENT_INVOICE_FILTER_LABELS, PAYMENT_STATUS_LABELS } from "../payment.labels";
 import type { PaymentSearch } from "../payment-search";
 import { usePaymentSuppliers } from "../use.payment";
+import { paymentMonthLabel } from "./payment-forecast-tab";
 import { formatPaymentDay } from "./payment-terms-tab";
 
 /** A select value that stands for "no filter". It is not a domain code (L335). */
@@ -24,7 +26,7 @@ const ALL = "__all__";
 export function isPaymentFiltered(search: PaymentSearch): boolean {
     return Boolean(
         search.search || search.category || search.supplier_slug || search.currency || search.status || search.invoice
-        || search.due_from || search.due_to || search.set === "all",
+        || search.due_from || search.due_to || search.due_month || search.paid_month || search.set === "all",
     );
 }
 
@@ -134,7 +136,30 @@ function activeFilters(values: FilterValues, supplierName?: string) {
     return chips;
 }
 
-function FilterChips({ chips, onRemove }: { chips: ReturnType<typeof activeFilters>; onRemove: (patch: FilterValues) => void }) {
+type MonthPatch = Pick<PaymentSearch, "due_month" | "paid_month" | "due_from" | "due_to">;
+
+/** The month filter of the active tab (BR25, BR28). The tab `forecast` has its own month picker. */
+function monthFilterOf({ tab, due_month, paid_month }: PaymentSearch) {
+    if (tab === "forecast") return null;
+    if (tab === "payments") {
+        return {
+            label: "Bulan bayar", month: paid_month, chip: "Dibayar", remove: "Hapus bulan bayar",
+            pick: (month: string): MonthPatch => ({ paid_month: month }), clear: { paid_month: undefined } satisfies MonthPatch,
+        };
+    }
+    return {
+        label: "Bulan jatuh tempo", month: due_month, chip: "Jatuh tempo", remove: "Hapus bulan jatuh tempo",
+        // The month and the due range exclude each other; the later choice wins (BR29).
+        pick: (month: string): MonthPatch => ({ due_month: month, due_from: undefined, due_to: undefined }), clear: { due_month: undefined } satisfies MonthPatch,
+    };
+}
+
+/** `YYYY-MM` as the value of `MonthPicker`. */
+function pickerValueOf(month: string | undefined): { month: number; year: number } | undefined {
+    return month === undefined ? undefined : { year: Number(month.slice(0, 4)), month: Number(month.slice(5)) };
+}
+
+function FilterChips<Patch extends Partial<PaymentSearch>>({ chips, onRemove }: { chips: readonly { label: string; remove: string; patch: Patch }[]; onRemove: (patch: Patch) => void }) {
     return chips.map(({ label, remove, patch }) => (
         <Button key={remove} variant="secondary" size="sm" aria-label={remove} onClick={() => onRemove(patch)}
             className="h-auto min-h-8 max-w-full gap-1.5 whitespace-normal rounded-full border border-primary/20 bg-primary/10 px-3 text-xs font-medium text-primary max-lg:min-h-11">
@@ -156,12 +181,17 @@ export function PaymentFilters({ search, onChange, onReset }: PaymentFiltersProp
         ? supplier.name
         : lookup.data?.items.find((option) => option.slug === search.supplier_slug)?.name;
     const chips = activeFilters(search, supplierName);
-    const rowFilter = [search.status && "status", search.invoice && "invoice", (search.due_from || search.due_to) && "rentang jatuh tempo"].filter(Boolean).join(" dan ");
+    const monthFilter = monthFilterOf(search);
+    const monthChips = monthFilter?.month === undefined
+        ? []
+        : [{ label: `${monthFilter.chip} ${paymentMonthLabel(monthFilter.month)}`, remove: monthFilter.remove, patch: monthFilter.clear }];
+    const hasChips = chips.length + monthChips.length > 0;
+    const rowFilter = [search.status && "status", search.invoice && "invoice", (search.due_from || search.due_to) && "rentang jatuh tempo", search.paid_month && "bulan bayar"].filter(Boolean).join(" dan ");
     const input = useDebouncedUrlInput(search.search ?? "", (value) => onChange({ search: value.trim() || undefined }));
     const categories = PurchaseOrderCategory.filter((category) => has(poPermission(category, "read"))).map((value) => ({ value, label: PURCHASE_ORDER_CATEGORY_LABELS[value] }));
 
-    // Back, Forward, tab switches and summary shortcuts can replace the applied filters.
-    const applied = JSON.stringify([search.tab, filterValues(search)]);
+    // Back, Forward, tab switches, summary shortcuts and a month choice can replace the applied filters.
+    const applied = JSON.stringify([search.tab, filterValues(search), search.due_month, search.paid_month]);
     const [previousApplied, setPreviousApplied] = useState(applied);
     if (previousApplied !== applied) {
         setPreviousApplied(applied);
@@ -203,10 +233,16 @@ export function PaymentFilters({ search, onChange, onReset }: PaymentFiltersProp
                         <ToggleGroupItem value="all">Semua</ToggleGroupItem>
                     </ToggleGroup>
                 )}
+                {monthFilter && (
+                    <div role="group" aria-label={monthFilter.label} className="w-44 max-sm:w-full">
+                        <MonthPicker key={monthFilter.label} value={pickerValueOf(monthFilter.month)} placeholder="Semua bulan" className="h-11 text-xs lg:h-9"
+                            onChange={({ month, year }) => onChange(monthFilter.pick(`${year}-${String(month).padStart(2, "0")}`))} />
+                    </div>
+                )}
                 <Button ref={trigger} variant="outline" className="h-11 gap-1.5 px-3 text-xs text-primary aria-expanded:bg-muted max-sm:grow lg:h-9" aria-controls={draft ? filterId : undefined} aria-expanded={Boolean(draft)} onClick={toggle}>
                     <ListFilter aria-hidden="true" />{chips.length ? `Filter (${chips.length})` : "Filter"}
                 </Button>
-                {!draft && !chips.length && isPaymentFiltered(search) && <Button variant="ghost" className="h-11 px-2 text-xs lg:h-9" onClick={reset}>Reset</Button>}
+                {!draft && !hasChips && isPaymentFiltered(search) && <Button variant="ghost" className="h-11 px-2 text-xs lg:h-9" onClick={reset}>Reset</Button>}
             </div>
             {draft ? (
                 <section id={filterId} aria-label="Filter pembayaran" className="space-y-3 border-t pt-3" onKeyDown={(event) => {
@@ -233,12 +269,14 @@ export function PaymentFilters({ search, onChange, onReset }: PaymentFiltersProp
                         <Button size="sm" onClick={apply}>Terapkan</Button>
                     </div>
                 </section>
-            ) : chips.length > 0 && (
+            ) : hasChips && (
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <FilterChips chips={monthChips} onRemove={(patch) => { onChange(patch); trigger.current?.focus(); }} />
                     <FilterChips chips={chips} onRemove={(patch) => { onChange(patch); trigger.current?.focus(); }} />
                     <Button variant="ghost" size="sm" className="px-2 text-xs text-primary max-lg:min-h-11" onClick={reset}>Reset</Button>
                 </div>
             )}
+            {search.due_month && <p className="text-xs text-muted-foreground">Ringkasan dan daftar hanya menghitung termin yang jatuh tempo di {paymentMonthLabel(search.due_month)}. PO tanpa termin tidak ikut dihitung.</p>}
             {rowFilter && <p className="text-xs text-muted-foreground">Filter {rowFilter} berlaku untuk daftar saja dan tidak mengubah ringkasan.</p>}
         </div>
     );

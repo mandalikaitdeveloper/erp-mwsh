@@ -73,6 +73,45 @@ describe("Purchase Payment filter bar", () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
+    test("the due month applies at once, clears the due range, and stays out of the Filter count (BR25, BR29)", () => {
+        const onChange = vi.fn();
+        render(<PaymentFilters search={{ tab: "terms", currency: "USD", due_month: "2026-11" }} onChange={onChange} onReset={vi.fn()} />);
+        const picker = within(screen.getByRole("group", { name: "Bulan jatuh tempo" }));
+        expect(button("Filter (1)")).toBeTruthy();
+        fireEvent.click(picker.getByRole("button", { name: "November 2026" }));
+        fireEvent.click(button("Des"));
+        expect(onChange.mock.calls).toStrictEqual([[{ due_month: "2026-12", due_from: undefined, due_to: undefined }]]);
+    });
+
+    test("AC39, AC40: no month shows Semua bulan; a month shows its chip and the note about PO without terms", () => {
+        const onChange = vi.fn();
+        const view = render(<PaymentFilters search={{ tab: "terms" }} onChange={onChange} onReset={vi.fn()} />);
+        expect(within(screen.getByRole("group", { name: "Bulan jatuh tempo" })).getByRole("button", { name: "Semua bulan" })).toBeTruthy();
+        expect(screen.queryByText(/PO tanpa termin/)).toBeNull();
+        view.rerender(<PaymentFilters search={{ tab: "invoices", due_month: "2026-11" }} onChange={onChange} onReset={vi.fn()} />);
+        expect(screen.getByText("Ringkasan dan daftar hanya menghitung termin yang jatuh tempo di November 2026. PO tanpa termin tidak ikut dihitung.")).toBeTruthy();
+        expect(button("Hapus bulan jatuh tempo").textContent).toBe("Jatuh tempo November 2026");
+        fireEvent.click(button("Hapus bulan jatuh tempo"));
+        expect(onChange.mock.calls).toStrictEqual([[{ due_month: undefined }]]);
+        expect(button("Reset")).toBeTruthy();
+    });
+
+    test("AC41: the payment history filters by paid month and says that the cards do not change", () => {
+        const onChange = vi.fn();
+        render(<PaymentFilters search={{ tab: "payments", paid_month: "2026-12" }} onChange={onChange} onReset={vi.fn()} />);
+        expect(screen.queryByRole("group", { name: "Bulan jatuh tempo" })).toBeNull();
+        expect(screen.getByText("Filter bulan bayar berlaku untuk daftar saja dan tidak mengubah ringkasan.")).toBeTruthy();
+        fireEvent.click(within(screen.getByRole("group", { name: "Bulan bayar" })).getByRole("button", { name: "Desember 2026" }));
+        fireEvent.click(button("Nov"));
+        fireEvent.click(button("Hapus bulan bayar"));
+        expect(onChange.mock.calls).toStrictEqual([[{ paid_month: "2026-11" }], [{ paid_month: undefined }]]);
+    });
+
+    test("the tab forecast keeps its own month picker only", () => {
+        render(<PaymentFilters search={{ tab: "forecast", month: "2026-12" }} onChange={vi.fn()} onReset={vi.fn()} />);
+        expect(screen.queryByRole("group", { name: /^Bulan/ })).toBeNull();
+    });
+
     test.each(["forecast", "payments"] as const)("shows only shared filters on %s", (tab) => {
         render(<PaymentFilters search={{ tab }} onChange={vi.fn()} onReset={vi.fn()} />);
         openFilters();
