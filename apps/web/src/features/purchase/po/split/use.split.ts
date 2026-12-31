@@ -12,7 +12,7 @@ import { useDraftActionPreview } from "../draft-action/use.draft-action-preview"
 import { splitKeys } from "./split.queries";
 import * as splitService from "./split.service";
 
-/* ─── READ: the Pisah Draft page (ui.md U6) ─────────────────────────────── */
+/* ─── READ: the Pisah Priority page (ui.md U6) ─────────────────────────────── */
 
 /** The preview of the whole input; waits for it (`null`). The shared preview settles the input for 300 ms and keeps the last answer only. */
 export function useSplitPreview(slug: string, input: RequestSplitPreviewDTO | null) {
@@ -53,7 +53,7 @@ export interface SplitOptions {
 }
 
 /**
- * Pisah Draft through the outcome layer (DS-M07, ui.md U10). One `idempotency_key` per page open: the key is made at the first
+ * Pisah Priority through the outcome layer (DS-M07, ui.md U10). One `idempotency_key` per page open: the key is made at the first
  * send, an unchanged retry after a refusal and "Kirim Ulang" keep it, and a changed input after a refusal gets a new one.
  * A resend sends the first body, never the form that the user edited meanwhile.
  */

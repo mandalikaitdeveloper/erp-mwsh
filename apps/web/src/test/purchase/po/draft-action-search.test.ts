@@ -4,12 +4,8 @@ import { parseListSearch } from "@/lib/list-search";
 import { SplitSearchSchema } from "@/features/purchase/po/split/split-search";
 
 describe("split search", () => {
-    it("`kind` defaults to `lines`", () => {
-        expect(parseListSearch(SplitSearchSchema, {})).toEqual({ kind: "lines" });
-    });
-
-    it("`kind` keeps `priority` and drops an unknown value", () => {
+    it("keeps `kind=priority` and drops every other value", () => {
         expect(parseListSearch(SplitSearchSchema, { kind: "priority" })).toEqual({ kind: "priority" });
-        expect(parseListSearch(SplitSearchSchema, { kind: "other" })).toEqual({ kind: "lines" });
+        for (const search of [{}, { kind: "lines" }, { kind: "other" }]) expect(parseListSearch(SplitSearchSchema, search)).toEqual({});
     });
 });

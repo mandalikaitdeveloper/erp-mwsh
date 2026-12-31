@@ -332,7 +332,7 @@ describe("purchase PO route guards", () => {
     });
 });
 
-// PU2 T17 (draft-flexibility ui.md → Screens, N9): the three action pages are loadable routes with their own URL state.
+// PU2 T17 (draft-flexibility ui.md → Screens, N9): the page "Pisah Priority" is a loadable route with its own URL state.
 describe("purchase PO draft action routes (PU2)", () => {
     const validate = (route: { options: { validateSearch?: unknown } }, search: Record<string, unknown>) =>
         (route.options.validateSearch as (search: unknown) => Record<string, unknown>)(search);
@@ -350,12 +350,12 @@ describe("purchase PO draft action routes (PU2)", () => {
     it.each([
         ["split", SplitRoute],
     ] as const)("the %s route needs a PO category read key; the page checks write (UX only, FS01)", (_name, route) => {
-        expect(route.options.beforeLoad?.(routeContext(READ_ONLY) as never)).toBe(true);
-        expectPermissionDenied(() => route.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never));
+        const at = (user: ReturnType<typeof makeUser>) => ({ ...routeContext(user), params: { slug: "dpo-7" }, search: { kind: "priority" } }) as never;
+        expect(route.options.beforeLoad?.(at(READ_ONLY))).toBe(true);
+        expectPermissionDenied(() => route.options.beforeLoad?.(at(makeUser({ permissions: [PERMISSIONS.forecastRm.read] }))));
     });
 
-    it("the split route defaults `kind` to `lines` and keeps `priority`", () => {
-        expect(validate(SplitRoute, {})).toEqual({ kind: "lines" });
+    it("the split route keeps `kind=priority`", () => {
         expect(validate(SplitRoute, { kind: "priority" })).toEqual({ kind: "priority" });
     });
 
@@ -381,6 +381,13 @@ describe("purchase PO addresses of the removed draft pages", () => {
 
     it.each([{}, { lines: "poi-a,poi-b" }])("/purchase/po/$slug/supplier with the search %j opens the detail without a search", (search) => {
         const options = redirectOf(() => SupplierChangeRoute.options.beforeLoad?.({ params: { slug: "dpo-7" }, search } as never));
+        expect(options).toMatchObject({ to: "/purchase/po/$slug", params: { slug: "dpo-7" }, replace: true });
+        expect(options).not.toHaveProperty("search");
+    });
+
+    it.each([{}, { kind: "lines" }, { kind: "other" }])("/purchase/po/$slug/split with the search %j opens the detail without a search", (raw) => {
+        const search = (SplitRoute.options.validateSearch as (search: unknown) => unknown)(raw);
+        const options = redirectOf(() => SplitRoute.options.beforeLoad?.({ params: { slug: "dpo-7" }, search } as never));
         expect(options).toMatchObject({ to: "/purchase/po/$slug", params: { slug: "dpo-7" }, replace: true });
         expect(options).not.toHaveProperty("search");
     });

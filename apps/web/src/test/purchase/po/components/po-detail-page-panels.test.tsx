@@ -93,7 +93,8 @@ test("a failed read of the PO keeps the open panel and its input", async () => {
     detail.mockRejectedValue(new ApiClientError(500, "INTERNAL", { success: false, code: "INTERNAL" }));
     await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail("dpo-a") }); });
     expect(await screen.findByText("Gagal memuat PO.")).toBeDefined();
-    expect(panel.getByRole("checkbox", { name: /Box UK S/ }).getAttribute("aria-checked")).toBe("false");
+    // A new query: the first `panel` also answers when its element has left the page.
+    expect(within(screen.getByRole("dialog", { name: "Ubah Supplier" })).getByRole("checkbox", { name: /Box UK S/ }).getAttribute("aria-checked")).toBe("false");
 });
 
 test.each([["dpo-a", "/purchase/po/dpo-a"], ["dpo-b", "/purchase/po/dpo-b"]])("AC16: a merge into %s ends on the detail %s", async (main, path) => {
