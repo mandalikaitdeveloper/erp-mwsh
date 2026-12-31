@@ -768,3 +768,4 @@ Lesson ids on staging differ from main for these lessons:
 | L704 | 2026-12-31 | frontend | Select all only when the caller names nothing; a named selection without a match selects nothing. | selection, default, undefined, empty, fallback, select all, stale, line, panel | active |
 | L705 | 2026-12-31 | frontend | To prove that an element stays, query it again from screen; within() on a removed element still answers. | within, detached, screen, testing-library, vitest, unmount, panel, dialog, mutation | active |
 | L706 | 2026-12-31 | frontend | Check the remaining scroll range before a sticky header collapses. | sticky, header, scroll, compact | active |
+| L707 | 2027-01-01 | frontend | Wait for a server refusal inside its alert; a label with the same text ends the wait early. | findByText, refusal, alert, label, flaky, waitFor, idempotency, vitest | active |
