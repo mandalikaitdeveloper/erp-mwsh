@@ -49,7 +49,7 @@ import { PurchaseOrderInfiniteDocumentList } from "@/features/purchase/po/compon
 const LINE = buildItemLine({ slug: "poi-1", name: "Box UK S", qty: 7000, price: 1000 });
 const po = (slug: string, over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => {
     const base = buildPurchaseOrder({});
-    return { ...base, slug, po_number: null, status: "DRAFT", category: "LOCAL", currency: "IDR", version: 1, supplier: { ...base.supplier, slug: "heliconia", name: "HELICONIA" }, items: [LINE], ...over };
+    return { ...base, slug, po_number: null, status: "DRAFT", category: "LOCAL", currency: "IDR", version: 1, supplier: { ...base.supplier, slug: "heliconia", name: "HELICONIA" }, items: [LINE], item_count: 1, ...over };
 };
 let rows: ResponsePurchaseOrderDTO[];
 
@@ -94,6 +94,13 @@ describe.each(["table", "card"] as const)("menu Pilih aksi on the %s", (region) 
         const menu = await openMenu(region);
         expect(menu.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Detail", "Ubah Supplier", "Gabung Draft"]);
         expect(menu.getByRole("menuitem", { name: "Detail" }).getAttribute("href")).toBe("/purchase/po/dpo-a");
+    });
+
+    test("BR2: a draft without lines has no Ubah Supplier", async () => {
+        rows = [po("dpo-a", { items: [], item_count: 0 })];
+        renderList();
+        await loaded();
+        expect((await openMenu(region)).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Detail", "Gabung Draft"]);
     });
 
     test("AC2: with only the read key the row shows the direct detail link", async () => {

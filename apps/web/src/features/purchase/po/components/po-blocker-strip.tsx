@@ -8,10 +8,10 @@ import { isFieldAction } from "../po-field-focus";
 
 /**
  * How the action of a blocker acts. `detail`: a link to the edit page on the field, only with `editSlug` (a DRAFT the user may
- * edit). `editor`: a button that focuses the field on this page. No mode: plain text. `VIEW_APPROVAL` scrolls in both modes.
+ * edit). `onChangeSupplier` opens the side panel "Ubah Supplier". `editor`: a button that focuses the field on this page. No mode: plain text. `VIEW_APPROVAL` scrolls in both modes.
  */
 export type PoBlockerMode =
-    | { kind: "detail"; editSlug: string | null }
+    | { kind: "detail"; editSlug: string | null; onChangeSupplier?: (opener: HTMLElement) => void }
     | { kind: "editor"; onFocus: (action: PurchaseOrderBlockerActionDTO, line: string | undefined) => void };
 
 interface PoBlockerStripProps {
@@ -32,14 +32,11 @@ function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | unde
     if (action === "VIEW_APPROVAL") {
         return <Button type="button" variant="link" size="sm" className="h-auto p-0 align-baseline" onClick={scrollToApproval}>{text}</Button>;
     }
-    // PU2 (ui.md → PO detail, AC7): on the detail, the action of an inactive supplier is the link to the Ganti Supplier page.
+    // draft-move-panel ui.md → PO detail: on the detail, the action of an inactive supplier opens the side panel "Ubah Supplier".
     if (action === "CHANGE_SUPPLIER") {
-        if (mode.kind !== "detail" || mode.editSlug === null) return undefined;
-        return (
-            <Link to="/purchase/po/$slug/supplier" params={{ slug: mode.editSlug }} className="font-medium text-info underline underline-offset-2">
-                {text}
-            </Link>
-        );
+        const open = mode.kind === "detail" ? mode.onChangeSupplier : undefined;
+        if (open === undefined) return undefined;
+        return <Button type="button" variant="link" size="sm" className="h-auto p-0 align-baseline" onClick={(event) => open(event.currentTarget)}>{text}</Button>;
     }
     if (!isFieldAction(action)) return undefined;
     if (mode.kind === "editor") {

@@ -3,10 +3,12 @@ import { MergePanel } from "../merge/components/merge-panel";
 import { MovePanel } from "../supplier-change/components/move-panel";
 import type { MergeOptions } from "../merge/use.merge";
 
-/** Which side panel a control opens, and the control that gets the focus back after the close. */
-export type PurchaseOrderPanelRequest =
-    | { kind: "move"; slug: string; /** The lines that start checked; without it, every line (U5). */ lines?: readonly string[]; opener: HTMLElement | null }
-    | { kind: "merge"; /** The first slug is the main draft (BR14). */ slugs: readonly string[]; opener: HTMLElement | null };
+/** The side panel that a control opens, and the draft or drafts it acts on. */
+export type PurchaseOrderPanelTarget =
+    | { kind: "move"; slug: string; /** The lines that start checked; without it, every line (U5). */ lines?: readonly string[] }
+    | { kind: "merge"; /** The first slug is the main draft (BR14). */ slugs: readonly string[] };
+/** The target with the control that gets the focus back after the close. */
+export type PurchaseOrderPanelRequest = PurchaseOrderPanelTarget & { opener: HTMLElement | null };
 
 interface PurchaseOrderActionPanelsProps extends Pick<MergeOptions, "refreshQueryKeys" | "onRefreshResult"> {
     /** The open panel; `null` closes it. The screen that opens the panel holds it, not the URL (U4). */
