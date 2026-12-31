@@ -62,9 +62,25 @@ column header carries the meaning.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan | – | claude:opus | 7d702bcf11 → 68a292842b | Plan stop (AskUserQuestion, wireframe preview) | 0 | user approved 2026-12-31: Sonnet worker, Codex review, live QA, push + PR + merge after ci-ok |
+| launch | T1 | claude:opus | 68a292842b | orca worker-start ctx_9a21b43ab139 (run_f670d244849e) | 0 | spec /tmp/po-draft-deadline/specs/col-t1.md |
+| task | T1 | claude:sonnet | 68a292842b → aa8ffa911d | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-process-deadline.test.tsx` | 1 → 0 | RED 10 failed, GREEN 13 passed; logic RED 2 failed → 15 passed; PO UI 1590 passed; web gate 0 |
+| security | T1 | claude:sonnet | aa8ffa911d → ebbf24d7b7 | `bun run check:security -- --base <mb> --head HEAD` | 0 | docs/reviews/2026-12-31-po-deadline-column-fe-security.md |
+| task | T2 | claude:opus | ebbf24d7b7 → 6ad7996914 | `git diff --stat` | 0 | draft-po-management/ui.md: design decision, column Elements row, detail row |
+| review | CODE r1 | codex:gpt-6-luna high | 68a292842b..6ad7996914 | slices k1-code, k1-tests | 0 | k1-code APPROVED; k1-tests REVISE: F1 medium (no list-level test of the tab mapping), F2 medium (Re-review quoted the FAIL run) — both accepted, no lesson (test-scope gaps of this change) |
+| live QA | – | claude:haiku | 6ad7996914 | Orca browser, QA clone flamboyan_pdd_qa | 0 | table column after Tanggal PO, identifier clean, status 12px weight 500 no svg, card one line at 390 px, detail date + status; Waiting Approval and Revision empty in data (covered by the k1 fix test); console clean; /tmp/po-draft-deadline/qa/shots2/ |
+| fix | col-fix1 | claude:sonnet | 6ad7996914 → ee58bf0843 | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-process-deadline.test.tsx` | 0 | d7974bc623 per-tab list test (RED by a broken mapping), ee58bf0843 PASS scan in Re-review; worker added the test hunk with `git apply` instead of Edit (spec deviation, content checked); orchestrator rerun 18 passed |
+| review | CODE r2 | codex:gpt-6-luna high | 6ad7996914..ee58bf0843 | slice k2-tests (delta) | 0 | APPROVED |
+| lesson | – | claude:opus | ee58bf0843 → 21432829ec | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | L702 from the user correction (first run 1: rule 22 then 21 words; shortened) |
+| review | CODE r3 | codex:gpt-6-luna high | ee58bf0843..21432829ec | slice k3-lessons (delta) | 0 | APPROVED |
+| verify | – | claude:opus | ee58bf0843 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui` | 0; 0 | logic 8300 passed, 6 skipped; UI 8092 passed; later commits docs only |
+| finish | – | claude:opus | ee58bf0843 | protected-branch, positions, commit-msg, plan-gate, golden, lessons, parity --strict, check:bun, check:security | 0 (all) | /tmp/po-draft-deadline/scratch/colbf1-9.log |
 
 ## Record
 
-QA report: PENDING
+Verify: web gate 0 (logic 8300 passed, 6 skipped), test:ui 0 (8092 passed), check:security PASS, parity --strict 0. No route,
+config, or dependency change, so no build.
 
-Lessons: PENDING
+QA report: n/a — Fast tier (`docs/qa/README.md` → When a report is required); live browser QA in the ledger.
+
+Lessons: L702
