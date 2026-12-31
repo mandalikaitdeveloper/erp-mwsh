@@ -188,6 +188,8 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | self-review QA | T25 | claude:claude-opus-5-6 | `190366022` | the checklist of `docs/qa/README.md` | – | Every AC, AB, and BR has a row; synthetic data only. The sign-off of the QA holder is open until the end stop |
 | verify | T26 | claude:claude-opus-5-6 | `8662d4f12` | `backend-verify`; web `check`; `test:logic`; `test:ui` of `src/test/purchase` only; web `build`; `verify-greps` | 0 | API 15524 pass, shared 3642 pass, web logic 8293 pass, web UI of purchase 2360 pass. The user stopped the full `test:ui` run (2026-12-31: test only the affected parts); CI runs it |
 | hand-off QA | T26 | claude:claude-opus-5-6 | `f672ebced` | CI of PR #1245 | 0 | CI green on `f672ebced`. QA sign-off by Kujangga, Q4 accepted, and merge approved by the user (2026-12-31). "this commit" in the T21 and T22 rows is `250ade5f7` |
+| merge staging 2 | – | claude:claude-opus-5-6 | `9a881bb0f` → `6de26619f` | web `check`; web tests of `src/test/purchase` (logic, UI); web `build`; `verify-greps`; `lessons.ts check` | 0 | PR #1246 (column "Batas Ordered") conflicted in the PO list card and table; both changes stay. 1950 logic pass, 6 skipped; 2369 UI pass. Own lesson L702 is now L705; older rows name it L702 |
+| review CODE merge r1 | – | codex:gpt-6-luna high | `6de26619f` | `codex exec -s read-only`, fix-only | 0 | APPROVED, no findings. `docs/reviews/2026-12-31-draft-move-panel-code-merge-r1.md` |
 
 Removed tests of T15 (`supplier-change-page.test.tsx` → `move-panel.test.tsx`):
 
