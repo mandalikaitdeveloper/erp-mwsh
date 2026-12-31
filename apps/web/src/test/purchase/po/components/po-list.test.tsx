@@ -196,7 +196,7 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
 
         fireEvent.click(button);
         const table = await itemsTable("PO-202608-0001");
-        expect(within(table).getAllByRole("columnheader").map((head) => head.textContent)).toEqual(["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"]);
+        expect(within(table).getAllByRole("columnheader").map((head) => head.textContent)).toEqual(["Item", "Estimasi Tiba", "Jumlah Pesan", "Qty Manual", "Harga Satuan", "Subtotal"]);
         expect(within(table).getByText("RM po-a")).toBeDefined();
         expect(button.closest("tr")?.nextElementSibling?.contains(table)).toBe(true);
         expect(screen.queryByRole("dialog")).toBeNull();
@@ -207,6 +207,47 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
         fireEvent.click(button);
         expect(screen.queryByRole("table", { name: "Item PO PO-202608-0001" })).toBeNull();
         expect(button.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    const footer = (table: HTMLElement) => within(table).getAllByRole("rowgroup").at(-1)!;
+    const footerRows = (table: HTMLElement) => within(footer(table)).getAllByRole("row")
+        .map((row) => [within(row).getByRole("rowheader").textContent, within(row).getByRole("cell").textContent]);
+
+    test("shows the manual quantity with its reason, and the totals with every charge", async () => {
+        const charge = { charge_type: "FIXED" as const, category: { slug: "c", name: "Biaya" }, percent_value: null, treatment: "LANDED_COST" as const, billed_by: "SUPPLIER" as const };
+        vi.mocked(detail).mockResolvedValue({
+            ...draftA,
+            items: poItems("RM A").map((line) => ({ ...line, manual_qty: 35, manual_reason: "Stok aman" })),
+            subtotal_amount: 1_000_000, supplier_payable_amount: 1_060_000, total_amount: 1_260_000,
+            charges: [
+                { ...charge, slug: "a", label: "Ongkir", amount: 100_000, amount_idr: 100_000 },
+                { ...charge, slug: "b", label: "Diskon", treatment: "DISCOUNT", percent_value: 4, amount: 40_000, amount_idr: 40_000 },
+                { ...charge, slug: "c", label: "Forwarder", billed_by: "THIRD_PARTY", amount: 200_000, amount_idr: 200_000 },
+            ],
+        });
+        renderRows();
+        fireEvent.click(itemsButton("PO-202608-0001"));
+        const table = await itemsTable("PO-202608-0001");
+        expect(within(table).getByText("35 Pcs").textContent).toBe("35 PcsStok aman");
+        expect(footerRows(table)).toEqual([
+            ["Subtotal", "Rp1.000.000"],
+            ["Ongkir", "Rp100.000"],
+            ["Diskon (4%)", "− Rp40.000"],
+            ["Tagihan supplier", "Rp1.060.000"],
+            ["Forwarder · Pihak ketiga", "Rp200.000"],
+            ["Total kas keluar", "Rp1.260.000"],
+        ]);
+    });
+
+    test("a foreign currency PO shows each total with its IDR value", async () => {
+        vi.mocked(detail).mockResolvedValue({ ...usdPo, status: "DRAFT", items: poItems("RM A") });
+        renderRows();
+        fireEvent.click(itemsButton("PO-202608-0001"));
+        expect(footerRows(await itemsTable("PO-202608-0001"))).toEqual([
+            ["Subtotal", "$1.000,00Rp16.250.000"],
+            ["Tagihan supplier", "$1.000,00Rp16.250.000"],
+            ["Total kas keluar", "$1.000,00Rp16.250.000"],
+        ]);
     });
 
     test("several rows stay open, with one request per opened row", async () => {

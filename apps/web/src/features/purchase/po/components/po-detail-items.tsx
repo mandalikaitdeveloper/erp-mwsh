@@ -11,6 +11,7 @@ import { poDetailDate } from "../po-detail-date";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { PoItemTypeChip } from "./po-item-type-chip";
+import { PurchaseOrderItemsTotals } from "./po-items-totals";
 import { manualMarker, priorityText, PurchaseOrderLinesTable } from "./po-lines-table";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
 
@@ -24,23 +25,30 @@ type Props = {
 // With the column "Aksi", each column gets its own width, so no amount breaks inside its digits between `md` and `xl`.
 const ACTION_WIDTHS = ["w-[25%]", "w-[12%]", "w-[15%]", "w-[13%]", "w-[19%]"] as const;
 
-const labels = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
+const LABELS = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
+const LABELS_WITH_TOTALS = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Qty Manual", "Harga Satuan", "Subtotal"] as const;
+type ValueLabel = Exclude<(typeof LABELS_WITH_TOTALS)[number], "Item">;
 
-function Value({ column, children }: { column: 1 | 2 | 3 | 4; children: ReactNode }) {
+function Value({ label, children }: { label: ValueLabel; children: ReactNode }) {
     return <TableCell className={cn("flex justify-between gap-2 px-0 py-1 text-right text-sm tabular-nums whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5",
-        column === 4 && "font-semibold max-md:mt-1 max-md:border-t max-md:pt-2", column === 1 && "md:text-center")}>
-        <span aria-hidden className="text-left font-normal text-muted-foreground md:hidden">{labels[column]}</span>
+        label === "Subtotal" && "font-semibold max-md:mt-1 max-md:border-t max-md:pt-2", label === "Estimasi Tiba" && "md:text-center")}>
+        <span aria-hidden className="text-left font-normal text-muted-foreground md:hidden">{label}</span>
         <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
     </TableCell>;
 }
 
 /** The compact item table: the section "Item PO" of the detail, and the open row of the PO list. */
-export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Item PO" }: Props & { label?: string }) {
+export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Item PO", showTotals = false }: Props & {
+    label?: string;
+    /** Adds the column "Qty Manual" and the PO totals. The detail shows them in "Lihat Rincian" and "Biaya dan Termin". */
+    showTotals?: boolean;
+}) {
     const items = po.items ?? [];
     // Only a DRAFT may change its supplier; the server refuses every other status.
     const canChangeSupplier = canEdit && po.status === "DRAFT";
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
+    const labels = showTotals ? LABELS_WITH_TOTALS : LABELS;
     return <Table aria-label={label} className={cn("max-md:block md:table-fixed",
         canChangeSupplier && "md:[&_:is(td,th):not(:first-child,:last-child)]:px-2 xl:[&_:is(td,th):not(:first-child,:last-child)]:px-3")}>
         <TableHeader className="bg-background max-md:sr-only">
@@ -75,8 +83,8 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
                             </div>
                         </div>
                     </TableCell>
-                    <Value column={1}>{line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}</Value>
-                    <Value column={2}>
+                    <Value label="Estimasi Tiba">{line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}</Value>
+                    <Value label="Jumlah Pesan">
                         {formatQuantity(line.ordered_qty)} {lineUnitName(line)}
                         {itemUnitEquivalent(line) && <span className="block text-xs text-muted-foreground">{itemUnitEquivalent(line)}</span>}
                         {po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL" && (
@@ -87,8 +95,14 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
                         )}
                         {detail?.above_allocation && <span role="status" className="block text-xs text-warning">Qty melebihi kebutuhan WO</span>}
                     </Value>
-                    <Value column={3}>{formatUnitPrice(line.unit_price, po.currency)}</Value>
-                    <Value column={4}>
+                    {showTotals && (
+                        <Value label="Qty Manual">
+                            {formatQuantity(line.manual_qty)} {lineUnitName(line)}
+                            {!reason && line.manual_qty > 0 && line.manual_reason && <span className="block text-xs text-muted-foreground">{line.manual_reason}</span>}
+                        </Value>
+                    )}
+                    <Value label="Harga Satuan">{formatUnitPrice(line.unit_price, po.currency)}</Value>
+                    <Value label="Subtotal">
                         {formatCurrencyAmount(line.line_total, po.currency)}
                         {po.currency !== "IDR" && <span className="block text-xs font-normal text-muted-foreground">{formatIdr(line.line_total_idr)}</span>}
                     </Value>
@@ -105,6 +119,7 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
                 </TableRow>;
             })}
         </TableBody>
+        {showTotals && <PurchaseOrderItemsTotals po={po} labelSpan={labels.length - 1} />}
     </Table>;
 }
 
