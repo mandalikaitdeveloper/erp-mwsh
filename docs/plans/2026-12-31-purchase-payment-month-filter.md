@@ -119,3 +119,8 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | task | T18 | claude:claude-opus-5-6 | 42fde57c6 → 5e782e49f | start bundle | 0 | User approved design, plan, and mode 1 on 2026-12-31 |
 | verify | baseline | claude:claude-opus-5-6 | 5e782e49f | payment tests of shared, API, web | 0 | 19 shared, 107 API, 33 logic, 74 UI |
 | task | T3 | claude:claude-opus-5-6 | 5e782e49f → 8e2abf872 | shared payment tests, shared gate, API and web typecheck | 0 | RED 1 failure; GREEN 21 tests; gate 3,637 tests |
+| task | T6 | claude:claude-opus-5-6 | b8eadb493 → 5e78a88cb | API payment tests, typecheck, conventions, arch | 0 | RED 10 failures; GREEN 118 tests |
+| self-review BE | T7 | claude:claude-opus-5-6 | 0512237d5 | `backend-security-review`, `check:security` | 0 | [evidence](../reviews/2026-12-31-purchase-payment-month-filter-be-security.md); scan PASS |
+| review-CODE be | 1 | codex:gpt-6.1-sol | 0512237d5 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r1](../reviews/2026-12-31-purchase-payment-month-filter-code-be-r1.md); closes T8 |
+| task | T9 | claude:claude-opus-5-6 | 0512237d5 → abc0176f6 | web payment tests, typecheck, conventions, arch | 0 | RED 4 logic and 9 UI failures; GREEN 38 logic, 85 UI |
+| self-review FE | T10 | claude:claude-opus-5-6 | abc0176f6 | `frontend-security-review`, `check:security` | 0 | [evidence](../reviews/2026-12-31-purchase-payment-month-filter-fe-security.md); each new `Elements` row checked |
