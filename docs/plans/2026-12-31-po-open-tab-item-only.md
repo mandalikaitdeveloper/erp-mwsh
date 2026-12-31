@@ -45,9 +45,17 @@ Coverage: view rule, loader, toggle visibility, and stored preference by tests; 
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-opus-5-6 | `e350026f1` → `61ea4a961` | `test:logic src/test/purchase/po`; `test:ui src/test/purchase/po` | 0 | RED 9 logic and 7 UI tests failed; GREEN 817 logic tests; 686 UI tests in `components/` |
+| build | T2 | claude:claude-opus-5-6 | `61ea4a961` → `17a0ab18e` | `bun run check:workflow` | 0 | 0 error |
+| self-review FE | T1 | claude:claude-opus-5-6 | `a40ee58cc` | `check:security` | 0 | PASS; `docs/reviews/2026-12-31-po-open-tab-item-only-fe-security.md` |
+| self-review ARC | T2 | claude:claude-opus-5-6 | `17a0ab18e` | – | – | BR3, BR14, AC16, AC17 and the screen rows match T1 |
+| verify | T3 | claude:claude-opus-5-6 | `a40ee58cc` | `check:conventions`, `verify-greps.ts`, `typecheck`, `check:arch`, `build` | 0 | 0 error, 3 F003 warnings; no grep hit; 11 arch tests pass; build green |
+| skipped | T3 | – | – | full `test:logic`, full `test:ui`, browser | – | Low memory on this machine; CI runs the full suites. Browser needs the user's yes |
 
 ## Record
 
-QA report: PENDING
+Tests removed with `showEstimate`: `po-list-table.test.tsx`, `po-infinite-lists.card.test.tsx`, and the BR14 cases in two other files.
 
-Lessons: PENDING
+QA report: PENDING (black box not run)
+
+Lessons: none — no mistake or incident
