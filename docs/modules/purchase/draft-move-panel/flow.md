@@ -84,7 +84,19 @@ No migration. No model, column, enum, or constraint changes. These existing cons
 | Move | `PurchaseOrderChange` | Unit events |
 |---|---|---|
 | Another supplier | `SUPPLIER_CHANGED` on both drafts (existing). `moved_lines` holds the moved quantity | `DRAFT_PO_SUPPLIER_CHANGED`; `DRAFT_PO_CREATED` for a new draft |
-| Current supplier | `DRAFT_SPLIT` on both drafts. The row of an existing destination holds its real version before the move | `DRAFT_PO_SPLIT` on the origin; `DRAFT_PO_CREATED` for a new draft |
+| Current supplier, new draft | `DRAFT_SPLIT` on both drafts, in the PU2 shape (`split_to`, `split_from`) | `DRAFT_PO_SPLIT` on the origin; `DRAFT_PO_CREATED` on the new draft |
+| Current supplier, existing draft | `DRAFT_SPLIT` on both drafts, in the shape below | `DRAFT_PO_SPLIT` on the origin |
+
+Row shape of `DRAFT_SPLIT` with an existing destination. The PU2 writer (`writeDraftSplitHistory`) knows only new drafts and writes
+version 0, so this change extends it:
+
+| Row | `before` | `after` |
+|---|---|---|
+| origin | `version`; `lines.<slug>.ordered_qty` of each moved line | `version`; `lines.<slug>.ordered_qty` (0 for a line that left); `moved_to` = the destination slug |
+| destination | `version` = its real version before the move; `lines.<slug>.ordered_qty` of a line that takes a part, `null` for a line that comes in | `version`; `moved_from` = the origin slug; `lines.<slug>` with `ordered_qty`, `unit_price`, and `origin_slug` |
+
+The history read already knows `moved_to` and `moved_from` (`ACTION_TOP_KEYS`, `purchase/internal/purchase-order-history.shared.ts:105`).
+The screen shows "Dipindah ke <slug>" and "Dipindah dari <slug>". `split_to` is absent, because its text "Draft baru" would be wrong.
 
 The approver sees "Supplier diubah" for a divided line too, because the flag reads the `SUPPLIER_CHANGED` rows (AB7).
 A move with the current supplier sets no flag.

@@ -57,6 +57,9 @@ The shared enums gain two causes and two actions. The other causes keep their PU
 `BELOW_MIN_ORDER_QUANTITY` has one row per moved item. Its quantity is the total of that item on the destination after the move.
 `ONE_ACTIVE_PO_PER_MONTH` also covers a divided item (BR13), with the PU2 text that names the item.
 
+Two existing action texts change: `CHANGE_SUPPLIER` reads "Ubah Supplier", and `USE_LINE_SPLIT` reads "Gunakan Ubah Supplier".
+The refusal message of `NOT_MIXED_PRIORITY` follows the second text.
+
 ## Compatibility (H06)
 
 | Date | Change | Breaking (H06) | Plan |
