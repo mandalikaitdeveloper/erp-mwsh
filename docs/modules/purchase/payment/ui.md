@@ -66,7 +66,9 @@ Hidden without `purchase:payment:read` (AC24).
 
 Floorplan: list report (DS-F02 order: title, tabs, filter row, cards, table). The URL stores applied filters (DS-G01).
 Search and the PO set apply directly. The Filter button opens a panel below the toolbar.
-Each secondary filter counts once. The due range counts as one filter. The count excludes search and the PO set.
+Each secondary filter counts once. The due range counts as one filter. The count excludes search, the PO set, and the month.
+The month picker sits after the PO set and applies directly (BR25, BR28). A month choice keeps an open filter draft.
+With `paid_month`, the existing row-filter note names "bulan bayar": the cards do not change (BR28).
 Terapkan applies all panel choices together. Reset Semua clears only pending choices.
 Batal, Escape inside the panel, closing the panel or switching tabs discards pending choices.
 Resizing preserves the draft. The panel stacks on phones. The closed toolbar shows removable chips.
@@ -76,8 +78,8 @@ The desktop Termin table centers Catat Pembayaran in the Aksi column. Narrow car
 ```wireframe
 Sidebar @sidebar | Purchase Payment @title
 [Termin] [Riwayat Pembayaran] [Monitoring Invoice] [Forecast] @tabs
-Cari nomor PO atau supplier | (Terbuka | Semua) | Filter (2) @muted
-[Impor ×] [USD ×] Reset @muted
+Cari nomor PO atau supplier | (Terbuka | Semua) | [ November 2026 v ] | Filter (2) @muted
+[Jatuh tempo November 2026 ×] [Impor ×] [USD ×] Reset @muted
 Card: Total Purchase Value | Total Dibayar | Outstanding | Jatuh Tempo Hari Ini | Segera Jatuh Tempo | Lewat Jatuh Tempo @cards
 Table @table
 ```
@@ -94,6 +96,10 @@ Table @table
 | `Invoice` (select; tab `Monitoring Invoice` only) | sends `invoice` = `all` (default), `missing` ("Invoice Belum Ada"), `present` ("Sudah Ada Invoice") | filter | `purchase:payment:read` | AC9, AC10 |
 | `Terbuka` / `Semua` (toggle group; hidden on tab `Forecast`) | sends `set` = `open` (default) or `all` | filter | `purchase:payment:read` | AC31, AC32, AC33 |
 | Due range chip "Jatuh tempo <from> – <to>" (tab `Termin`, after a forecast period click) | sends `due_from`, `due_to` | remove → clears both | `purchase:payment:read` | AC7 |
+| `Bulan jatuh tempo` (`MonthPicker` in the toolbar; tabs `Termin` and `Monitoring Invoice`) (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | placeholder "Semua bulan"; sends `due_month` (YYYY-MM); applies at once and clears `due_from`, `due_to` | filters the cards and the active list | `purchase:payment:read` | AC37–AC40, AC42 |
+| `Bulan bayar` (`MonthPicker` in the toolbar; tab `Riwayat Pembayaran`) (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | placeholder "Semua bulan"; sends `paid_month` (YYYY-MM); applies at once | filters the list only | `purchase:payment:read` | AC41 |
+| Month chip "Jatuh tempo <month>" or "Dibayar <month>" (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | – | remove → all months | `purchase:payment:read` | AC39, AC40, AC41 |
+| Month note, while `due_month` is set (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | "Ringkasan dan daftar hanya menghitung termin yang jatuh tempo di <month>. PO tanpa termin tidak ikut dihitung." | – | `purchase:payment:read` | AC40 |
 | `Reset` | – | restores the defaults of every filter | `purchase:payment:read` | – |
 
 ### Cards (tabs `Termin`, `Riwayat Pembayaran`, `Monitoring Invoice`)
@@ -104,7 +110,7 @@ use the filters and the set; they never use the loaded rows (BR23). Busy state: 
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| `Total Purchase Value` | `summary.total_value.lines[] { currency, amount }`, `summary.total_value.amount_idr` | `GET /api/app/purchase/payment/summary?search&category&supplier_slug&currency&set` | `purchase:payment:read` | AC5, AC31–AC34 |
+| `Total Purchase Value` | `summary.total_value.lines[] { currency, amount }`, `summary.total_value.amount_idr` | `GET /api/app/purchase/payment/summary?search&category&supplier_slug&currency&set&due_month` | `purchase:payment:read` | AC5, AC31–AC34 |
 | `Total Dibayar` | `summary.total_paid.lines[]`, `.amount_idr` | same read | `purchase:payment:read` | AC5, AC31, AC32 |
 | `Outstanding` | `summary.outstanding.lines[]`, `.amount_idr` | click → tab `Termin`, clears `status` | `purchase:payment:read` | AC5, AC6, AC34 |
 | `Jatuh Tempo Hari Ini` | `summary.due_today.lines[]`, `.amount_idr`, `.term_count` | click → tab `Termin`, `status=DUE_TODAY` | `purchase:payment:read` | AC5 |
@@ -126,7 +132,7 @@ Menampilkan 50 dari 132 @muted | [Muat lagi] @outline
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table rows | `po.slug`, `po.po_number`, `supplier.name`, `category`, `currency`, `term_slug`, `term_number`, `term_count`, `due_date`, `days_to_due`, `amount`, `paid_amount`, `remaining_amount`, `remaining_amount_idr` (shown for non-IDR rows), `status`, `flags.partially_paid`, `flags.missing_invoice` | `GET /api/app/purchase/payment/terms?search&category&supplier_slug&currency&set&status&due_from&due_to&page&take` | `purchase:payment:read` | AC1–AC4, AC9, AC18, AC26, AC31–AC34, AC36 |
+| Table rows | `po.slug`, `po.po_number`, `supplier.name`, `category`, `currency`, `term_slug`, `term_number`, `term_count`, `due_date`, `days_to_due`, `amount`, `paid_amount`, `remaining_amount`, `remaining_amount_idr` (shown for non-IDR rows), `status`, `flags.partially_paid`, `flags.missing_invoice` | `GET /api/app/purchase/payment/terms?search&category&supplier_slug&currency&set&status&due_from&due_to&due_month&page&take` | `purchase:payment:read` | AC1–AC4, AC9, AC18, AC26, AC31–AC34, AC36 |
 | `No. PO` (first column, bold, DS-G02) | `po.po_number` | link → `/purchase/po/$slug` | `purchase:po:<category>:read` | – |
 | `Termin` | `term_number` / `term_count`; "–" for `NOT_SCHEDULED` | – | read | AC1 |
 | `Jatuh Tempo` | `due_date` (DD/MM/YYYY) and a muted line from `days_to_due`: "H-n" (n > 0), "Hari ini" (0), "Lewat n hari" (n < 0) | – | read | AC2, AC3 |
@@ -161,7 +167,7 @@ Menampilkan 50 dari 87 @muted | [Muat lagi] @outline
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table rows | `slug`, `paid_on`, `po.slug`, `po.po_number`, `supplier.name`, `category`, `currency`, `amount`, `amount_idr` (non-IDR rows), `status` (`Aktif` / `Dibatalkan`), `note`, `cancel_note` (muted second line on `Dibatalkan`) | `GET /api/app/purchase/payment/payments?search&category&supplier_slug&currency&set&page&take` | `purchase:payment:read` | AC18, AC31, AC32 |
+| Table rows | `slug`, `paid_on`, `po.slug`, `po.po_number`, `supplier.name`, `category`, `currency`, `amount`, `amount_idr` (non-IDR rows), `status` (`Aktif` / `Dibatalkan`), `note`, `cancel_note` (muted second line on `Dibatalkan`) | `GET /api/app/purchase/payment/payments?search&category&supplier_slug&currency&set&paid_month&page&take` | `purchase:payment:read` | AC18, AC31, AC32 |
 | `No. PO` (first column, bold link, DS-G02; a payment has no own number) | `po.po_number` | link → `/purchase/po/$slug` | `purchase:po:<category>:read` | – |
 | Load more row | as tab `Termin`: counter, sentinel, visible `Muat lagi` with its loading ("Memuat...", disabled) and last-page (hidden button) states (FU04) | next page on scroll or on `Muat lagi` | read | AC35 |
 
@@ -180,7 +186,7 @@ Menampilkan 3 dari 3 (semua dimuat, tanpa tombol) @muted
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table rows | the term row fields of tab `Termin`, plus `invoices[] { slug, invoice_number, invoice_date, title }` (active `SUPPLIER_INVOICE` documents of the term) | `GET /api/app/purchase/payment/terms?invoice=all\|missing\|present&search&category&supplier_slug&currency&set&page&take` | `purchase:payment:read` | AC9, AC10, AC27 |
+| Table rows | the term row fields of tab `Termin`, plus `invoices[] { slug, invoice_number, invoice_date, title }` (active `SUPPLIER_INVOICE` documents of the term) | `GET /api/app/purchase/payment/terms?invoice=all\|missing\|present&search&category&supplier_slug&currency&set&due_month&page&take` | `purchase:payment:read` | AC9, AC10, AC27 |
 | `Invoice` cell | per invoice: `invoice_number` · `invoice_date`; a document without invoice fields (saved before the release, A4) shows "Invoice lama (tanpa nomor)" and its `title`; none → "–" | – | read | AC9, AC10 |
 | `Unggah Invoice` (row button, `outline`) | shown when the token holds `purchase:po:<row category>:document`; hidden otherwise | opens Side panel `Tambah Dokumen` with type `Invoice Supplier` preselected | `purchase:po:<category>:document` | AC27 |
 | Load more row | as tab `Termin`: counter, sentinel, visible `Muat lagi` with its loading ("Memuat...", disabled) and last-page (hidden button) states (FU04) | next page on scroll or on `Muat lagi` | read | AC35 |
@@ -293,6 +299,8 @@ Load more row of each infinite list (FU04, `.agents/skills/frontend-dev-flow/ref
 | `invoice` | select (tab `Monitoring Invoice`) | `all` |
 | `due_from`, `due_to` | chip (tab `Termin`) | empty |
 | `month` | month picker (tab `Forecast`) | current month (Asia/Jakarta) |
+| `due_month` | month picker (tabs `Termin`, `Monitoring Invoice`; kept between these two tabs, dropped on the others; wins over `due_from` and `due_to` in one link) | empty = all months |
+| `paid_month` | month picker (tab `Riwayat Pembayaran`) | empty = all months |
 
 A bell reminder opens `/purchase/payment?tab=terms&set=open&search=<po_number>` (D5).
 

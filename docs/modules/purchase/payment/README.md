@@ -139,6 +139,14 @@ Practice:
   [BullMQ — Repeat options](https://docs.bullmq.io/guide/job-schedulers/repeat-options),
   [BullMQ — Job schedulers](https://docs.bullmq.io/guide/job-schedulers/).
 
+- Practice (month filter, 2026-12-31): payables timing views use the due date. SAP Future Payables groups only by due
+  date; Dynamics 365 and Business Central offer due, posting, and document date, and name no default.
+  [SAP — Future Payables](https://help.sap.com/saphelp_ssb_sfin_300/helpdata/en/d7/dc4253f4666757e10000000a44538d/content.htm),
+  [Microsoft — Vendor aging report](https://learn.microsoft.com/en-us/dynamics365/finance/accounts-payable/vendor-aging-report),
+  [Microsoft — Report 322](https://learn.microsoft.com/en-us/dynamics365/business-central/reports/report-322).
+- Finding (month filter, local production copy, dump of 2026-12-02): 74 of 176 terms are due in another month than the PO
+  date. December 2026 has 9 due terms and no PO; 16 of 107 listed PO have no term.
+
 Recommendation:
 - Derive the term status at read time from today (Asia/Jakarta), `due_date`, `amount`, and `paid_amount`. Do not store it.
   A stored status needs a daily write job and drifts when the amend changes a due date or a payment changes
@@ -225,6 +233,11 @@ Rules after rounds 1 and 2 (user 2026-12-27). BR, AC, and code use the English s
 | BR22 | The default PO set `Terbuka` holds the listed PO (BR1) with a payment remainder above 0: `supplier_payable_amount` − Σ active payments > 0. A PO `Not Scheduled` is in it. The choice `Semua` adds the listed PO with remainder 0. Filters: PO category, supplier, and currency. The set and the filters apply to the cards, the term list, the payment history, and the invoice monitoring list. The forecast reads only unpaid terms (BR7) and takes the same filters. | user Q9 2026-12-27; Practice (SAP aging: open items at the key date); PO list tab `Terbuka` (`po.schema.ts:301`) | service, UI | implemented |
 | BR23 | The term list, the payment history, and the invoice monitoring list load as infinite lists: the next page loads when the user scrolls to the end, without a click. The cards are computed on the server over every filtered row, not over the loaded rows. | user Q10 2026-12-27; termin-tracking BR28; `use-load-more-sentinel.ts:35-47` | service, UI | implemented |
 | BR24 | The screen shows Indonesian labels: `Not Scheduled` → "Belum Dijadwalkan", `Scheduled` → "Terjadwal", `Upcoming` → "Segera Jatuh Tempo", `Due Today` → "Jatuh Tempo Hari Ini", `Overdue` → "Lewat Jatuh Tempo", `Paid` → "Lunas"; flags `Partially Paid` → "Dibayar Sebagian", `Missing Invoice` → "Invoice Belum Ada". "Terlambat" stays the ETA label of PO Tracking. | `AGENTS.md` → Language (UI text is Indonesian); `payment-preview.ts:65-66`; termin-tracking BR21 | UI | implemented |
+| BR25 | The page has one month filter on the tabs `Termin` and `Monitoring Invoice`: the due month of a term. The default is all months. With a month, both lists show only the terms with a due date in that month. | user 2026-12-31 (Q12, Q13); Practice (due date basis) | service, UI | planned |
+| BR26 | With a due month, all six cards count only the terms with a due date in that month: value = Σ term `amount`, paid = Σ term `paid_amount`, outstanding = value − paid. BR6 and BR22 still apply. Without a month, BR5 applies unchanged. | user 2026-12-31 (Ready); term sum = supplier payable (termin-tracking BR3) | service, UI | planned |
+| BR27 | A PO without terms has no due date, so a due month excludes it. The page says so while a month is on. | BR1, BR25; user 2026-12-31 (Ready) | service, UI | planned |
+| BR28 | On the tab `Riwayat Pembayaran` the month filter is the month of `paid_on`. It filters that list only, never the cards. A payment has no stored link to the terms it pays, so a due month cannot filter it. | `schema.prisma` → `PurchaseOrderPayment`; user 2026-12-31 (Ready) | service, UI | planned |
+| BR29 | The due month and the due range of a forecast period click exclude each other: the later choice clears the earlier one. The tab `Forecast` keeps its own month (BR7). | BR7, BR25; user 2026-12-31 (Ready) | UI | planned |
 
 ## Acceptance criteria
 
@@ -269,8 +282,16 @@ Base example (request §17.2): PO-A, currency IDR, supplier payable Rp100.000.00
 | AC34 | BR22 | Given PO-A (IDR, outstanding Rp70.000.000) and PO-D (USD, outstanding USD 5,000.00 at locked rate 16,000), when the user filters currency USD, then the cards show only USD 5,000.00 with `Ekuivalen IDR` Rp80.000.000, and no PO-A term is listed | cards, tab `Termin` | service test |
 | AC35 | BR23 | Given more terms than one page, when the user scrolls to the end of the term list, then the next page loads without a click and the card values do not change | tab `Termin` (same for `Riwayat Pembayaran`, `Monitoring Invoice`) | UI test |
 | AC36 | BR24 | Given term 2 of PO-A is `Overdue` with `Missing Invoice` and today 16 Jan 2027, when the page loads, then the row shows "Lewat Jatuh Tempo" and "Invoice Belum Ada", and never "Terlambat" | tab `Termin` | UI test |
+| AC37 | BR25 | Given PO-M dated 20 Oct 2026 with terms due 15 Nov 2026 and 15 Dec 2026, when the user picks November 2026, then the tab `Termin` lists only the 15 Nov term; with October 2026 it lists no PO-M term | tab `Termin`, tab `Monitoring Invoice` | service test |
+| AC38 | BR26 | Given PO-M (IDR) with the 15 Nov term Rp30.000.000 (paid Rp10.000.000) and the 15 Dec term Rp70.000.000 (unpaid), when the user picks November 2026, then Total Purchase Value is Rp30.000.000, Total Dibayar Rp10.000.000, and Outstanding Rp20.000.000 | cards | service test |
+| AC39 | BR25, BR26 | Given the AC38 data, when the page opens without a month, then the picker shows "Semua bulan", Total Purchase Value is Rp100.000.000, and Outstanding is Rp90.000.000 | cards | service test, UI test |
+| AC40 | BR27 | Given PO-B without terms, when the user picks any month, then PO-B is not listed and not in a card; after `Semua bulan` it is back | cards, tab `Termin` | service test |
+| AC41 | BR28 | Given a payment of PO-M with `paid_on` 5 Dec 2026, when the user picks December 2026 on `Riwayat Pembayaran`, then the payment is listed and the cards do not change; with November 2026 it is not listed | tab `Riwayat Pembayaran` | service test, UI test |
+| AC42 | BR29 | Given due month November 2026, when the user clicks the forecast period 1–7 January 2027, then the tab `Termin` shows only that range and the month is cleared | tab `Forecast`, tab `Termin` | UI test |
+| AC43 | BR25 | Given a request with due month `2026-13` or `1999-12`, when the API reads it, then it answers 400 | API | route test |
 
-QA scope: report needed: black box AC1–AC36, white box BR1–BR24 (confirmed at design).
+QA scope: report needed: black box AC1–AC36, white box BR1–BR24 (confirmed at design). Month filter: black box
+AC37–AC43, white box BR25–BR29.
 
 ## Abuse cases
 
@@ -310,8 +331,13 @@ Confirmed at design (2026-12-27). Rule rows: `.agents/skills/backend-dev-flow/re
 | DS-F04, DS-M07 | `Tambah Dokumen` moves from a dialog to a side panel with the uncertain-outcome state (D2) | `docs/DESIGN.md:943`, `:949` |
 | DS-G04 | One direct row button per list (`Catat Pembayaran`, `Unggah Invoice`), hidden without the key | one-click task |
 | DS-W01 | `Unggah` stays the finishing verb of `Tambah Dokumen`; status labels of BR24 | existing wording (`term-document-upload-dialog.tsx:72`) |
+| H06, S05 | Month filter: `due_month` and `paid_month` are optional and additive. They narrow rows after the category scope | BR25, BR28 |
+| DS-G01, DS-N04 | The month picker is the existing `MonthPicker` in the toolbar and applies at once; its chip clears it | BR25; PO list precedent (`po-filters.tsx:45`) |
 
 ## Coverage
+
+Month filter (2026-12-31): C1, C3, C4, C6, C7, C11, and C13 are `Clear` from Q12, Q13, BR25–BR29, and AC37–AC43. C2, C5,
+C8, C9, C10, and C12 do not change: the filter only narrows the existing reads, inside the same category scope (BR17).
 
 | # | Category | Status | Source |
 |---|---|---|---|
@@ -330,6 +356,12 @@ Confirmed at design (2026-12-27). Rule rows: `.agents/skills/backend-dev-flow/re
 | C13 | Completion signal | Clear | AC1–AC30 (automated test or QA black box each) |
 
 ## Clarifications
+
+### Session 2026-12-31 (month filter)
+
+- Q12: Default month? → A: all months (user 2026-12-31). BR25.
+- Q13: Which date decides the month? → A: the due date, after the research (user 2026-12-31: "sesuai rekomendasimu yaitu
+  jatuh tempo"). BR25–BR29.
 
 ### Design choices (round 1, answered 2026-12-27)
 
@@ -539,6 +571,12 @@ Added by the design (2026-12-27):
 ## Ready
 
 Ready: 2026-12-27, user. The user accepted ASSUMPTION A1–A4 at the Ready stop.
+
+Ready (month filter, BR25–BR29, AC37–AC43): 2026-12-31, user. No open assumption.
+
+SA hand-off note (month filter, 2026-12-31): self-review part A passed. Every answer is in the rules, each AC has a
+screen or `API`, and `ui.md` holds each new element. SA executor: `claude:claude-opus-5-6` (this session). No open
+question for `ARC`. The user chose one session for every position (`Inline`), which answers the boundary question.
 
 ## Self-review (feature-design step 6, 2026-12-27)
 
