@@ -474,7 +474,9 @@ describe("panel Ubah Supplier: refusals and states", () => {
         await screen.findByText("Rp1.000 → Rp900");
         typeNote("Harga lebih murah");
         await clickSave();
-        expect(await screen.findByText("Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru.")).toBeTruthy();
+        const stale = await screen.findByText("Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru.");
+        // DS-M01, L553: beside "Simpan", also when the form is scrolled.
+        expect(stale.closest("[data-slot=sheet-footer]")).not.toBeNull();
         detailMock.mockResolvedValue(draft({ version: 4, items: [{ ...BOX_S, ordered_qty: 6500 }, BOX_L] }));
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
         await waitFor(() => expect((screen.getByLabelText("Qty pindah Box UK S") as HTMLInputElement).value).toBe("6500"));
@@ -533,7 +535,9 @@ describe("panel Ubah Supplier: a lost answer (DS-M07, FS12)", () => {
         await loseAnswer();
         changeMock.mockResolvedValueOnce({ ...MOVED, replayed: true });
         expect(save().disabled).toBe(true);
-        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        const again = await screen.findByRole("button", { name: "Kirim Ulang" });
+        expect(again.closest("[data-slot=sheet-footer]")).toBe(save().closest("[data-slot=sheet-footer]"));
+        fireEvent.click(again);
         await waitFor(() => expect(changeMock).toHaveBeenCalledTimes(2));
         expect(bodyOf(1)).toEqual(bodyOf(0));
         await waitFor(() => expect(panel()).toBeNull());

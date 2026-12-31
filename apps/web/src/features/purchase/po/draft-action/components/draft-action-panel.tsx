@@ -123,6 +123,8 @@ interface DraftActionPanelFormProps {
     previewLoading?: boolean;
     /** The one primary action (DS-B01). Without `onClick` it submits the form around the panel. */
     primary: { label: string; pendingLabel: string; variant?: "default" | "success"; onClick?: () => void };
+    /** The answer of a save that did not finish: a refusal or a lost answer. It stays beside the primary action, outside the scrolling body (DS-M01, L553). */
+    outcome?: ReactNode;
     /** The note or reason field, after the strips. */
     noteSlot: ReactNode;
     children: ReactNode;
@@ -130,7 +132,7 @@ interface DraftActionPanelFormProps {
 
 /** The scrolling body, the strips, and the footer of a draft action panel, with the questions before a close (DS-O05, DS-M07). */
 export function DraftActionPanelForm({
-    guard, uncertain, saving, onDiscardKey, onClose, blockers, warnings, disabledReason, previewLoading, primary, noteSlot, children,
+    guard, uncertain, saving, onDiscardKey, onClose, blockers, warnings, disabledReason, previewLoading, primary, outcome, noteSlot, children,
 }: DraftActionPanelFormProps) {
     const requestClose = useContext(CloseRequestContext);
     const [askLostClose, setAskLostClose] = useState(false);
@@ -161,6 +163,7 @@ export function DraftActionPanelForm({
                 {noteSlot}
             </PanelBody>
             <SheetFooter className="mt-0 shrink-0 flex-col gap-3 border-t border-border bg-card p-4 md:px-6">
+                <div className="flex max-h-[40dvh] flex-col gap-3 overflow-y-auto empty:hidden">{outcome}</div>
                 {reason !== null && <p className="text-right text-sm text-muted-foreground">{reason}</p>}
                 <div className="flex justify-end gap-2">
                     <Button type="button" variant="outline" disabled={saving} onClick={close}>Batal</Button>

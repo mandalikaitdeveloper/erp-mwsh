@@ -549,6 +549,8 @@ describe("Gabungkan: confirm and submit", () => {
         expect(screen.queryByRole("dialog", { name: /^Gabungkan/ })).toBeNull();
         expect(panel()).not.toBeNull();
         expect((screen.getByLabelText("Alasan (opsional)") as HTMLTextAreaElement).value).toBe("Satu supplier");
+        // DS-M01, L553: beside "Gabungkan", also when the panel is scrolled.
+        expect(text.closest("[data-slot=sheet-footer]")).not.toBeNull();
         const reads = detailMock.mock.calls.length;
         fireEvent.click(within(text.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" }));
         await waitFor(() => expect(detailMock.mock.calls.length).toBeGreaterThan(reads));

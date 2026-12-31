@@ -144,7 +144,8 @@ Batal | Simpan @primary
 Toasts. A new draft: "<n> item dipindah ke <label> (draft baru)". An existing draft: "<n> item dipindah ke <label>". A
 whole-draft change: "Supplier <label> diubah ke <supplier>". `<label>` comes from `formatPoNumberLabel`.
 
-Messages. They follow PU2 → Ganti Supplier: 403, 409, and 422 in the panel. A 400 goes to its field: `note`, `supplier_slug`,
+Messages. They follow PU2 → Ganti Supplier: 403, 409, and 422 in the panel. A refusal and a lost answer show above the footer buttons, so a
+scrolled form cannot hide them (DS-M01). The panel "Gabung Draft" does the same. A 400 goes to its field: `note`, `supplier_slug`,
 or `lines.<n>.quantity`. A change of the lines or the supplier sets the destination back to "Draft baru".
 
 ### Panel "Gabung Draft"

@@ -194,21 +194,26 @@ export function SupplierChangeFormBody({ po, initialLines, onClose, refreshQuery
         </div>
     );
 
+    const outcome = (
+        <>
+            {uncertain && (
+                <SupplierChangeUncertainNotice
+                    reloadError={change.reloadError} error={change.error} canResend={change.canResend} busy={change.isSaving}
+                    onCheck={() => void change.checkData()} onResend={() => void resend()}
+                />
+            )}
+            {serverAlert && <SupplierChangeAlert alert={serverAlert} onReload={reload} />}
+            {errors.root?.message && <Alert variant="destructive"><AlertDescription>{errors.root.message}</AlertDescription></Alert>}
+        </>
+    );
+
     return (
         <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
             <DraftActionPanelForm
                 guard={guard} uncertain={uncertain} saving={change.isSaving} onDiscardKey={change.discard} onClose={onClose}
                 blockers={blockers} warnings={previewData?.warnings ?? []} disabledReason={disabledReason} previewLoading={preview.isLoading}
-                primary={{ label: "Simpan", pendingLabel: "Menyimpan...", variant: "success" }} noteSlot={note}
+                primary={{ label: "Simpan", pendingLabel: "Menyimpan...", variant: "success" }} outcome={outcome} noteSlot={note}
             >
-                {uncertain && (
-                    <SupplierChangeUncertainNotice
-                        reloadError={change.reloadError} error={change.error} canResend={change.canResend} busy={change.isSaving}
-                        onCheck={() => void change.checkData()} onResend={() => void resend()}
-                    />
-                )}
-                {serverAlert && <SupplierChangeAlert alert={serverAlert} onReload={reload} />}
-                {errors.root?.message && <Alert variant="destructive"><AlertDescription>{errors.root.message}</AlertDescription></Alert>}
                 <SupplierChangeLinesSection
                     po={po} lines={lines} rows={rows} control={form.control} disabled={locked}
                     error={errors.lines?.root?.message ?? errors.lines?.message} onCheck={checkLines}

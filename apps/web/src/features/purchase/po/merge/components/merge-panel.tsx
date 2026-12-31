@@ -154,6 +154,19 @@ function MergePanelBody({ po, initialSlugs, onClose, onMerged, refreshQueryKeys,
                 guard={guard} uncertain={uncertain} saving={merge.isSaving} onDiscardKey={merge.discard} onClose={onClose}
                 blockers={[]} warnings={[]} disabledReason={disabledReason} previewLoading={read.isLoading || preview.isLoading}
                 primary={{ label: "Gabungkan", pendingLabel: "Menggabungkan...", onClick: () => { setRefusal(null); setConfirmOpen(true); } }}
+                outcome={(
+                    <>
+                        {refusal?.kind === "blockers" && <BlockerStrip items={mergeBlockerItems(refusal.blockers, blockerContext)} />}
+                        {refusal?.kind === "message" && (
+                            <Alert variant="destructive">
+                                <AlertDescription className="flex flex-wrap items-center gap-3">
+                                    {refusal.text}
+                                    {refusal.reload && <Button type="button" size="sm" variant="outline" onClick={reload}>Muat Ulang</Button>}
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                    </>
+                )}
                 noteSlot={(
                     <div className="flex flex-col gap-1.5">
                         <Label htmlFor="merge-reason">Alasan (opsional)</Label>
@@ -197,15 +210,6 @@ function MergePanelBody({ po, initialSlugs, onClose, onMerged, refreshQueryKeys,
                     </DraftActionPreviewRegion>
                 )}
                 <BlockerStrip items={blockers} />
-                {refusal?.kind === "blockers" && <BlockerStrip items={mergeBlockerItems(refusal.blockers, blockerContext)} />}
-                {refusal?.kind === "message" && (
-                    <Alert variant="destructive">
-                        <AlertDescription className="flex flex-wrap items-center gap-3">
-                            {refusal.text}
-                            {refusal.reload && <Button type="button" size="sm" variant="outline" onClick={reload}>Muat Ulang</Button>}
-                        </AlertDescription>
-                    </Alert>
-                )}
             </DraftActionPanelForm>
             {answer !== undefined && (
                 <MergeConfirmDialog
