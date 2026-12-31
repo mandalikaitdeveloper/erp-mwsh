@@ -19,6 +19,7 @@ Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow
 | Source badge | One neutral badge per PO: "Work Order" or "Manual", derived on the screen from the existing `source` field | README BR3; Consumer rule; DS-A05 (text, not color only) |
 | Priority badge | One badge per PO: "Priority" (`warning` pair), "Non-Priority" (muted), "Mixed Priority" (`warning` outline). No badge for 0 lines | README BR4; DS-C08 (semantic color for meaning only); the Priority color of the Recommendation screens |
 | Row state | One state below the PO identifier: "Revisi diminta" (Revision rows) or "<n> persyaratan belum terpenuhi" (Draft rows with blockers) | `list-and-table.md` → Columns ("one row state below the identifier"); README BR10 |
+| Process deadline (H+7) | Below the row state, one line "Batas Ordered: <dd/mm/yyyy>" for `DRAFT` and `PENDING_APPROVAL` rows. The deadline is the Asia/Jakarta day of `created_at` + 7 days. Muted text above 2 days left, `warning` text with "Sisa <n> hari" or "Batas hari ini" at 0–2 days, `destructive` text with "Lewat <n> hari" after the day. Display only: no action is blocked | User 2026-12-31 ([plan](../../../plans/2026-12-31-po-draft-process-deadline.md)); DS-C08 (semantic color for meaning only, with text) |
 | Bulk submit | Row selection only on the tabs "Draft" and "Revision". One selection action "Ajukan Persetujuan (<n>)" in the table toolbar. A confirm dialog, then a toast (all passed) or a "Hasil" dialog (any failed) | README BR12; `list-and-table.md` → Selection and bulk actions; SAP Fiori Processing Multiple Items (README Practice) |
 | Bulk bound | The action is disabled above 100 selected PO with the reason "Pilih maksimal 100 PO". A row checkbox is never disabled | README BR10, BR12; `list-and-table.md` ("never disable a row checkbox") |
 | Manual PO floorplan | One object page with contextual actions and four form sections. Keep history and approval records read-only. | DS-F03, DS-F04, [Navigation BR1](../po-draft-navigation/README.md) |
@@ -109,7 +110,7 @@ Muat lebih banyak (25 dari 112) @muted
 | Old link mapping | URL `status` and `scope` of an old link | navigate, no request: `scope=open`, `scope=all`, `scope=lifecycle`, and a status after order open "Ordered"; `status=DRAFT` and `scope=draft` open "Draft"; no key opens "Draft" | – | AC21 |
 | Status filter (tab "Ordered" only) | – | filter → `GET /api/app/purchase/po?tab=ordered&status=<ORDERED\|PARTIALLY_RECEIVED\|RECEIVED>` | read key | AC20 |
 | Search, Kategori, Filter dialog, Reset | – | filter → same endpoint (`search`, `category`, `supplier_slug`, `item_id`, `po_month`, `po_year`, `payment_status`; existing) | read key | – |
-| Column "No. PO" (identifier) | Show `po_number` or `Draft {slug}` in the table and cards. Match the detail header. Show one row state below the identifier. "Revisi diminta" when `correction_requested`, else "<blocker_count> persyaratan belum terpenuhi" when `blocker_count` > 0 | open → `/purchase/po/$slug` | read key | AC2, AC12 |
+| Column "No. PO" (identifier) | Show `po_number` or `Draft {slug}` in the table and cards. Match the detail header. Show one row state below the identifier. "Revisi diminta" when `correction_requested`, else "<blocker_count> persyaratan belum terpenuhi" when `blocker_count` > 0. Below it, the process deadline from `created_at` and `status` (Screen design decisions → Process deadline) | open → `/purchase/po/$slug` | read key | AC2, AC12 |
 | Column "Sumber" | `source` → "Manual" (`MANUAL`) or "Work Order" (`FORECAST_WORK_ORDER`, `MIXED`) | read → same endpoint | read key | AC3, AC4, AC22 |
 | Column "Priority" | `priority_summary` → "Priority", "Non-Priority", "Mixed Priority"; "—" when null | read → same endpoint | read key | AC5, AC23 |
 | Other columns (existing) | `supplier.name`, `category`, `po_date`, `status`, `total_amount` | read → same endpoint | read key | – |
@@ -215,7 +216,7 @@ The header collapses on scroll. At tablet and desktop widths, users can pin the 
 
 ```wireframe
 Kembali | PO-260001 | Draf @muted | Ubah Draf @primary | Ajukan Persetujuan (disabled) | Lainnya
-Supplier | Tanggal PO | Sumber | Prioritas | Pembayaran | Total PO
+Supplier | Tanggal PO | Batas Ordered | Sumber | Prioritas | Pembayaran | Total PO
 Item PO (1) | Biaya dan Termin | Dokumen | Persetujuan | Riwayat
 Alert: 2 persyaratan belum terpenuhi | Rincian persyaratan | Lengkapi Draf @warning
 Item PO (1) | Lihat Rincian
@@ -228,6 +229,7 @@ Rincian Akuntansi
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Header | `status`, supplier, date, `source`, `priority_summary`, payment status and totals | read → `GET /api/app/purchase/po/:slug` | read key | AC3, AC5, AC23, AC24 |
+| Batas Ordered | The process deadline of a `DRAFT` or `PENDING_APPROVAL` PO after "Tanggal PO", with the same tone and suffix as the list. On phones it stays visible when 2 days or fewer are left | read → same endpoint (`created_at`, `status`) | read key | – |
 | Requirements | Show the cause, owners and action for each blocker. Group missing shipping and terms under "Rincian persyaratan" for editors. | Field links use the detail path with a validated section, field action and optional item slug. "Ganti supplier" stays text. | read key (link: `:write`) | AC12, AC13 |
 | Lengkapi Draf / Atur Termin | Missing shipping and terms / missing terms | Focus shipping / focus terms. Existing terms use "Ubah Termin". | `:write` in draft | AC12 |
 | Ajukan Persetujuan | Primary when ready. A submit blocker disables the action and shows the count in the warning. | → existing submit dialog → `POST /api/app/purchase/po/:slug/submit` | `:order` outside act-as | AC12 |

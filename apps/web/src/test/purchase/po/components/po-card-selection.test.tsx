@@ -10,7 +10,7 @@ const service = vi.hoisted(() => ({ bulkSubmit: vi.fn() }));
 const held = new Set<string>();
 const rows = ["po-1", "po-2", "po-3"].map((slug, index) => ({
     slug, version: index + 1, category: "LOCAL", po_number: null, status: "DRAFT", source: "MANUAL", priority_summary: null,
-    supplier: { name: `Supplier ${index + 1}`, code: null }, po_date: "2026-12-01", currency: "IDR", item_count: 1,
+    supplier: { name: `Supplier ${index + 1}`, code: null }, po_date: "2026-12-01", created_at: "2026-12-01T00:00:00.000Z", currency: "IDR", item_count: 1,
     correction_requested: false, blocker_count: 0, estimated_completion_date: null,
     ordered_qty: 10, net_received_qty: 0, open_qty: 10, total_amount: 1000, total_amount_idr: 1000,
 })) as unknown as ResponsePurchaseOrderDTO[];
