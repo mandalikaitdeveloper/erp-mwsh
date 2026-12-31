@@ -17,6 +17,7 @@ Modules: [Purchase](../modules/purchase/README.md)
 - The panel reuses the compact table of the PO detail (`Summary` in `po-detail-items.tsx`): Item, Estimasi Tiba, Jumlah Pesan, Harga Satuan, Subtotal. It has no row action.
 - The panel calls `usePurchaseOrderDetail` only when it opens. Reuse the loading, error ("Coba lagi"), and empty states of the dialog.
 - User follow-up, 2026-12-31: the panel also shows the column "Qty Manual" and the totals of the old dialog: Subtotal, each charge, Tagihan supplier, Total kas keluar. The PO detail stays the same.
+- User follow-up, 2026-12-31: the panel is too tall. Show the totals side by side in one strip below the items. Put the SKU on the line of the name, drop the item icon, and use a wider column "Qty Manual".
 - An account without the read key sees the plain count, as today. Keep the panel inside the visible table width when the columns scroll.
 - `DataTable` renders every loaded row when rows can expand. The BOM list has the same behavior.
 - Update the column "Item" in [PO list](../modules/purchase/draft-po-management/ui.md#po-list-purchasepo).
@@ -28,6 +29,7 @@ Modules: [Purchase](../modules/purchase/README.md)
 | T1 | fe | FE | UI | `apps/web/src/features/purchase/po/components/{index,po-infinite-lists,po-list-table,po-items-dialog,po-detail-items}.tsx`, `apps/web/src/test/purchase/po/components/{po-list,po-list-page}.test.tsx`, `docs/modules/purchase/draft-po-management/ui.md` | sap-fiori, frontend-design, frontend-ui, frontend-testing | `bun run --cwd apps/web test:ui po-list po-infinite-lists po-card-selection po-detail` (new cases fail first). Cases: the three tabs expand, one request per opened row, loading, error with retry, empty, no read key, selection kept, and the dialog in Ordered and Cancelled. | – |
 | T2 | fe | FE | Verification | Web checks, `docs/reviews/2026-12-31-po-list-item-rows-fe-security.md` | frontend-security-review, frontend-verify | Run the web gate, UI tests, and `check:security`. Then hand off the local branch. | T1 |
 | T3 | fe | FE | UI | `apps/web/src/features/purchase/po/components/{po-items-dialog,po-detail-items,po-items-totals}.tsx`, `apps/web/src/test/purchase/po/components/po-list.test.tsx`, `docs/modules/purchase/draft-po-management/ui.md` | frontend-ui, frontend-testing, frontend-security-review, frontend-verify | New cases for the manual quantity, supplier and third-party charges, a discount, and a USD PO fail first. Run the web gate, UI tests, and `check:security` again. | T2 |
+| T4 | fe | FE | UI | Same source, test, and doc files as T3 | sap-fiori, frontend-ui, frontend-testing, frontend-security-review, frontend-verify | The cases for the totals fail first on the new strip. Measure the panel height before and after. Run the web gate, UI tests, and `check:security` again. | T3 |
 
 ## Execution Context
 
