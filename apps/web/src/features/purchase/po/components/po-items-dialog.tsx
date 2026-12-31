@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { usePurchaseOrderDetail } from "../use.po";
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsSummary } from "./po-detail-items";
+import { PurchaseOrderItemsTotals } from "./po-items-totals";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
 
 const NO_CORRECTIONS = { lineSlugs: [], chargeIndexes: [] };
@@ -34,7 +35,12 @@ export function PurchaseOrderItemsRow({ po }: { po: ResponsePurchaseOrderDTO }) 
         // The table can be wider than its scroll box: size the panel by the visible width (`@container` of the list) and keep it in view.
         <div className="sticky left-2 max-w-[calc(100cqw-1.25rem)] overflow-hidden rounded-md border border-border bg-card contain-inline-size">
             <PurchaseOrderItemsContent slug={po.slug} className="px-4">
-                {(detail) => <PurchaseOrderItemsSummary po={detail} corrected={NO_CORRECTIONS} canEdit={false} showTotals label={`Item PO ${formatPoNumberLabel(po)}`} />}
+                {(detail) => (
+                    <>
+                        <PurchaseOrderItemsSummary po={detail} corrected={NO_CORRECTIONS} canEdit={false} compact label={`Item PO ${formatPoNumberLabel(po)}`} />
+                        <PurchaseOrderItemsTotals po={detail} label={`Total PO ${formatPoNumberLabel(po)}`} />
+                    </>
+                )}
             </PurchaseOrderItemsContent>
         </div>
     );

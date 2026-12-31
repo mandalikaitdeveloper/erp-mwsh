@@ -209,9 +209,11 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
         expect(button.getAttribute("aria-expanded")).toBe("false");
     });
 
-    const footer = (table: HTMLElement) => within(table).getAllByRole("rowgroup").at(-1)!;
-    const footerRows = (table: HTMLElement) => within(footer(table)).getAllByRole("row")
-        .map((row) => [within(row).getByRole("rowheader").textContent, within(row).getByRole("cell").textContent]);
+    const totals = (number: string) => {
+        const strip = screen.getByRole("group", { name: `Total PO ${number}` });
+        const values = within(strip).getAllByRole("definition").map((value) => value.textContent);
+        return within(strip).getAllByRole("term").map((term, index) => [term.textContent, values[index]]);
+    };
 
     test("shows the manual quantity with its reason, and the totals with every charge", async () => {
         const charge = { charge_type: "FIXED" as const, category: { slug: "c", name: "Biaya" }, percent_value: null, treatment: "LANDED_COST" as const, billed_by: "SUPPLIER" as const };
@@ -229,7 +231,7 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
         fireEvent.click(itemsButton("PO-202608-0001"));
         const table = await itemsTable("PO-202608-0001");
         expect(within(table).getByText("35 Pcs").textContent).toBe("35 PcsStok aman");
-        expect(footerRows(table)).toEqual([
+        expect(totals("PO-202608-0001")).toEqual([
             ["Subtotal", "Rp1.000.000"],
             ["Ongkir", "Rp100.000"],
             ["Diskon (4%)", "− Rp40.000"],
@@ -243,7 +245,8 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
         vi.mocked(detail).mockResolvedValue({ ...usdPo, status: "DRAFT", items: poItems("RM A") });
         renderRows();
         fireEvent.click(itemsButton("PO-202608-0001"));
-        expect(footerRows(await itemsTable("PO-202608-0001"))).toEqual([
+        await itemsTable("PO-202608-0001");
+        expect(totals("PO-202608-0001")).toEqual([
             ["Subtotal", "$1.000,00Rp16.250.000"],
             ["Tagihan supplier", "$1.000,00Rp16.250.000"],
             ["Total kas keluar", "$1.000,00Rp16.250.000"],

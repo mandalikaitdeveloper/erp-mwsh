@@ -11,7 +11,6 @@ import { poDetailDate } from "../po-detail-date";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { PoItemTypeChip } from "./po-item-type-chip";
-import { PurchaseOrderItemsTotals } from "./po-items-totals";
 import { manualMarker, priorityText, PurchaseOrderLinesTable } from "./po-lines-table";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
 
@@ -26,8 +25,9 @@ type Props = {
 const ACTION_WIDTHS = ["w-[25%]", "w-[12%]", "w-[15%]", "w-[13%]", "w-[19%]"] as const;
 
 const LABELS = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
-const LABELS_WITH_TOTALS = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Qty Manual", "Harga Satuan", "Subtotal"] as const;
-type ValueLabel = Exclude<(typeof LABELS_WITH_TOTALS)[number], "Item">;
+const LABELS_COMPACT = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Qty Manual", "Harga Satuan", "Subtotal"] as const;
+const COMPACT_WIDTHS = ["w-[32%]", "w-[11%]", "w-[13%]", "w-[19%]", "w-[11%]", "w-[14%]"] as const;
+type ValueLabel = Exclude<(typeof LABELS_COMPACT)[number], "Item">;
 
 function Value({ label, children }: { label: ValueLabel; children: ReactNode }) {
     return <TableCell className={cn("flex justify-between gap-2 px-0 py-1 text-right text-sm tabular-nums whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5",
@@ -38,24 +38,24 @@ function Value({ label, children }: { label: ValueLabel; children: ReactNode }) 
 }
 
 /** The compact item table: the section "Item PO" of the detail, and the open row of the PO list. */
-export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Item PO", showTotals = false }: Props & {
+export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Item PO", compact = false }: Props & {
     label?: string;
-    /** Adds the column "Qty Manual" and the PO totals. The detail shows them in "Lihat Rincian" and "Biaya dan Termin". */
-    showTotals?: boolean;
+    /** The open row of the PO list: short rows and the column "Qty Manual". The detail shows that column in "Lihat Rincian". */
+    compact?: boolean;
 }) {
     const items = po.items ?? [];
     // Only a DRAFT may change its supplier; the server refuses every other status.
     const canChangeSupplier = canEdit && po.status === "DRAFT";
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
-    const labels = showTotals ? LABELS_WITH_TOTALS : LABELS;
+    const labels = compact ? LABELS_COMPACT : LABELS;
     return <Table aria-label={label} className={cn("max-md:block md:table-fixed",
         canChangeSupplier && "md:[&_:is(td,th):not(:first-child,:last-child)]:px-2 xl:[&_:is(td,th):not(:first-child,:last-child)]:px-3")}>
         <TableHeader className="bg-background max-md:sr-only">
             <TableRow>{labels.map((label, index) => (
                 <TableHead key={label} scope="col" className={cn("h-11 px-3 text-xs font-semibold tracking-normal whitespace-normal normal-case xl:px-5 xl:text-[13px]",
                     index === 1 ? "text-center" : index > 1 && "text-right",
-                    canChangeSupplier ? ACTION_WIDTHS[index] : index === 0 && "w-[28%] xl:w-[34%]")}>{label}</TableHead>
+                    compact ? cn("h-8 py-1! xl:text-xs", COMPACT_WIDTHS[index]) : canChangeSupplier ? ACTION_WIDTHS[index] : index === 0 && "w-[28%] xl:w-[34%]")}>{label}</TableHead>
             ))}
                 {canChangeSupplier && <TableHead scope="col" className="h-11 w-[16%] px-3 text-right text-xs font-semibold tracking-normal normal-case xl:px-5 xl:text-[13px]">Aksi</TableHead>}
             </TableRow>
@@ -68,10 +68,10 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
                 return <TableRow key={line.slug} className="max-md:block max-md:p-4">
                     <TableCell className="flex items-center gap-3 px-0 pt-0 pb-3 text-sm whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5">
                         <div className="flex items-center gap-3">
-                            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary md:max-xl:hidden"><Package className="size-5" aria-hidden /></span>
+                            {!compact && <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary md:max-xl:hidden"><Package className="size-5" aria-hidden /></span>}
                             <div className="min-w-0 [overflow-wrap:anywhere]">
                                 <span className="font-semibold">{lineItemName(line)}</span><PoItemTypeChip type={line.item?.type} />
-                                <span className="mt-0.5 block text-xs font-medium text-muted-foreground">{lineSku(line)}</span>
+                                <span className={cn("text-xs font-medium text-muted-foreground", compact ? "ml-2" : "mt-0.5 block")}>{lineSku(line)}</span>
                                 {detail && (po.priority_summary === "MIXED" || detail.priority_origin === "WORK_ORDER") &&
                                     <span className="block text-xs">{priorityText(detail)}</span>}
                                 {marker && (po.source !== "MANUAL" || detail?.allocated_qty !== null) &&
@@ -95,7 +95,7 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
                         )}
                         {detail?.above_allocation && <span role="status" className="block text-xs text-warning">Qty melebihi kebutuhan WO</span>}
                     </Value>
-                    {showTotals && (
+                    {compact && (
                         <Value label="Qty Manual">
                             {formatQuantity(line.manual_qty)} {lineUnitName(line)}
                             {!reason && line.manual_qty > 0 && line.manual_reason && <span className="block text-xs text-muted-foreground">{line.manual_reason}</span>}
@@ -119,7 +119,6 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
                 </TableRow>;
             })}
         </TableBody>
-        {showTotals && <PurchaseOrderItemsTotals po={po} labelSpan={labels.length - 1} />}
     </Table>;
 }
 
