@@ -1,4 +1,4 @@
-# L698 — MonthPicker keeps the old year after Back
+# L701 — MonthPicker keeps the old year after Back
 
 Date: 2026-12-31 · Area: frontend · Source: review · Status: active
 Keywords: MonthPicker, viewYear, url-state, back, forward, remount, key

@@ -168,7 +168,8 @@ At 768 px and above, use inline anchors. On smaller screens, use a section menu 
 Use up to two field columns on tablets and five per item on wide desktops.
 The back arrow uses the same discard guard as "Batal". Section navigation preserves edits without a route change.
 Below 1280 px, put "Pratinjau PO" in the footer menu. Below 768 px, include "Batal" and any submission requirements there.
-Show the saved blocker count when the buyer has order access. Focus the corresponding field from the requirements list.
+Show the open blocker count when the buyer has order access. Focus the corresponding field from the requirements list.
+The terms action focuses the first empty percent or due date.
 Keep draft save available while approval prerequisites remain unmet. Preserve the permission and act-as checks.
 
 ```wireframe
@@ -192,14 +193,15 @@ Batal | Pratinjau PO | Buat Draf @primary | Ajukan Persetujuan
 | Group "Harga dan Pajak" | `charges[]`, `no_additional_charges`, VAT choice (`vat_exempt` or a charge with treatment `INPUT_VAT`) | – | `:write` | AC27 |
 | Group "Pembayaran dan Pengiriman" | `expected_delivery_date`, `payment_terms[]` (percent and due date; the sum against `supplier_payable_amount`) | – | `:write` | AC11, AC27 |
 | Section "Ringkasan" | subtotal, charges, VAT, total, supplier payable (preview from `po-charge-scope.ts`; the server answer replaces it after save); `change_reason` (optional, edit mode only, max 500) | – | `:write` | AC18, AC31 |
-| Blocker strip | `blockers[]` of the last read: cause, owners, action | read → `GET /api/app/purchase/po/:slug` (after each save) | read key | AC11, AC12 |
+| Blocker strip | `blockers[]` of the last read: cause, owners, action. A cause that the form values answer (ETA, terms, quantity and price, WO note, rate) leaves at once and returns when the field is empty again; every other cause waits for the next read | read → `GET /api/app/purchase/po/:slug` (after each save) | read key | AC11, AC12 |
 | Batal (ghost) | – | → previous page; a changed form asks "Buang perubahan?" `[Batal] [Buang]` (existing guard `use.po-unsaved-guard.ts`) | – | – |
 | Pratinjau PO (outline) | the values on the page | opens the print host, no request | `:write` | AC18 |
 | Buat Draf (create mode) | the whole form | `POST /api/app/purchase/po` (`idempotency_key` per page open); on success the page moves to the edit route and the button reads "Simpan Draf" | `purchase:po:<category>:write` | AC9, AC10, AC25, AC26 |
 | Simpan Draf (edit mode) | the whole form | `PUT /api/app/purchase/po/:slug` (`expected_version`, `change_reason`) | `purchase:po:<category>:write` | AC6, AC16, AC31 |
 | Ajukan Persetujuan (primary when ready) | – | the save of "Buat Draf" or "Simpan Draf" (by mode), then `POST /api/app/purchase/po/:slug/submit` (`expected_version` of the save answer, `idempotency_key`); 422 shows the blockers and keeps the page in edit mode; success → `/purchase/po/$slug` with the toast "PO diajukan" | `purchase:po:<category>:order`; hidden under act-as | AC11, AC27, AC28, AC37 |
 
-Messages. A refused save keeps every typed value (BR8). 400 maps to the field (`supplier_slug`, `items.<n>.item_id`). 409
+Messages. A refused save keeps every typed value (BR8). It shows each message at its field and focuses the first field with an
+error (DS-O04). An error of the form check without a visible field shows as an error toast. 400 maps to the field (`supplier_slug`, `items.<n>.item_id`). 409
 `PO_LINE_PRIORITY_LOCKED` maps to the Priority cell of its line with "Priority baris Work Order tidak dapat diubah". 409
 `STALE_PURCHASE_ORDER_VERSION` shows the page `Alert` "Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru." with "Muat Ulang".
 

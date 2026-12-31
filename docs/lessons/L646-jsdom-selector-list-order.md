@@ -19,7 +19,7 @@ In a selector list for querySelectorAll, filter :disabled in code; jsdom returns
 
 ## Guard
 
-`firstError` in `apps/web/src/features/qc/use.focus-first-error.ts` filters with `matches(":disabled")`, and a comment gives the reason.
+`firstError` in `apps/web/src/hooks/use-focus-first-error.ts` filters with `matches(":disabled")`, and a comment gives the reason.
 The test "the missing Packing List comes first, before every other error" in `incoming-receive-focus.test.tsx` fails on the wrong order.
 
 ## Evidence

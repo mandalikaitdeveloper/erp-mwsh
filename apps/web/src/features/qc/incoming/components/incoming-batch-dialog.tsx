@@ -16,7 +16,7 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { qty } from "@/features/qc/qc-format";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCFormError, QCStatusBadge } from "@/features/qc/components/qc-ui";
