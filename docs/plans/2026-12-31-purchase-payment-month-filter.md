@@ -115,3 +115,4 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | review-DESIGN | 2 | codex:gpt-6.1-sol | 967abef32 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r2](../reviews/2026-12-31-purchase-payment-month-filter-design-r2.md) |
 | review-PLAN | 1 | codex:gpt-6.1-sol | 967abef32 | `codex exec -s read-only` | REVISE, 0 high, 2 medium | [r1](../reviews/2026-12-31-purchase-payment-month-filter-plan-r1.md) |
 | self-review ARC | T4 | claude:claude-opus-5-6 | 967abef32 | `feature-plan` checklist | 0 | Every AC37–AC45 and BR25–BR29 maps to T6 or T9; one owner per path |
+| review-PLAN | 2 | codex:gpt-6.1-sol | b7437f8f5 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r2](../reviews/2026-12-31-purchase-payment-month-filter-plan-r2.md) |
