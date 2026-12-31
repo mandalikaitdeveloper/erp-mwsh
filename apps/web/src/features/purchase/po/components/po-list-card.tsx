@@ -6,6 +6,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoSourceBadge } from "./po-source-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
 import { PurchaseOrderRowState } from "./po-list-states";
+import { PoProcessDeadline } from "./po-process-deadline";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
@@ -62,6 +63,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
                 </div>
             </div>
             <div className="mt-2 empty:hidden"><PurchaseOrderRowState po={po} /></div>
+            <PoProcessDeadline po={po} className="mt-2" />
             <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-3 max-sm:[&_[data-slot=badge]]:text-[11px]">
                     <span className="w-full text-xs text-muted-foreground sm:w-auto">{formatCalendarDate(new Date(po.po_date))}</span>

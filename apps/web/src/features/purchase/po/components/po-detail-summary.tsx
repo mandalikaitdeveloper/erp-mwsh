@@ -3,6 +3,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { cn, CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS, PURCHASE_ORDER_SOURCE_LABELS } from "../po.labels";
 import { poDetailDate } from "../po-detail-date";
+import { poProcessDeadline, poProcessDeadlineText } from "../po-process-deadline";
+import { PoProcessDeadline } from "./po-process-deadline";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 
 function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -14,6 +16,7 @@ function Fact({ label, children, className }: { label: string; children: ReactNo
 
 export function PurchaseOrderDetailSummary({ po, more, draftPreview }: { po: ResponsePurchaseOrderDTO; more: boolean; draftPreview?: { total: string; date: string } }) {
     const date = (value: Date | string) => new Date(value).toLocaleDateString("id-ID", { timeZone: "UTC" });
+    const deadline = poProcessDeadline(po, new Date());
     return (
         <section id="po-facts" aria-label="Fakta utama" className="pb-4 text-sm md:pb-5">
             <div className="flex flex-wrap items-start justify-between gap-3 md:gap-x-6 xl:gap-x-10">
@@ -23,6 +26,12 @@ export function PurchaseOrderDetailSummary({ po, more, draftPreview }: { po: Res
                         <span className="block text-xs font-normal text-muted-foreground xl:ml-2 xl:inline">{po.supplier.code}</span>
                     </Fact>
                     <Fact label="Tanggal PO" className={more ? undefined : "hidden md:block"}>{poDetailDate(draftPreview?.date ?? po.po_date)}</Fact>
+                    {deadline && (
+                        // A deadline that is near or past stays visible on mobile without the toggle.
+                        <Fact label={poProcessDeadlineText(deadline).label} className={more || deadline.tone !== "normal" ? undefined : "hidden md:block"}>
+                            <PoProcessDeadline po={po} variant="value" />
+                        </Fact>
+                    )}
                 </dl>
                 <div role="group" aria-label="Sumber dan versi" className={more ? "contents" : "hidden md:contents"}>
                     <dl className="flex flex-wrap gap-3 md:gap-x-6 xl:gap-x-10">
