@@ -171,6 +171,19 @@ describe("PurchaseOrderListCard", () => {
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
     });
 
+    test("QA Q4 (BR14): on the tab Terbuka the card shows Estimasi Selesai as dd/MM/yyyy, or LT belum diisi", () => {
+        const view = render(<PurchaseOrderListCard po={{ ...idrPo, estimated_completion_date: new Date("2027-03-31T00:00:00.000Z") }} showEstimate />);
+        expect(screen.getByText("Estimasi Selesai").parentElement?.textContent).toContain("31/03/2027");
+        view.unmount();
+        render(<PurchaseOrderListCard po={{ ...idrPo, estimated_completion_date: null }} showEstimate />);
+        expect(screen.getByText("Estimasi Selesai").parentElement?.textContent).toContain("LT belum diisi");
+    });
+
+    test("the other tabs show no Estimasi Selesai on the card", () => {
+        render(<PurchaseOrderListCard po={{ ...idrPo, estimated_completion_date: new Date("2027-03-31T00:00:00.000Z") }} />);
+        expect(screen.queryByText("Estimasi Selesai")).toBeNull();
+    });
+
     test("marks a draft that still has an open approval correction", () => {
         render(<PurchaseOrderListCard po={{ ...idrPo, status: "DRAFT", correction_requested: true }} />);
 

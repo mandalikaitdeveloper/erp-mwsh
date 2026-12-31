@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
     DEFAULT_PURCHASE_ORDER_VIEW_MODE,
     PO_VIEW_MODE_KEY,
-    purchaseOrderTabView,
     readPurchaseOrderViewMode,
     writePurchaseOrderViewMode,
 } from "@/features/purchase/po/po-view-mode";
@@ -15,21 +14,6 @@ const memoryStorage = () => {
         setItem: (key: string, value: string) => void values.set(key, value),
     };
 };
-
-describe("view of a PO list tab", () => {
-    test.each(["po", "item"] as const)("Terbuka always lists items, also with the stored choice %s", (stored) => {
-        expect(purchaseOrderTabView("open", stored)).toBe("item");
-    });
-
-    test.each(["received", "cancelled"] as const)("%s follows the stored choice", (tab) => {
-        expect(purchaseOrderTabView(tab, "po")).toBe("po");
-        expect(purchaseOrderTabView(tab, "item")).toBe("item");
-    });
-
-    test.each(["wo", "draft", "pending", "all"] as const)("%s has no item view", (tab) => {
-        expect(purchaseOrderTabView(tab, "item")).toBe("po");
-    });
-});
 
 describe("purchase order view mode preference", () => {
     test("defaults to the per-PO view", () => {

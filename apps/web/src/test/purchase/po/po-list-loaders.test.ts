@@ -73,21 +73,6 @@ describe("PO list route loaders do not wait for their list (BR1, BR4)", () => {
         expect(woTab.queryClient.infiniteQueries).toEqual([]);
     });
 
-    it("Terbuka starts no document feed, because it lists items only", () => {
-        for (const search of [{ category: "LOCAL", scope: "open" }, { category: "LOCAL", status: "ORDERED" }, { category: "LOCAL", status: "PARTIALLY_RECEIVED" }]) {
-            const { queryClient, input } = setup(search);
-            expect(loaderOf(PurchaseOrderListRoute as LoaderRoute)(input)).toBeUndefined();
-            expect(queryClient.infiniteQueries).toEqual([]);
-        }
-    });
-
-    it("Selesai still starts the document feed for the default view", () => {
-        const search = { category: "LOCAL", status: "RECEIVED" };
-        const { queryClient, input } = setup(search);
-        loaderOf(PurchaseOrderListRoute as LoaderRoute)(input);
-        expect(queryClient.infiniteQueries.map((entry) => entry.queryKey)).toEqual([poQueries.feed(purchaseOrderFeedQuery(search as never)).queryKey]);
-    });
-
     it("no PO list route keeps a dead pendingComponent, and each keeps its errorComponent (D4)", () => {
         for (const route of [PurchaseOrderListRoute, ApprovalsRoute, DeletedDraftsRoute] as LoaderRoute[]) {
             expect(route.options.pendingComponent).toBeUndefined();

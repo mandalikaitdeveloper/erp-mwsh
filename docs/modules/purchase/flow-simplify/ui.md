@@ -34,8 +34,7 @@ Pesanan Pembelian | Buat PO @primary
 Kategori PO | Fragrance · Impor · Lokal
 Kebutuhan WO | Draf | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan | Semua
 Tab Kebutuhan WO: Kebutuhan dari WO (kategori aktif) · Periode WO · Cetak / PDF @table
-Document tabs: [Cari PO / bahan baku] [Periode PO] [Filter] [Reset] [Kolom] @table
-Tab Terbuka: items only, [Dipesan | Sebagian Diterima] · Tabs Selesai, Dibatalkan: [Per PO | Per Item] @table
+Document tabs: [Cari PO / bahan baku] [Periode PO] [Filter] [Reset] [Per PO | Per Item] [Kolom] @table
 ```
 
 | Element | Data and action | Endpoint | Permission | AC |
@@ -48,7 +47,7 @@ Tab Terbuka: items only, [Dipesan | Sebagian Diterima] · Tabs Selesai, Dibatalk
 | Buat PO dari WO, Buat PO Manual | “Buat PO dari WO” opens the Kebutuhan WO tab. “Buat PO Manual” opens the wizard in the active category when the user can draft there; otherwise the user picks a category. Leaving the wizard without a draft opens the Draf tab. | Local navigation | Category PO read; draft capability to start creation | AC19, AC29 |
 | Menunggu Persetujuan | Apply PENDING_APPROVAL; retain category and expose matching links. | GET /purchase/po | Category PO read | AC17, AC25, AC26 |
 | Approval PO navigation | Show the dedicated entry only after the read confirms active mode. Keep the pending filter available during loading and failure. | GET /purchase/po/settings | Category PO read and approval permission for the dedicated entry | AC18 |
-| Per item and draft history | “Terbuka” always lists PO items, also when the user stored “Per PO”. The user chooses one of its two statuses; “Dipesan” is the default. “Selesai” and “Dibatalkan” offer “Per PO” and “Per Item”. Keep the links to deleted draft history. User decision 2026-12-31 ([plan](../../../plans/2026-12-31-po-open-tab-item-only.md)). | GET /purchase/po/lines; GET /purchase/po/deleted-drafts and /purchase/po/deleted-drafts/{id} | Category PO read | Existing |
+| Per item and draft history | Keep the current lifecycle per-item list and the links to deleted draft history. Within “Terbuka,” choose one of its two statuses for the existing per-item query. | GET /purchase/po/lines; GET /purchase/po/deleted-drafts and /purchase/po/deleted-drafts/{id} | Category PO read | Existing |
 
 The document list keeps infinite loading. Keep the per-item view for supported lifecycle states. Use one category filter and keep each tab's search in the URL. The list never combines categories. Preserve draft history access. Each tab keeps its own loading, empty, and retry states. Keep the current WO approval and print consumers. Retain the selected WO when supplier lookup fails. On an allocation conflict, refresh the eligible quantity and supplier details. Require reconfirmation for a changed request.
 
