@@ -37,7 +37,7 @@ Modules: [Purchase](../modules/purchase/README.md)
 - Main executor: claude:claude-opus-5-6
 - Code reviewer: none
 - Review cap: 0
-- Finish: stop before push
+- Finish: push + PR to `staging` (user, 2026-12-31)
 - Team mode: team
 - Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=n/a
 
@@ -51,6 +51,10 @@ Modules: [Purchase](../modules/purchase/README.md)
 | verify | T2 | claude:claude-opus-5-6 | 2a1275b71 | verify-greps, check-parity --strict | 0 | No hit in 191 added lines. Parity: 0 errors. |
 | visual | T2 | claude:claude-opus-5-6 | 2a1275b71 | Local Chromium with sample rows, no API | 0 | Draft at 1280 and 1440 px, Waiting Approval at 1024 and 1280 px, Revision at 1440 px. An open row does not widen the table. The panel stays in view after a scroll of 506 px. Keyboard, several open rows, and the load error work. |
 | self-review FE | T1–T2 | claude:claude-opus-5-6 | 49f88461e | git diff origin/staging...HEAD | 0 | The change stays in the PO list components. Ordered, Cancelled, and the cards keep the dialog. |
+| implementation | T3 | claude:claude-opus-5-6 | 4d9c2fc9b → d94b423a0 | bun run --cwd apps/web test:ui po-list.test po-detail-items | 0 | Three cases failed before the change. All 25 cases pass after it. The user asked for these fields after the push. |
+| verify | T3 | claude:claude-opus-5-6 | d94b423a0 | bun run --cwd apps/web check, test:logic, test:ui in two shards; verify-greps; check-parity --strict | 0 | Conventions: 0 errors, 3 warnings in untouched files. Logic: 8,265 passed, 6 existing skips. UI: 8,051 passed in 533 files. No hit in 290 added lines. Parity: 0 errors. |
+| visual | T3 | claude:claude-opus-5-6 | d94b423a0 | Local Chromium with sample rows, no API | 0 | Draft, Waiting Approval, and Revision at 1440 px; Draft in IDR and USD at 1024 px. An open row does not widen the table, and no cell overflows. |
+| self-review FE | T3 | claude:claude-opus-5-6 | d94b423a0 | git diff 58392fa63..d94b423a0 | 0 | The PO detail keeps its five columns. Only the open row of the list shows the new fields. |
 
 ## Record
 

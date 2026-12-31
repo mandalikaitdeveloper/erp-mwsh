@@ -4,11 +4,12 @@ Scope: apps/web/src/features/purchase/po/components, apps/web/src/test/purchase/
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked 2a1275b71 against the PO list, dialog, and detail item table. security-quality: PASS (10 changed files, 1 security scope(s))
+Re-review: Checked 2a1275b71 and d94b423a0 against the PO list, dialog, and detail item table. security-quality: PASS (10 changed files, 1 security scope(s))
 Status: PASS
 
 Entry point reviewed: PO list table → `PurchaseOrderItemsToggle` → `PurchaseOrderItemsRow` → `usePurchaseOrderDetail` → `po.service.ts` `detail` → `GET /api/app/purchase/po/:slug` (existing route, purchase read key of the category).
 The change replaces the item dialog with a panel below the row in three tabs. Both use the same hook and request.
+The panel also shows the manual quantity, its reason, the charges, and the totals. The dialog shows the same fields. The browser computes no total.
 
 ### Coverage (owasp.md)
 
@@ -19,7 +20,7 @@ The change replaces the item dialog with a panel below the row in three tabs. Bo
 - A02 Misconfiguration / API8: n/a. No configuration change.
 - A03 Supply chain: n/a. No dependency change.
 - A04 Cryptography: n/a. No credentials or keys.
-- A05 Injection: no finding. React escapes the item names and notes. No HTML or URL is built from them.
+- A05 Injection: no finding. React escapes the item names, notes, and charge labels. No HTML or URL is built from them.
 - A06 Insecure design / API6: n/a. No business flow change.
 - A07 Authentication / API2: n/a. No session or storage access.
 - A08 Data integrity: n/a. No write.
