@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { beforeEach, describe, test, expect, vi } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -16,7 +16,8 @@ vi.mock("@tanstack/react-router", () => ({
         <a data-to={to}>{children}</a>
     ),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
+let canRead = true;
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => canRead, hasAll: () => canRead }) }));
 
 const basePo = {
     ...WO_SINGLE_APPROVAL_FIELDS,
@@ -74,6 +75,14 @@ const usdPo: ResponsePurchaseOrderDTO = {
     payment_status: "UNPAID",
 };
 
+const poItems = (...names: string[]) => names.map((name, index) => ({
+    slug: `item-${name}`, item: { id: `00000000-0000-4000-8000-00000000000${index}`, sku: `RM-${index}`, name, type: "RM" as const }, unit: { id: 11, name: "Pcs" },
+    item_unit: { id: 11, name: "Pcs" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 50, unit_locked: false,
+    ordered_qty: 50, net_received_qty: 20, missing_qty: 0, cancelled_qty: 0, open_qty: 30,
+    manual_qty: 50, unit_price: 10, unit_price_idr: 10, line_total: 500, line_total_idr: 500,
+    expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+}));
+
 describe("PurchaseOrderListTable", () => {
     test("keeps the endpoint order for PO numbers", () => {
         const numbers = ["FOM03122026-027", "POI20261203001", "POL20261203001", "POL20261204001"];
@@ -92,13 +101,7 @@ describe("PurchaseOrderListTable", () => {
     test("loads the selected PO items only when its item dialog is opened", async () => {
         vi.mocked(detail).mockResolvedValue({
             ...idrPo,
-            items: ["RM A", "RM B"].map((name, index) => ({
-                slug: `item-${index}`, item: { id: `00000000-0000-4000-8000-00000000000${index}`, sku: `RM-${index}`, name, type: "RM" }, unit: { id: 11, name: "Pcs" },
-                item_unit: { id: 11, name: "Pcs" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 50, unit_locked: false,
-                ordered_qty: 50, net_received_qty: 20, missing_qty: 0, cancelled_qty: 0, open_qty: 30,
-                manual_qty: 50, unit_price: 10, unit_price_idr: 10, line_total: 500, line_total_idr: 500,
-                expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
-            })),
+            items: poItems("RM A", "RM B"),
         });
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         render(
@@ -160,6 +163,96 @@ describe("PurchaseOrderListTable", () => {
         );
 
         expect(screen.getByLabelText("PO perlu koreksi")).toBeDefined();
+    });
+});
+
+describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, Revision)", () => {
+    const draftA: ResponsePurchaseOrderDTO = { ...idrPo, status: "DRAFT" };
+    const draftB: ResponsePurchaseOrderDTO = { ...draftA, slug: "po-b", po_number: "PO-202608-0009" };
+    const itemsButton = (number: string) => screen.getByRole("button", { name: `Lihat 2 item PO ${number}` });
+    const itemsTable = (number: string) => screen.findByRole("table", { name: `Item PO ${number}` });
+
+    function renderRows(selectable = false) {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        return render(
+            <QueryClientProvider client={client}>
+                <PurchaseOrderListTable expandItems selectable={selectable} rows={[draftA, draftB]} total={2} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />
+            </QueryClientProvider>,
+        );
+    }
+
+    beforeEach(() => {
+        canRead = true;
+        vi.mocked(detail).mockReset();
+        vi.mocked(detail).mockImplementation(async (slug) => ({ ...draftA, slug, items: poItems(`RM ${slug}`) }));
+    });
+
+    test("opens the items below their own row, without a dialog, and closes them again", async () => {
+        renderRows();
+        const button = itemsButton("PO-202608-0001");
+        expect(button.textContent).toBe("2 item");
+        expect(button.getAttribute("aria-expanded")).toBe("false");
+        expect(detail).not.toHaveBeenCalled();
+
+        fireEvent.click(button);
+        const table = await itemsTable("PO-202608-0001");
+        expect(within(table).getAllByRole("columnheader").map((head) => head.textContent)).toEqual(["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"]);
+        expect(within(table).getByText("RM po-a")).toBeDefined();
+        expect(button.closest("tr")?.nextElementSibling?.contains(table)).toBe(true);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+        // The list only reads: a draft item has no "Ganti Supplier" here.
+        expect(within(table).queryByText("Aksi")).toBeNull();
+
+        fireEvent.click(button);
+        expect(screen.queryByRole("table", { name: "Item PO PO-202608-0001" })).toBeNull();
+        expect(button.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    test("several rows stay open, with one request per opened row", async () => {
+        renderRows();
+        fireEvent.click(itemsButton("PO-202608-0001"));
+        await itemsTable("PO-202608-0001");
+        expect(vi.mocked(detail).mock.calls).toEqual([["po-a"]]);
+        fireEvent.click(itemsButton("PO-202608-0009"));
+        await itemsTable("PO-202608-0009");
+        expect(vi.mocked(detail).mock.calls).toEqual([["po-a"], ["po-b"]]);
+        expect(screen.getByRole("table", { name: "Item PO PO-202608-0001" })).toBeDefined();
+    });
+
+    test("shows the loading text, then an error that can be retried", async () => {
+        vi.mocked(detail).mockRejectedValueOnce(new Error("network"));
+        renderRows();
+        fireEvent.click(itemsButton("PO-202608-0001"));
+        expect(screen.getByRole("status").textContent).toContain("Memuat item PO…");
+        expect((await screen.findByRole("alert")).textContent).toContain("Gagal memuat item PO.");
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(await itemsTable("PO-202608-0001")).toBeDefined();
+    });
+
+    test("says that a PO has no item", async () => {
+        vi.mocked(detail).mockResolvedValue({ ...draftA, items: [] });
+        renderRows();
+        fireEvent.click(itemsButton("PO-202608-0001"));
+        expect(await screen.findByText("Belum ada item pada PO ini.")).toBeDefined();
+    });
+
+    test("keeps the row selection while the items open", async () => {
+        renderRows(true);
+        const checked = () => screen.getAllByRole("checkbox", { name: "Select row" }).map((box) => box.getAttribute("aria-checked"));
+        fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]!);
+        expect(checked()).toEqual(["true", "false"]);
+        fireEvent.click(itemsButton("PO-202608-0001"));
+        await itemsTable("PO-202608-0001");
+        expect(checked()).toEqual(["true", "false"]);
+    });
+
+    test("shows the plain count without the read key of the category", () => {
+        canRead = false;
+        renderRows();
+        expect(screen.queryByRole("button", { name: /item PO/ })).toBeNull();
+        expect(screen.getAllByText("2")).toHaveLength(2);
+        canRead = true;
     });
 });
 

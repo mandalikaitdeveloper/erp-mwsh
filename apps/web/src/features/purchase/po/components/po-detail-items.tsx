@@ -34,13 +34,14 @@ function Value({ column, children }: { column: 1 | 2 | 3 | 4; children: ReactNod
     </TableCell>;
 }
 
-function Summary({ po, corrected, canEdit }: Props) {
+/** The compact item table: the section "Item PO" of the detail, and the open row of the PO list. */
+export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Item PO" }: Props & { label?: string }) {
     const items = po.items ?? [];
     // Only a DRAFT may change its supplier; the server refuses every other status.
     const canChangeSupplier = canEdit && po.status === "DRAFT";
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
-    return <Table aria-label="Item PO" className={cn("max-md:block md:table-fixed",
+    return <Table aria-label={label} className={cn("max-md:block md:table-fixed",
         canChangeSupplier && "md:[&_:is(td,th):not(:first-child,:last-child)]:px-2 xl:[&_:is(td,th):not(:first-child,:last-child)]:px-3")}>
         <TableHeader className="bg-background max-md:sr-only">
             <TableRow>{labels.map((label, index) => (
@@ -123,7 +124,7 @@ export function PoDetailItems({ po, corrected, canEdit }: Props) {
             {!items.length ? <p className="p-5 text-sm text-muted-foreground">Belum ada item PO.</p> : expanded ?
                 <PurchaseOrderLinesTable items={items} currency={po.currency} totals={po} charges={po.charges} corrected={corrected}
                     itemExtras={po.item_extras} recommendationLines={po.recommendation_lines} lineDetails={po.line_details}
-                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <Summary po={po} corrected={corrected} canEdit={canEdit} />}
+                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <PurchaseOrderItemsSummary po={po} corrected={corrected} canEdit={canEdit} />}
         </div>
     </Card>;
 }

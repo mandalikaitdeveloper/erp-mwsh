@@ -616,3 +616,21 @@ describe("Gabungkan (n) toolbar action (AC10, AC12)", () => {
         expect(mergeButtons()).toHaveLength(0);
     });
 });
+
+describe("items of a PO in the table", () => {
+    const tableButton = (container: HTMLElement) => within(container.querySelector("table")!).getByRole("button", { name: "Lihat 1 item PO PO-a" });
+
+    test.each(["draft", "waiting_approval", "revision"])("the tab %s opens them below the row", (tab) => {
+        const { container } = renderList({ tab });
+        expect(tableButton(container).getAttribute("aria-haspopup")).toBeNull();
+        fireEvent.click(tableButton(container));
+        expect(tableButton(container).getAttribute("aria-expanded")).toBe("true");
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    test.each(["ordered", "cancelled"])("the tab %s keeps the dialog", (tab) => {
+        const { container } = renderList({ tab });
+        fireEvent.click(tableButton(container));
+        expect(screen.getByRole("dialog", { name: "Item PO PO-a" })).toBeDefined();
+    });
+});

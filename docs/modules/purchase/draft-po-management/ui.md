@@ -112,7 +112,9 @@ Muat lebih banyak (25 dari 112) @muted
 | Column "No. PO" (identifier) | Show `po_number` or `Draft {slug}` in the table and cards. Match the detail header. Show one row state below the identifier. "Revisi diminta" when `correction_requested`, else "<blocker_count> persyaratan belum terpenuhi" when `blocker_count` > 0 | open → `/purchase/po/$slug` | read key | AC2, AC12 |
 | Column "Sumber" | `source` → "Manual" (`MANUAL`) or "Work Order" (`FORECAST_WORK_ORDER`, `MIXED`) | read → same endpoint | read key | AC3, AC4, AC22 |
 | Column "Priority" | `priority_summary` → "Priority", "Non-Priority", "Mixed Priority"; "—" when null | read → same endpoint | read key | AC5, AC23 |
-| Other columns (existing) | `supplier.name`, `category`, `po_date`, `status`, `total_amount`, `item_count` | read → same endpoint | read key | – |
+| Other columns (existing) | `supplier.name`, `category`, `po_date`, `status`, `total_amount` | read → same endpoint | read key | – |
+| Column "Item", tabs "Draft", "Waiting Approval", and "Revision" (user 2026-12-31) | Button "<item_count> item" with a chevron. It opens the compact table of the detail section "Item PO" below the row: Item, Estimasi Tiba, Jumlah Pesan, Harga Satuan, Subtotal. Several rows can stay open | open → `GET /api/app/purchase/po/:slug`, once per opened row | read key; without it, the plain count | – |
+| Column "Item", tabs "Ordered" and "Cancelled"; cards below 1024 px in every tab | Button "<item_count> item" opens the dialog "Item PO <number>" with the full line table | open → `GET /api/app/purchase/po/:slug` | read key; without it, the plain count in the table and no button on the card | – |
 | Selection column (tabs "Draft" and "Revision" only) | checkbox per row and in each card | select, no request | `:order` of any category | AC14 |
 | Selected count, clear | "<n> terpilih", clear icon "Hapus pilihan" | – | – | AC14 |
 | Ajukan Persetujuan (<n>) (toolbar, `outline`) | shown when `n` ≥ 1; disabled above 100 with "Pilih maksimal 100 PO"; hidden under act-as | → Ajukan dialog | `purchase:po:<category>:order` (any category; the server checks each draft) | AC14, AC29, AC30 |
