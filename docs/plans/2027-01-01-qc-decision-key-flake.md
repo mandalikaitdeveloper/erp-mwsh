@@ -58,6 +58,8 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 | red | T2 | claude:opus | 131fe9952 | `bun run --cwd apps/web test:ui src/test/forecast/settings/components/percentage-grid.test.tsx` on 2027-01-01 | 1 | 9 failed, 10 passed: "Unable to find an element with the display value: 0" |
 | green | T2 | claude:opus | 131fe9952 → this commit | the same command 3 times; `test:ui src/test/forecast` | 0 each | 19 passed each run; forecast UI 83 files / 1389 passed. Lesson L709 + `frontend-testing/references/patterns.md` line |
 | review r3 | T1, T2 | codex:gpt-6-luna high | 88ecc0b53 | read-only delta review b2d58bc05..88ecc0b53 | 0 | CHANGES_REQUESTED, 1 low: r3-F1 index dates of L708, L709. Accepted, fixed. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r3.md` |
+| review r4 | T1, T2 | codex:gpt-6-luna high | 536cfdc54 | read-only delta review 88ecc0b53..536cfdc54 | 0 | APPROVED, no findings. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r4.md` |
+| verify | – | claude:opus | 536cfdc54 → this commit | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run check:bun`; `bun scripts/check-parity.ts --strict`; `bun run check:workflow` | 0 each | logic 8301 passed, 6 skipped; UI 536 files / 8120 passed; parity 0 error |
 
 ## Record
 
@@ -65,9 +67,9 @@ Bug: `T24.3 starts a new key on reopen after a confirmed refusal` failed once in
 Root cause: the test waited with `findByText("Diperiksa")`, and the lot shows the label "Diperiksa" from the start (`incoming-decision-lot.tsx:220`). The wait could end before the refusal was shown; a close in that gap kept the attempt as a draft, so the retry reused the key by design (`acknowledge`, `use-command-outcome.ts:397-410`) — evidence: scratch probe (label count 1 before the refusal; 3 of 3 failures with the CI message).
 Fix: the refusal answers after 50 ms, and the test waits for "Diperiksa" inside `role="alert"` (6478776c0). No production code changed.
 Test: T24.3 — failed before (50 ms refusal with the old wait: "Simpan" not found), passes after (5 of 5).
-Verification: `test:ui src/test/qc/incoming` 50 files / 1367 passed; `tsc --noEmit` (apps/web) 0; `check:security` PASS (5 files, 0 scope). The full web gate follows in `branch-finish` §2.
+Verification: `test:ui src/test/qc/incoming` 50 files / 1367 passed; `tsc --noEmit` (apps/web) 0; final web gate 8301 passed; full `test:ui` 8120 passed; `check:security` PASS (11 files, 0 scope).
 Security: none — checked: the diff changes a test, docs, and one skill line; no production source, no secret, no new dependency.
-Review: `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` (APPROVED, 1 low accepted) and `-r2.md` (APPROVED on b2d58bc05)
+Review: `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` … `-r4.md`: r1 APPROVED (1 low accepted), r2 APPROVED, r3 1 low accepted, r4 APPROVED on 536cfdc54
 Bug 2 (T2): from 2027-01-01, 9 tests of `percentage-grid.test.tsx` failed on every branch.
 Root cause 2: the grid opens the current year (`percentage-grid.tsx:25`); the mock answers only 2026 (`percentage-grid.test.tsx:44`). The product is right.
 Fix 2: the test fakes only Date and sets 2026-06-15 (e51eecbef). Test: 9 failed before, 19 passed after (3 of 3 runs).
