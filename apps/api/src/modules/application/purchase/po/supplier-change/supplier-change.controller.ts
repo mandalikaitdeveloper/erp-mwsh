@@ -31,7 +31,10 @@ export const changeHandler = async (c: SupplierChangeContext) => {
     // A replay returns the first result and writes no second activity log row (api.md → Activity log, S11).
     if (!result.replayed) {
         const target = result.target === null ? "" : ` ke ${result.target.slug}`;
-        await logActivity(c, "UPDATE", `Supplier Purchase Order draft diganti ${result.origin.slug}: ${facts.oldSupplierSlug ?? "-"} → ${body.supplier_slug}, ${facts.movedLineCount} baris${target}`);
+        // draft-move-panel api.md: with the current supplier the lines moved and the supplier did not change.
+        await logActivity(c, "UPDATE", facts.keepsSupplier
+            ? `Baris Purchase Order draft dipindah ${result.origin.slug}: ${facts.movedLineCount} baris${target}`
+            : `Supplier Purchase Order draft diganti ${result.origin.slug}: ${facts.oldSupplierSlug ?? "-"} → ${body.supplier_slug}, ${facts.movedLineCount} baris${target}`);
     }
     return sendSuccess(c, result, 200);
 };

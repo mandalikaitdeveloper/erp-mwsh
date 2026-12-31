@@ -49,7 +49,7 @@ async function seedScene() {
                 line_total: 15_000_000, line_total_idr: 15_000_000,
             }] },
         },
-        include: { items: { select: { id: true } } },
+        include: { items: { select: { id: true, slug: true } } },
     });
     const wo = await prisma.rMWorkOrder.create({
         data: { item_id: item.id, item_type: "RM", month: 1, year: YEAR, quantity: 10_000, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
@@ -63,14 +63,19 @@ async function seedScene() {
     await prisma.pOWorkOrderAllocation.create({
         data: { work_order_id: wo.id, po_item_id: po.items[0]!.id, allocated_qty: 10_000, created_by: ACTOR, recommendation_sign_off_id: signOff.id, work_order_priority: "PRIORITY" },
     });
-    return { heliconia, sinar, poId: po.id, slug: po.slug };
+    return { heliconia, sinar, poId: po.id, slug: po.slug, lineSlug: po.items[0]!.slug, woId: wo.id };
 }
 type Scene = Awaited<ReturnType<typeof seedScene>>;
 
 const bodyOf = (scene: Scene, extra: Record<string, unknown> = {}) => ({
     expected_version: 1, supplier_slug: scene.sinar.slug, line_slugs: null, note: "Harga lebih murah", idempotency_key: randomUUID(), ...extra,
 });
-const change = (scene: Scene, body: ReturnType<typeof bodyOf>) => changeSupplier(scene.slug, body as never, SYSTEM_ACTOR, ACTOR);
+/** draft-move-panel: a part of the one line to the current supplier, or to SINAR. */
+const partBody = (scene: Scene, quantity: number, extra: Record<string, unknown> = {}) => {
+    const { line_slugs: _all, ...rest } = bodyOf(scene, extra);
+    return { ...rest, lines: [{ line_slug: scene.lineSlug, quantity }] };
+};
+const change = (scene: Scene, body: ReturnType<typeof bodyOf> | ReturnType<typeof partBody>) => changeSupplier(scene.slug, body as never, SYSTEM_ACTOR, ACTOR);
 const settle = <T>(call: Promise<T>) => call.then((value) => ({ value, error: null as null }), (error: unknown) => ({ value: null, error: error as { statusCode: number; code: string } }));
 
 describe("supplier row lock (L354, L381)", () => {
@@ -143,5 +148,58 @@ describe("parallel requests (BR17, BR18)", () => {
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: scene.poId } })).version).toBe(2);
         expect(await prisma.purchaseOrderChange.count({ where: { po_id: scene.poId, type: "SUPPLIER_CHANGED" } })).toBe(1);
         expect(await prisma.purchaseOrderActionRequest.count({ where: { idempotency_scope: { startsWith: "po-supplier-change:scr-" } } })).toBe(1);
+    });
+});
+
+describe("a move with a quantity per line (draft-move-panel AB5, AB6)", () => {
+    const woTotal = async (woId: number) => (await prisma.pOWorkOrderAllocation.aggregate({ where: { work_order_id: woId }, _sum: { allocated_qty: true } }))._sum.allocated_qty?.toNumber();
+    /** The PO date rule: a draft with a WO of January 2076 is dated in that month. A move checks it; a whole-draft change does not. */
+    const seedMoveScene = async () => {
+        const scene = await seedScene();
+        await prisma.purchaseOrder.update({ where: { id: scene.poId }, data: { po_date: new Date(Date.UTC(YEAR, 0, 1)) } });
+        return scene;
+    };
+    const draftCount = () => prisma.purchaseOrder.count({ where: { supplier: { code: { startsWith: "SCR-S-" } } } });
+
+    test("AB5: the same save twice in parallel, and once more later, moves once; each answer is the first result", async () => {
+        const scene = await seedMoveScene();
+        const body = partBody(scene, 4000);
+
+        const outcomes = await Promise.all([settle(change(scene, body)), settle(change(scene, body))]);
+        const later = await settle(change(scene, body));
+
+        expect(outcomes.map((outcome) => outcome.error)).toEqual([null, null]);
+        expect(outcomes.map((outcome) => outcome.value!.replayed).sort()).toEqual([false, true]);
+        expect(later.value).toMatchObject({ replayed: true, target: { slug: outcomes[0]!.value!.target!.slug } });
+        expect(await draftCount()).toBe(2);
+        expect((await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { slug: scene.lineSlug } })).ordered_qty.toNumber()).toBe(6000);
+        expect(await woTotal(scene.woId)).toBe(10_000);
+    });
+
+    test("AB6: two buyers each move 6,000 of one 10,000 line: one success, the other gets 409, and the WO total stays", async () => {
+        const scene = await seedMoveScene();
+
+        const outcomes = await Promise.all([settle(change(scene, partBody(scene, 6000))), settle(change(scene, partBody(scene, 6000)))]);
+
+        expect(outcomes.filter((outcome) => outcome.error === null)).toHaveLength(1);
+        expect(outcomes.find((outcome) => outcome.error !== null)!.error).toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" });
+        expect(await draftCount()).toBe(2);
+        expect((await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { slug: scene.lineSlug } })).ordered_qty.toNumber()).toBe(4000);
+        expect(await woTotal(scene.woId)).toBe(10_000);
+    });
+
+    test("the path comes from the locked quantities: a save that waits while the line shrinks answers 409, never a whole-draft change", async () => {
+        const scene = await seedScene();
+        const holder = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${scene.poId} FOR UPDATE`;
+            await tx.purchaseOrder.update({ where: { id: scene.poId }, data: { version: 2 } });
+        });
+
+        const pending = settle(change(scene, partBody(scene, 10_000)));
+        await waitForLockWaiters(1);
+        await holder.release();
+
+        expect((await pending).error).toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" });
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: scene.poId } })).supplier_id).toBe(scene.heliconia.id);
     });
 });

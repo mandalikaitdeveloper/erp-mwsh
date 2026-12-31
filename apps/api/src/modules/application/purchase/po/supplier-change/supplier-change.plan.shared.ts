@@ -190,7 +190,7 @@ export const targetResultInputs = (
 
 /* ----------------------------------- the moved quantities ----------------------------------- */
 
-const ratioOf = (line: DraftLine): LineRatio | null =>
+export const ratioOf = (line: DraftLine): LineRatio | null =>
     line.item_unit_ratio_n === null || line.item_unit_ratio_d === null ? null : { n: line.item_unit_ratio_n.toNumber(), d: line.item_unit_ratio_d.toNumber() };
 
 const divideLineOf = (line: DraftLine): DivideLine => ({

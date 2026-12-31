@@ -25,8 +25,18 @@ import {
 } from "../../internal/purchase-order.shared.js";
 import { linePriority } from "../../internal/purchase-order-priority.shared.js";
 import { assertNoRefusingBlockers, partitionBlockers, poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
-import { supplierChangedNote, signOffIdsByPo, writeSupplierChangedHistory, writeUnitEvents } from "../draft-action/draft-action.history.shared.js";
-import { planJoin, recomputeDraft, writeLineJoins } from "../draft-action/draft-action.lines.shared.js";
+import { createDraftCopies, type NewDraft } from "../draft-action/draft-action.create.shared.js";
+import {
+    draftMovedNote,
+    draftSplitNote,
+    signOffIdsByPo,
+    supplierChangedNote,
+    writeDraftMovedHistory,
+    writeDraftSplitHistory,
+    writeSupplierChangedHistory,
+    writeUnitEvents,
+} from "../draft-action/draft-action.history.shared.js";
+import { planJoin, planPartMove, recomputeDraft, writeLineJoins, writePartMoves, type RecomputedDraft } from "../draft-action/draft-action.lines.shared.js";
 import { assertWorkOrderSumsUnchanged, lockDraftActionResources } from "../draft-action/draft-action.locks.shared.js";
 import { poActionRequestKey, runPoAction } from "../draft-action/draft-action.request.shared.js";
 import { assertDraftPaymentTermsMutable, assertNoActivePoLineForItem } from "../po.service.js";
@@ -48,11 +58,14 @@ import {
     planChange,
     planLineSelect,
     planTarget,
+    ratioOf,
     resolveMoves,
     targetResultInputs,
     twinOf,
+    type ChangePlan,
     type DraftLine,
     type LinkRow,
+    type PlannedMove,
     type SupplierFacts,
     type TargetFacts,
 } from "./supplier-change.plan.shared.js";
@@ -61,13 +74,14 @@ import {
 // BR21; plan N5, N6; docs/modules/purchase/draft-flexibility/flow.md → Supplier change). The write runs the shared draft action
 // core: the key row, the lock steps 1–7, the checks, the writes, the history row, the unit events, and the WO sum guard.
 // A change of a part of the lines (BR2) is the line move: the lines go to a new draft of the new supplier or to a compatible draft
-// that the user picks (BR7, BR22, BR24). The move of every line is the whole-draft change (BR1).
+// that the user picks (BR7, BR22, BR24). The move of every line is the whole-draft change (BR1). A request with `lines` moves a
+// quantity per line, also with the current supplier (docs/modules/purchase/draft-move-panel/flow.md).
 
 type Db = Prisma.TransactionClient;
 type SupplierOptionsQuery = z.output<typeof QuerySupplierOptionsSchema>;
 type StoredResult = Omit<ResponseSupplierChangeDTO, "replayed">;
 /** What the activity log text needs and the stored result lacks; set inside the action transaction. A replay leaves it empty. */
-type LogFacts = { oldSupplierSlug: string | null; movedLineCount: number };
+type LogFacts = { oldSupplierSlug: string | null; movedLineCount: number; keepsSupplier: boolean };
 export type SupplierChangeLogFacts = LogFacts;
 
 const NOT_DRAFT_MESSAGE = "Hanya draft yang dapat diganti";
@@ -332,29 +346,42 @@ export const previewSupplierChange = async (slug: string, body: RequestSupplierC
 
 /* ------------------------------------ write ------------------------------------ */
 
-/** BR17, D12: the whole-draft change inside the action transaction, after the key row. Returns the first result. */
-const applyWholeDraftChange = async (
-    tx: Db,
-    slug: string,
-    body: RequestSupplierChangeDTO,
-    note: string,
-    actor: RequestUser,
-    actorEmail: string,
-    facts: LogFacts,
-): Promise<StoredResult> => {
+const totalsOf = (row: { subtotal_amount: Prisma.Decimal; total_amount: Prisma.Decimal; supplier_payable_amount: Prisma.Decimal }) =>
+    ({ subtotal_amount: row.subtotal_amount, total_amount: row.total_amount, supplier_payable_amount: row.supplier_payable_amount });
+const recomputedTotals = ({ totals }: RecomputedDraft) =>
+    ({ subtotal_amount: totals.subtotalAmount, total_amount: totals.totalAmount, supplier_payable_amount: totals.supplierPayableAmount });
+
+/**
+ * The start of every write, after the key row: the lock steps 1–7, the permission of both categories, and the moves from the
+ * locked lines. The destination draft joins the lock set when the request may use it: its row, its items, and the WOs of its allocations (N6).
+ */
+const lockChange = async (tx: Db, slug: string, body: RequestSupplierChangeDTO, withTarget: boolean, actor: RequestUser, facts: LogFacts) => {
+    const request = withTarget && body.target?.kind === "EXISTING" ? body.target : null;
+    if (request?.slug === slug) throw fieldError("target", SAME_DRAFT_MESSAGE);
     // The id of the new supplier is read without a lock; the lock step 3 takes the row and the checks read the locked row.
     const supplierRef = await tx.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { id: true } });
     if (!supplierRef) throw new NotFoundError("Supplier tidak ditemukan");
-
+    // S05 (AB4): as in the preview, a destination of a category without the `:write` key is as good as missing. The lock step would say 403.
+    if (request) {
+        const owner = await tx.purchaseOrder.findUnique({ where: { slug: request.slug }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
+        if (!owner || !purchaseOrderCategoriesForAction(actor, "write").includes(derivePurchaseOrderCategory(owner.supplier))) throw new NotFoundError("Purchase Order tujuan tidak ditemukan");
+    }
     const locked = await lockDraftActionResources(tx, {
-        actor, drafts: [{ slug, expectedVersion: body.expected_version }], extraSupplierIds: [supplierRef.id],
+        actor,
+        drafts: [{ slug, expectedVersion: body.expected_version }, ...(request ? [{ slug: request.slug, expectedVersion: request.expected_version }] : [])],
+        extraSupplierIds: [supplierRef.id],
     });
-    const po = locked.purchaseOrders[0];
+    const po = locked.purchaseOrders.find((row) => row.slug === slug);
+    const targetPo = request ? locked.purchaseOrders.find((row) => row.slug === request.slug) : undefined;
     const newLocked = locked.suppliers.find((row) => row.id === supplierRef.id);
-    if (!po || !newLocked) throw new NotFoundError("Purchase Order tidak ditemukan");
+    if (!po || !newLocked || (request && !targetPo)) throw new NotFoundError("Purchase Order tidak ditemukan");
     // BR6: `:write` of the new category too. The category is stable: the shared SUPPLIER_CATEGORY lock is held.
     assertPurchaseOrderPermission(actor, newLocked, "write");
-    if (newLocked.id === po.supplier_id) throw fieldError("supplier_slug", SAME_SUPPLIER_MESSAGE);
+    const keepsSupplier = newLocked.id === po.supplier_id;
+    // draft-move-panel BR5: only a request with a quantity per line may keep the supplier.
+    if (keepsSupplier && body.lines === undefined) throw fieldError("supplier_slug", SAME_SUPPLIER_MESSAGE);
+    // BR11, AB7: the note of a supplier change is required. A move with the current supplier may have none.
+    const note = keepsSupplier ? body.note.trim() : assertNote(body.note);
     await assertDraftPaymentTermsMutable(tx, po.id);
 
     const names = new Map((await tx.supplier.findMany({ where: { id: { in: [po.supplier_id, newLocked.id] } }, select: { id: true, slug: true, name: true } })).map((row) => [row.id, row] as const));
@@ -362,46 +389,54 @@ const applyWholeDraftChange = async (
     const oldName = names.get(po.supplier_id);
     const newName = names.get(newLocked.id);
     if (!oldLocked || !oldName || !newName) throw new NotFoundError("Supplier tidak ditemukan");
-    const newSupplier: SupplierFacts = { ...newLocked, name: newName.name };
+    const supplier: SupplierFacts = { ...newLocked, name: newName.name };
     facts.oldSupplierSlug = oldName.slug;
+    facts.keepsSupplier = keepsSupplier;
 
     const lines = await loadLines(tx, po.id);
-    const resolved = resolveMoves(body, lines, false);
-    // The write chooses its path before the locks; a draft whose lines changed in between is stale.
-    if (resolved.kind !== "WHOLE") throw staleVersion(po.slug);
-    const plan = planChange({
-        draft: { slug: po.slug, label: po.po_number ?? po.slug, currency: po.currency, po_date: po.po_date }, lines, resolved, supplier: newSupplier, keepsSupplier: false,
-        links: await loadLinks(tx, newSupplier.id, lines), target: null, byQuantity: false,
-    });
-    // BR5, BR20: every refusing cause at once; a warning never refuses.
-    const { blockers } = partitionBlockers(plan.rows);
-    if (blockers.length > 0) assertNoRefusingBlockers(blockers, refusalMessage(blockers));
-    const { rate, date } = await resolveRate(tx, po, newSupplier.currency);
+    return {
+        locked, po, targetPo, supplier, oldName, note, keepsSupplier, lines, resolved: resolveMoves(body, lines, keepsSupplier), byQuantity: body.lines !== undefined,
+        historySupplier: {
+            before: { id: oldName.id, slug: oldName.slug, name: oldName.name, category: derivePurchaseOrderCategory(oldLocked) },
+            after: { id: newName.id, slug: newName.slug, name: newName.name, category: derivePurchaseOrderCategory(newLocked) },
+        },
+    };
+};
+type LockedChange = Awaited<ReturnType<typeof lockChange>>;
 
-    // BR1: the draft keeps its slug, lines, allocations, and history; supplier, currency, and rate follow the new supplier.
+/** The plan under the locks. BR5, BR20: every refusing cause at once; a warning never refuses. */
+const planLockedChange = async (tx: Db, change: LockedChange, target: TargetFacts | null): Promise<ChangePlan> => {
+    const { po, lines, resolved, supplier, keepsSupplier, byQuantity } = change;
+    const plan = planChange({
+        draft: { slug: po.slug, label: po.po_number ?? po.slug, currency: po.currency, po_date: po.po_date }, lines, resolved, supplier, keepsSupplier,
+        links: await loadLinks(tx, supplier.id, resolved.moves.map((move) => move.part)), target, byQuantity,
+    });
+    const { blockers } = partitionBlockers(plan.rows);
+    if (blockers.length > 0) assertNoRefusingBlockers(blockers, refusalMessage(blockers) ?? plan.message);
+    return plan;
+};
+
+/** BR1, BR8: the whole-draft change. The draft keeps its slug, lines, allocations, and history; supplier, currency, and rate follow the new supplier. */
+const applyWholeDraftChange = async (tx: Db, change: LockedChange, actorEmail: string, facts: LogFacts): Promise<StoredResult> => {
+    const { locked, po, supplier, oldName, note, lines, historySupplier } = change;
+    const plan = await planLockedChange(tx, change, null);
+    const { rate, date } = await resolveRate(tx, po, supplier.currency);
     await tx.purchaseOrder.update({
         where: { id: po.id },
-        data: { supplier_id: newSupplier.id, currency: newSupplier.currency, exchange_rate: rate, exchange_rate_date: date },
+        data: { supplier_id: supplier.id, currency: supplier.currency, exchange_rate: rate, exchange_rate_date: date },
     });
     const recomputed = await recomputeDraft(tx, { poId: po.id, actorEmail, linePrices: plan.prices });
 
     await writeSupplierChangedHistory(tx, {
-        poId: po.id, actorEmail, reason: note, version: { before: po.version, after: recomputed.version },
-        supplier: {
-            before: { id: oldName.id, slug: oldName.slug, name: oldName.name, category: derivePurchaseOrderCategory(oldLocked) },
-            after: { id: newName.id, slug: newName.slug, name: newName.name, category: derivePurchaseOrderCategory(newLocked) },
-        },
-        currency: { before: po.currency, after: newSupplier.currency },
+        poId: po.id, actorEmail, reason: note, version: { before: po.version, after: recomputed.version }, supplier: historySupplier,
+        currency: { before: po.currency, after: supplier.currency },
         lines: lines.map((line) => ({ slug: line.slug, unit_price_before: line.unit_price, unit_price_after: plan.prices.get(line.slug) ?? ZERO })),
-        totals: {
-            before: { subtotal_amount: po.subtotal_amount, total_amount: po.total_amount, supplier_payable_amount: po.supplier_payable_amount },
-            after: { subtotal_amount: recomputed.totals.subtotalAmount, total_amount: recomputed.totals.totalAmount, supplier_payable_amount: recomputed.totals.supplierPayableAmount },
-        },
+        totals: { before: totalsOf(po), after: recomputedTotals(recomputed) },
     });
     // BR16: one event per unit of the allocations; a manual draft has none.
     const signOffIds = (await signOffIdsByPo(tx, [po.id])).get(po.id) ?? [];
     await writeUnitEvents(tx, actorEmail, [{
-        eventType: "DRAFT_PO_SUPPLIER_CHANGED", signOffIds, poSlug: po.slug, poNumber: po.po_number, supplierName: newName.name, note: supplierChangedNote(oldName.name),
+        eventType: "DRAFT_PO_SUPPLIER_CHANGED", signOffIds, poSlug: po.slug, poNumber: po.po_number, supplierName: supplier.name, note: supplierChangedNote(oldName.name),
     }]);
     await assertWorkOrderSumsUnchanged(tx, locked.workOrderSums);
     facts.movedLineCount = lines.length;
@@ -409,9 +444,6 @@ const applyWholeDraftChange = async (
 };
 
 /* ---------------------------------- line move ---------------------------------- */
-
-const totalsOf = (row: { subtotal_amount: Prisma.Decimal; total_amount: Prisma.Decimal; supplier_payable_amount: Prisma.Decimal }) =>
-    ({ subtotal_amount: row.subtotal_amount, total_amount: row.total_amount, supplier_payable_amount: row.supplier_payable_amount });
 
 /** BR19 (S4-1 BR11): a refusal of the one-active-PO rule is the cause `ONE_ACTIVE_PO_PER_MONTH` with the text of the rule. */
 const assertOneActivePoPerMonth = async (tx: Db, itemIds: readonly string[], poDate: Date, targetId: string): Promise<void> => {
@@ -467,155 +499,182 @@ const assertResultPoDates = async (tx: Db, drafts: ReadonlyArray<{ id: string; l
 };
 
 /**
- * BR2, BR12: moves a part of the lines to a new draft or to a compatible draft of the new supplier. The moved lines keep their
- * slugs, quantities, allocations (with sign-off and Priority), and notes; a line that meets a twin joins it (BR24). The origin and the
- * target each get a `SUPPLIER_CHANGED` row. The caller holds the key row of the action transaction.
+ * The new destination of a move (draft-move-panel flow.md → New destination draft). With the current supplier it is a copy of the
+ * origin header with its charges, as in a split. With another supplier it copies the header except supplier, currency, rate, and charges.
  */
-const applyLineMove = async (
-    tx: Db,
-    slug: string,
-    body: RequestSupplierChangeDTO,
-    note: string,
-    actor: RequestUser,
-    actorEmail: string,
-    facts: LogFacts,
-): Promise<StoredResult> => {
-    const request = body.target ?? { kind: "NEW" as const };
-    if (request.kind === "EXISTING" && request.slug === slug) throw fieldError("target", SAME_DRAFT_MESSAGE);
-    const supplierRef = await tx.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { id: true } });
-    if (!supplierRef) throw new NotFoundError("Supplier tidak ditemukan");
-
-    // The target draft joins the lock set: its row, its items, and the WOs of its allocations (N6).
-    const locked = await lockDraftActionResources(tx, {
-        actor,
-        drafts: [{ slug, expectedVersion: body.expected_version }, ...(request.kind === "EXISTING" ? [{ slug: request.slug, expectedVersion: request.expected_version }] : [])],
-        extraSupplierIds: [supplierRef.id],
+const createDestination = async (tx: Db, change: LockedChange, actorEmail: string): Promise<NewDraft> => {
+    const { po, supplier } = change;
+    const draft: NewDraft = { id: randomUUID(), slug: makeSlug("po") };
+    if (change.keepsSupplier) {
+        await createDraftCopies(tx, po, [draft], actorEmail);
+        return draft;
+    }
+    const { rate, date } = await resolveRate(tx, po, supplier.currency);
+    const header = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, vat_exempt: true } });
+    await tx.purchaseOrder.create({
+        data: {
+            id: draft.id, slug: draft.slug, supplier_id: supplier.id, destination_warehouse_id: po.destination_warehouse_id, source: "MANUAL", status: "DRAFT",
+            currency: supplier.currency, exchange_rate: rate, exchange_rate_date: date, version: 1, po_date: po.po_date, expected_delivery_date: po.expected_delivery_date,
+            notes: po.notes, total_amount: 0, total_amount_idr: 0, subtotal_amount: 0, subtotal_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+            no_additional_charges: header.no_additional_charges, vat_exempt: header.vat_exempt, created_by: actorEmail, updated_by: actorEmail,
+        },
     });
-    const po = locked.purchaseOrders.find((row) => row.slug === slug);
-    const targetPo = request.kind === "EXISTING" ? locked.purchaseOrders.find((row) => row.slug === request.slug) : undefined;
-    const newLocked = locked.suppliers.find((row) => row.id === supplierRef.id);
-    if (!po || !newLocked || (request.kind === "EXISTING" && !targetPo)) throw new NotFoundError("Purchase Order tidak ditemukan");
-    assertPurchaseOrderPermission(actor, newLocked, "write");
-    if (newLocked.id === po.supplier_id) throw fieldError("supplier_slug", SAME_SUPPLIER_MESSAGE);
-    await assertDraftPaymentTermsMutable(tx, po.id);
+    // The terms keep their percents and due dates; the amounts follow in `recomputeDraft`.
+    const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+    if (terms.length > 0) {
+        await tx.purchaseOrderPaymentTerm.createMany({
+            data: terms.map((term) => ({ slug: makeSlug("pot"), po_id: draft.id, percent_of_total: term.percent_of_total, due_date: term.due_date, amount: 0, amount_idr: 0, sort_order: term.sort_order })),
+        });
+    }
+    return draft;
+};
 
-    const names = new Map((await tx.supplier.findMany({ where: { id: { in: [po.supplier_id, newLocked.id] } }, select: { id: true, slug: true, name: true } })).map((row) => [row.id, row] as const));
-    const oldLocked = locked.suppliers.find((row) => row.id === po.supplier_id);
-    const oldName = names.get(po.supplier_id);
-    const newName = names.get(newLocked.id);
-    if (!oldLocked || !oldName || !newName) throw new NotFoundError("Supplier tidak ditemukan");
-    const newSupplier: SupplierFacts = { ...newLocked, name: newName.name };
-    facts.oldSupplierSlug = oldName.slug;
+/** A move as it lands: the slug of its line on the destination, and the line that it joins there. */
+type LandedMove = PlannedMove & { slug: string; twin: DraftLine | undefined };
 
-    const allLines = await loadLines(tx, po.id);
-    const resolved = resolveMoves(body, allLines, false);
-    if (resolved.kind !== "MOVE") throw staleVersion(po.slug);
-    const moved = resolved.moves.map((move) => move.part);
+/** Writes the lines: whole lines move or join their twin; a part leaves its line for a new line or for the twin (flow.md → Writes of one line). */
+const writeMoves = async (tx: Db, landed: readonly LandedMove[], target: TargetFacts | null, targetId: string, actorEmail: string): Promise<void> => {
+    await moveAndJoinLines(tx, landed.filter((move) => move.rest === null).map((move) => move.line), target, targetId, actorEmail);
+    await writePartMoves(tx, {
+        toPoId: targetId, actorEmail,
+        moves: landed.filter((move) => move.rest !== null)
+            .map(({ line, part, slug, twin }) => ({ lineId: line.id, newSlug: slug, plan: planPartMove(line, ratioOf(line), part.ordered_qty, twin ?? null) })),
+    });
+};
+
+/**
+ * BR19, BR13: a non-MANUAL destination keeps the one-active-PO rule; a line with a Recommendation allocation is outside it (BR26). A
+ * destination that was MANUAL, or is new, meets the rule now for all its lines. Any other destination met it before for its own lines.
+ */
+const assertDestinationItems = async (tx: Db, landed: readonly LandedMove[], destination: { id: string; poDate: Date; wasUnderRule: boolean }): Promise<void> => {
+    const rows = await tx.purchaseOrderItem.findMany({
+        where: { po_id: destination.id, item_id: { not: null }, allocations: { none: { recommendation_sign_off_id: { not: null } } } }, select: { item_id: true },
+    });
+    const movedIds = new Set(landed.map((move) => move.line.item_id));
+    const itemIds = rows.flatMap((row) => (row.item_id !== null && (!destination.wasUnderRule || movedIds.has(row.item_id)) ? [row.item_id] : []));
+    await assertOneActivePoPerMonth(tx, itemIds, destination.poDate, destination.id);
+};
+
+type MoveResult = { slug: string; id: string; poNumber: string | null; after: RecomputedDraft };
+
+/** The history rows of both drafts (flow.md → History rows and unit events). */
+const writeMoveHistory = async (tx: Db, change: LockedChange, landed: readonly LandedMove[], prices: ReadonlyMap<string, Prisma.Decimal>, originAfter: RecomputedDraft, destination: MoveResult, actorEmail: string): Promise<void> => {
+    const { po, targetPo, supplier, note, historySupplier } = change;
+    const priceOf = (line: DraftLine): Prisma.Decimal => prices.get(line.slug) ?? ZERO;
+    const originVersion = { before: po.version, after: originAfter.version };
+    if (change.keepsSupplier) {
+        const origin = {
+            poId: po.id, slug: po.slug, version: originVersion,
+            lines: landed.map(({ line, rest }) => ({ slug: line.slug, ordered_qty_before: line.ordered_qty, ordered_qty_after: rest?.ordered_qty ?? ZERO })),
+        };
+        if (targetPo) {
+            await writeDraftMovedHistory(tx, {
+                actorEmail, reason: note, origin,
+                destination: {
+                    poId: destination.id, slug: destination.slug, version: { before: targetPo.version, after: destination.after.version },
+                    lines: landed.map(({ line, part, slug, twin }) => ({
+                        slug, ordered_qty_before: twin?.ordered_qty ?? null, ordered_qty_after: part.ordered_qty.plus(twin?.ordered_qty ?? ZERO), unit_price: priceOf(line), origin_slug: line.slug,
+                    })),
+                },
+            });
+            return;
+        }
+        await writeDraftSplitHistory(tx, {
+            actorEmail, reason: note, origin: { ...origin, splitTo: [{ slug: destination.slug }] },
+            created: [{
+                poId: destination.id, version: destination.after.version, splitFrom: { slug: po.slug, po_label: po.po_number ?? po.slug },
+                lines: landed.map(({ line, part, slug }) => ({ slug, ordered_qty: part.ordered_qty, unit_price: priceOf(line), origin_slug: line.slug })),
+            }],
+        });
+        return;
+    }
+    // The rows name each line by its origin slug; `moved_lines` holds the moved quantity.
+    const movedLines = landed.map(({ line, part }) => ({ line_slug: line.slug, item_name: line.rm_name_snapshot, ordered_qty: part.ordered_qty }));
+    await writeSupplierChangedHistory(tx, {
+        poId: po.id, actorEmail, reason: note, version: originVersion, supplier: historySupplier,
+        currency: { before: po.currency, after: po.currency },
+        lines: landed.map(({ line }) => ({ slug: line.slug, unit_price_before: line.unit_price, unit_price_after: null })),
+        totals: { before: totalsOf(po), after: recomputedTotals(originAfter) },
+        moved: { lines: movedLines, to: destination.slug, from: null },
+    });
+    await writeSupplierChangedHistory(tx, {
+        poId: destination.id, actorEmail, reason: note, version: { before: targetPo?.version ?? 0, after: destination.after.version }, supplier: historySupplier,
+        currency: { before: po.currency, after: supplier.currency },
+        lines: landed.map(({ line }) => ({ slug: line.slug, unit_price_before: line.unit_price, unit_price_after: priceOf(line) })),
+        totals: { before: targetPo ? totalsOf(targetPo) : { subtotal_amount: ZERO, total_amount: ZERO, supplier_payable_amount: ZERO }, after: recomputedTotals(destination.after) },
+        moved: { lines: movedLines, to: null, from: po.slug },
+    });
+};
+
+/** BR16: one event per unit of the moved allocations; a new draft adds DRAFT_PO_CREATED. */
+const writeMoveEvents = async (tx: Db, change: LockedChange, landed: readonly LandedMove[], destination: MoveResult, actorEmail: string): Promise<void> => {
+    const { po, targetPo, supplier } = change;
+    const signOffIds = [...new Set(landed.flatMap(({ part }) => part.allocations.flatMap((allocation) => (isRecommendation(allocation) ? [allocation.recommendation_sign_off_id as string] : []))))];
+    const onDestination = { signOffIds, poSlug: destination.slug, poNumber: destination.poNumber, supplierName: supplier.name };
+    await writeUnitEvents(tx, actorEmail, [
+        change.keepsSupplier
+            ? { eventType: "DRAFT_PO_SPLIT", signOffIds, poSlug: po.slug, poNumber: po.po_number, supplierName: supplier.name, note: targetPo ? draftMovedNote(destination.slug) : draftSplitNote(1) }
+            : { ...onDestination, eventType: "DRAFT_PO_SUPPLIER_CHANGED", note: supplierChangedNote(change.oldName.name) },
+        ...(targetPo ? [] : [{ ...onDestination, eventType: "DRAFT_PO_CREATED" as const, note: null }]),
+    ]);
+};
+
+/**
+ * BR2, BR4, BR12: moves lines, or a part of their quantity, to a new draft or to a compatible draft of the chosen supplier. The
+ * allocations keep their sign-off and Priority; a line that meets a twin joins it (BR24). The origin and the destination each get a history row.
+ */
+const applyMove = async (tx: Db, change: LockedChange, actorEmail: string, facts: LogFacts): Promise<StoredResult> => {
+    const { locked, po, targetPo, resolved, lines } = change;
     const target: TargetFacts | null = targetPo
         ? {
             id: targetPo.id, slug: targetPo.slug, label: targetPo.po_number ?? targetPo.slug, version: targetPo.version, status: targetPo.status, supplier_id: targetPo.supplier_id,
-            supplier_category: locked.suppliers.find((row) => row.id === targetPo.supplier_id) ?? newLocked,
+            supplier_category: { source: targetPo.supplier_source, is_fragrance: targetPo.supplier_is_fragrance },
             currency: targetPo.currency, po_date: targetPo.po_date, exchange_rate: targetPo.exchange_rate, total_amount: targetPo.total_amount,
             hasPaidTerm: (await tx.purchaseOrderPaymentTerm.findFirst({ where: { po_id: targetPo.id, status: "PAID" }, select: { id: true } })) !== null,
             lines: await loadLines(tx, targetPo.id),
         }
         : null;
     // AB8 answers 409 at once; every other cause of BR5, BR7, and BR22 refuses together (BR20).
-    if (target) assertNoAllocationMix(moved, target.lines);
-    const plan = planChange({
-        draft: { slug: po.slug, label: po.po_number ?? po.slug, currency: po.currency, po_date: po.po_date }, lines: allLines, resolved, supplier: newSupplier, keepsSupplier: false,
-        links: await loadLinks(tx, newSupplier.id, moved), target, byQuantity: false,
+    if (target) assertNoAllocationMix(resolved.moves.map((move) => move.part), target.lines);
+    const plan = await planLockedChange(tx, change, target);
+    const landed: LandedMove[] = resolved.moves.map((move) => {
+        const twin = twinOf(move.line, target?.lines ?? []);
+        return { ...move, twin, slug: twin?.slug ?? (move.rest === null ? move.line.slug : makeSlug("poi")) };
     });
-    const { blockers } = partitionBlockers(plan.rows);
-    if (blockers.length > 0) assertNoRefusingBlockers(blockers, refusalMessage(blockers) ?? plan.message);
 
-    // The target: a new draft copies the origin header except supplier, currency, rate, and charges (flow.md → Supplier change).
-    let targetId: string;
-    let targetSlug: string;
-    if (target) {
-        targetId = target.id;
-        targetSlug = target.slug;
-    } else {
-        const { rate, date } = await resolveRate(tx, po, newSupplier.currency);
-        const header = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, vat_exempt: true } });
-        targetId = randomUUID();
-        targetSlug = makeSlug("po");
-        await tx.purchaseOrder.create({
-            data: {
-                id: targetId, slug: targetSlug, supplier_id: newSupplier.id, destination_warehouse_id: po.destination_warehouse_id, source: "MANUAL", status: "DRAFT",
-                currency: newSupplier.currency, exchange_rate: rate, exchange_rate_date: date, version: 1, po_date: po.po_date, expected_delivery_date: po.expected_delivery_date,
-                notes: po.notes, total_amount: 0, total_amount_idr: 0, subtotal_amount: 0, subtotal_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
-                no_additional_charges: header.no_additional_charges, vat_exempt: header.vat_exempt, created_by: actorEmail, updated_by: actorEmail,
-            },
-        });
-        // The terms keep their percents and due dates; the amounts follow in `recomputeDraft`.
-        const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
-        if (terms.length > 0) {
-            await tx.purchaseOrderPaymentTerm.createMany({
-                data: terms.map((term) => ({ slug: makeSlug("pot"), po_id: targetId, percent_of_total: term.percent_of_total, due_date: term.due_date, amount: 0, amount_idr: 0, sort_order: term.sort_order })),
-            });
-        }
-    }
-
-    // The lines move with their allocations; a line with a twin joins it, and the line of the target survives (BR24).
-    await moveAndJoinLines(tx, moved, target, targetId, actorEmail);
+    const destination: NewDraft = target ?? await createDestination(tx, change, actorEmail);
+    await writeMoves(tx, landed, target, destination.id, actorEmail);
     const originAfter = await recomputeDraft(tx, { poId: po.id, actorEmail });
-    // A new draft starts at version 1 (PU1) and keeps it: one write per row.
-    const targetAfter = await recomputeDraft(tx, { poId: targetId, actorEmail, linePrices: plan.prices, bumpVersion: target !== null });
+    // A new draft starts at version 1 (PU1) and keeps it: one write per row. A line that joined a twin keeps the price of the twin.
+    const linePrices = new Map(landed.map(({ line, slug }) => [slug, plan.prices.get(line.slug) ?? ZERO] as const));
+    const targetAfter = await recomputeDraft(tx, { poId: destination.id, actorEmail, linePrices, bumpVersion: target !== null });
 
     // BR19: the PO date rule of the origin and of the target, before the other save rules (as in `po.service.ts`).
+    const poDate = targetPo?.po_date ?? po.po_date;
     await assertResultPoDates(tx, [
         { id: po.id, label: po.po_number ?? po.slug, poDate: po.po_date },
-        { id: targetId, label: targetPo ? (targetPo.po_number ?? targetPo.slug) : NEW_DRAFT_LABEL, poDate: targetPo ? targetPo.po_date : po.po_date },
+        { id: destination.id, label: target?.label ?? NEW_DRAFT_LABEL, poDate },
     ]);
-    // BR19: a non-MANUAL target keeps the one-active-PO rule; a line with a Recommendation allocation is outside it (BR26).
     if (targetAfter.source !== "MANUAL") {
-        const itemIds = moved.flatMap((line) => (line.item_id !== null && !line.allocations.some(isRecommendation) ? [line.item_id] : []));
-        await assertOneActivePoPerMonth(tx, itemIds, po.po_date, targetId);
+        await assertDestinationItems(tx, landed, { id: destination.id, poDate, wasUnderRule: targetPo !== undefined && targetPo.source !== "MANUAL" });
     }
 
-    const supplier = {
-        before: { id: oldName.id, slug: oldName.slug, name: oldName.name, category: derivePurchaseOrderCategory(oldLocked) },
-        after: { id: newName.id, slug: newName.slug, name: newName.name, category: derivePurchaseOrderCategory(newLocked) },
-    };
-    const movedLines = moved.map((line) => ({ line_slug: line.slug, item_name: line.rm_name_snapshot, ordered_qty: line.ordered_qty }));
-    await writeSupplierChangedHistory(tx, {
-        poId: po.id, actorEmail, reason: note, version: { before: po.version, after: originAfter.version }, supplier,
-        currency: { before: po.currency, after: po.currency },
-        lines: moved.map((line) => ({ slug: line.slug, unit_price_before: line.unit_price, unit_price_after: null })),
-        totals: { before: totalsOf(po), after: { subtotal_amount: originAfter.totals.subtotalAmount, total_amount: originAfter.totals.totalAmount, supplier_payable_amount: originAfter.totals.supplierPayableAmount } },
-        moved: { lines: movedLines, to: targetSlug, from: null },
-    });
-    await writeSupplierChangedHistory(tx, {
-        poId: targetId, actorEmail, reason: note, version: { before: targetPo?.version ?? 0, after: targetAfter.version }, supplier,
-        currency: { before: po.currency, after: newSupplier.currency },
-        lines: moved.map((line) => ({ slug: line.slug, unit_price_before: line.unit_price, unit_price_after: plan.prices.get(line.slug) ?? ZERO })),
-        totals: {
-            before: targetPo ? totalsOf(targetPo) : { subtotal_amount: ZERO, total_amount: ZERO, supplier_payable_amount: ZERO },
-            after: { subtotal_amount: targetAfter.totals.subtotalAmount, total_amount: targetAfter.totals.totalAmount, supplier_payable_amount: targetAfter.totals.supplierPayableAmount },
-        },
-        moved: { lines: movedLines, to: null, from: po.slug },
-    });
-    // BR16: one event per unit of the moved allocations, on the draft that now holds them; a new draft adds DRAFT_PO_CREATED.
-    const signOffIds = [...new Set(moved.flatMap((line) => line.allocations.flatMap((allocation) => (allocation.recommendation_sign_off_id === null ? [] : [allocation.recommendation_sign_off_id]))))];
-    const copy = { signOffIds, poSlug: targetSlug, poNumber: targetPo?.po_number ?? null, supplierName: newName.name };
-    await writeUnitEvents(tx, actorEmail, [
-        { ...copy, eventType: "DRAFT_PO_SUPPLIER_CHANGED", note: supplierChangedNote(oldName.name) },
-        ...(target ? [] : [{ ...copy, eventType: "DRAFT_PO_CREATED" as const, note: null }]),
-    ]);
+    const result: MoveResult = { ...destination, poNumber: targetPo?.po_number ?? null, after: targetAfter };
+    await writeMoveHistory(tx, change, landed, plan.prices, originAfter, result, actorEmail);
+    await writeMoveEvents(tx, change, landed, result, actorEmail);
     await assertWorkOrderSumsUnchanged(tx, locked.workOrderSums);
-    facts.movedLineCount = moved.length;
+    facts.movedLineCount = landed.length;
     return {
-        origin: { slug: po.slug, version: originAfter.version, line_count: allLines.length - moved.length },
-        target: { slug: targetSlug, version: targetAfter.version, created: target === null },
+        origin: { slug: po.slug, version: originAfter.version, line_count: originLinesAfter(lines, resolved).length },
+        target: { slug: destination.slug, version: targetAfter.version, created: target === null },
     };
 };
 
 const StoredResultSchema = ResponseSupplierChangeSchema.omit({ replayed: true });
 
 /**
- * BR1: changes the supplier of the whole draft. The key lookup comes first and a replay returns the first result (BR18, S11).
- * The caller writes the activity log after the commit, only when `replayed` is false.
+ * BR1, BR2, draft-move-panel BR4: changes the supplier of the draft, or moves lines to another draft. The key lookup comes first and
+ * a replay returns the first result (BR18, S11). The caller writes the activity log after the commit, only when `replayed` is false.
  */
 export const changeSupplierLogged = async (
     slug: string,
@@ -623,17 +682,25 @@ export const changeSupplierLogged = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<{ result: ResponseSupplierChangeDTO; facts: SupplierChangeLogFacts }> => {
-    const facts: LogFacts = { oldSupplierSlug: null, movedLineCount: 0 };
-    const note = assertNote(body.note);
+    const facts: LogFacts = { oldSupplierSlug: null, movedLineCount: 0, keepsSupplier: false };
+    // A request without `lines` always changes the supplier, so its note is checked before the transaction.
+    if (body.lines === undefined) assertNote(body.note);
     const request = poActionRequestKey({ action: "supplier-change", actorId: actor.id, idempotencyKey: body.idempotency_key, request: body });
     const outcome = await runPoAction<StoredResult>(prisma, {
         request,
         parse: (stored) => StoredResultSchema.parse(stored),
         run: async (tx) => {
-            // The path comes first: a request that names every line is the whole-draft change (BR1). The lock step checks again.
+            if (body.lines !== undefined) {
+                // The path comes from the locked quantities, not from the ones before the lock (N4).
+                const change = await lockChange(tx, slug, body, true, actor, facts);
+                return change.resolved.kind === "WHOLE" ? applyWholeDraftChange(tx, change, actorEmail, facts) : applyMove(tx, change, actorEmail, facts);
+            }
+            // The path comes first: a request that names every line is the whole-draft change (BR1). A draft whose lines changed before the lock is stale.
             const lineCount = await tx.purchaseOrderItem.count({ where: { po: { slug } } });
             const whole = body.line_slugs === null || body.line_slugs === undefined || body.line_slugs.length === lineCount;
-            return whole ? applyWholeDraftChange(tx, slug, body, note, actor, actorEmail, facts) : applyLineMove(tx, slug, body, note, actor, actorEmail, facts);
+            const change = await lockChange(tx, slug, body, !whole, actor, facts);
+            if ((change.resolved.kind === "WHOLE") !== whole) throw staleVersion(slug);
+            return whole ? applyWholeDraftChange(tx, change, actorEmail, facts) : applyMove(tx, change, actorEmail, facts);
         },
     });
     return { result: { ...outcome.result, replayed: outcome.replayed }, facts };

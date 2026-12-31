@@ -248,6 +248,7 @@ export type UnitEventInput = {
 /** data.md → Unit event rows: the note texts. */
 export const supplierChangedNote = (oldSupplierName: string): string => `Dari ${oldSupplierName.slice(0, 100)}`;
 export const draftMergedNote = (mainSlug: string): string => `Digabung ke ${mainSlug.slice(0, 255)}`;
+export const draftMovedNote = (targetSlug: string): string => `Dipindah ke ${targetSlug.slice(0, 255)}`;
 export const draftSplitNote = (partCount: number): string => `Dipisah ke ${partCount} draft`;
 
 /** The distinct sign-off ids of the allocations of each draft, in one query (D09). A manual draft has no entry. */
