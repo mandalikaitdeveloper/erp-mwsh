@@ -98,7 +98,7 @@ Out of scope:
 |---|---|---|---|
 | BR1 | A PO keeps every current rule; each existing purchase test passes unchanged except import paths and removed legacy tests. | tests | implemented |
 | BR2 | The list shows only the category tabs whose `read` key the actor holds. A URL category without the key shows the 403 state through the route guard; the API keeps its empty-list answer. | route guard (FA) | implemented |
-| BR3 | The "Draf" tab lists DRAFT and PENDING_APPROVAL (`scope=draft`) per PO only; every other tab lists one status and offers "Per PO" / "Per Item". | route search | implemented |
+| BR3 | The "Draf" tab lists DRAFT and PENDING_APPROVAL (`scope=draft`) per PO only; every other tab lists one status and offers "Per PO" / "Per Item". Since PU1 and 2026-12-31: "Ordered" lists PO items only, and only "Cancelled" offers "Per PO" / "Per Item" (user decision, [plan](../../../plans/2026-12-31-po-ordered-tab-item-only.md)). | route search | implemented |
 | BR4 | An old category URL redirects to `/purchase/po` with the same category, status, and search. | route | implemented |
 | BR5 | The detail header shows at most two primary actions, chosen by status and permission; the other allowed actions are in "⋯". | component | implemented |
 | BR6 | A repeated idempotency key with a different payload returns 409 with one Indonesian message for candidates and receipt. | `src/lib` helper | implemented |

@@ -22,6 +22,13 @@ Copy the #1247 approach to the `staging` code (`git show 1941b144a8` is the refe
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| launch | T1 | claude:sonnet | 675b072b4 | Orca `worker-start` (dispatch ctx_f227f12723e6), spec /tmp/po-draft-deadline/specs/ordered-t1.md | – | – |
+| build | T1 | claude:sonnet | 675b072b4 → fa3ca9e19 | `test:logic src/test/purchase/po`; `test:ui src/test/purchase/po`; web gate | 0 | RED: 7 logic and 14 UI failures; GREEN: logic 1439 passed, UI 1623 passed, gate 8301 passed. Removed tests: only `showEstimate` ("Estimasi Selesai") and "Semua" cases (worker report §4) |
+| security | T1 | claude:sonnet | fa3ca9e19 → ceba2d215 | `check:security` | 0 | `docs/reviews/2026-12-31-po-ordered-tab-item-only-fe-security.md` |
+| accept | T1 | claude:opus | ceba2d215 | read the diff and the report | – | Accepted worker points 3 (DS-G06: the item list had one empty text) and 4 (`po-status-radio.tsx` lost its only caller) as fix 1. No lesson: found in the orchestrator check, not by a failure |
+| build | T1 fix 1 | claude:sonnet | ceba2d215 → c252d3d3e | `test:ui src/test/purchase/po`; web gate | 0 | RED: 4 new tests failed; GREEN: UI 1623 passed; filtered empty state "Tidak ada item PO yang cocok" + "Reset filter"; `po-status-radio` and its test removed |
+| security | T1 fix 1 | claude:sonnet | c252d3d3e → 15ebea51b | `check:security` | 0 | evidence `Re-review:` updated |
+| docs | T2 | claude:opus | 15ebea51b → this commit | `git diff --stat` | 0 | draft-po-management README BR2, AC20 and ui.md rows; simplify BR3 and ui.md rows; termin-tracking BR14, AC16, AC17, api.md |
 | T1 | fe | FE | ui | `apps/web/src/features/purchase/po/po-view-mode.ts`, `components/{index,po-infinite-lists,po-list-table,po-list-card}.tsx`, `apps/web/src/app/(application)/purchase/po/index.tsx`, tests under `apps/web/src/test/purchase/po/` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:logic src/test/purchase/po` and `test:ui src/test/purchase/po` (fail first) | – |
 | T2 | docs | FE (orchestrator) | docs | `docs/modules/purchase/` rows of the Ordered tab | `module-documentation` | `git diff --stat` | T1 |
 
