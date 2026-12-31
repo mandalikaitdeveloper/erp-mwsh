@@ -7,7 +7,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (tabs Selesai and Dibatalkan only; Terbuka lists items only) | any `purchase:po:<category>:read` | "+ Buat PO" (the category's draft capability bundle) | implemented |
+| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (lifecycle tabs only) | any `purchase:po:<category>:read` | "+ Buat PO" (the category's draft capability bundle) | implemented |
 | `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | next action + "⋯" menu (BR5) | implemented |
 | `/purchase/po/approvals` | Persetujuan PO | any approve key | approve, request correction | implemented (label change only) |
 | `/purchase/po/deleted-drafts` | Draf Terhapus | any read key | – | implemented (label change only) |
@@ -77,7 +77,7 @@ Kelola pesanan dan pantau penerimaan barang. @muted
 Kategori: Fragrance | Impor | Lokal @tabs
 Draf | Dipesan | Sebagian Diterima | Diterima | Dibatalkan @tabs
 Kebutuhan dari WO (only on tab Draf) @card
-Per PO / Per Item (Selesai and Dibatalkan only) @tabs
+Per PO / Per Item (lifecycle tabs only) @tabs
 Cari No. PO / supplier | Supplier | Periode | Filter
 Table (existing infinite + virtual mode) @table
 Status row inside the table: Menampilkan N dari total, Memuat..., Muat lagi (fallback) @muted
