@@ -43,9 +43,17 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| implementation | T1 | claude:claude-opus-5-6 | 617630c8a → 2a1275b71 | bun run --cwd apps/web test:ui po-list po-infinite-lists po-card-selection po-detail | 0 | Seven new cases failed before the change. The first run after it failed one selection case that held a stale element; the corrected case passed in a rerun of `po-list.test.tsx`. The full UI suite in T2 covers the rest. |
+| security | T2 | claude:claude-opus-5-6 | 2a1275b71 → 49f88461e | bun run check:security | 0 | [Security review](../reviews/2026-12-31-po-list-item-rows-fe-security.md). security-quality: PASS (10 changed files, 1 security scope(s)) |
+| verify | T2 | claude:claude-opus-5-6 | 2a1275b71 | bun run --cwd apps/web check, test:logic, test:ui in two shards | 0 | Conventions: 0 errors, 3 warnings in untouched files. Logic: 8,265 passed, 6 existing skips. UI: 8,049 passed in 533 files. |
+| verify | T2 | claude:claude-opus-5-6 | 2a1275b71 | verify-greps, check-parity --strict | 0 | No hit in 191 added lines. Parity: 0 errors. |
+| visual | T2 | claude:claude-opus-5-6 | 2a1275b71 | Local Chromium with sample rows, no API | 0 | Draft at 1280 and 1440 px, Waiting Approval at 1024 and 1280 px, Revision at 1440 px. An open row does not widen the table. The panel stays in view after a scroll of 506 px. Keyboard, several open rows, and the load error work. |
+| self-review FE | T1–T2 | claude:claude-opus-5-6 | 49f88461e | git diff origin/staging...HEAD | 0 | The change stays in the PO list components. Ordered, Cancelled, and the cards keep the dialog. |
 
 ## Record
 
 QA report: n/a — Fast frontend change.
 
-Lessons: PENDING
+Build: skipped. No route, configuration, or dependency changed.
+
+Lessons: none — no new project rule.
