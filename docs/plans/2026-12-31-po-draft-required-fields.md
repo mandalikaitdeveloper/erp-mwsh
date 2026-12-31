@@ -1,0 +1,54 @@
+# Plan: PO draft form leads the buyer to each unfilled field
+
+Date: 2026-12-31 · Branch: `bugfix/po-draft-required-fields` (flow §2.0) · Tier: Bug · Job: bugfix
+Modules: [purchase/draft-po-management](../modules/purchase/draft-po-management/README.md)
+
+## Brief
+
+- Goal: a refused "Simpan Draf" gives no feedback, and the requirement alert keeps rows that the buyer already filled.
+- Expected result (user, 2026-12-31): a filled requirement leaves the alert at once. An alert action goes to its field. A refused save shows the message and focuses the first wrong field.
+- Non-goals: the save rules stay, so a term still needs a due date. No API, contract, permission, or migration change. "Lengkapi Draf" on the read-only detail stays.
+
+## Design
+
+- Symptom 1: a term of 100% without a date blocks the save. No request, no message, no toast, no focus on the date.
+- Cause 1: `po-payment-terms-editor.tsx` passes no `error` to the date and shows none for the percent. `DatePickerForm` gives react-hook-form no ref, so it cannot focus the date. The first focus call also hits a disabled `fieldset` (`po-editor.tsx`, `pending`).
+- Sibling: `po-charges-editor.tsx` hides the errors of the charge label and value ("Label biaya wajib diisi").
+- Fix 1: show each message at its field (DS-O04). Reuse `useFocusFirstError` of QC: move it to `apps/web/src/hooks/`, because Purchase is its second user. Focus after a client refusal and after a server field error. An error without a visible field goes to the error toast.
+- Symptom 2: the alert reads `blockers` of the last save only (`po-editor.tsx`, `setBlockers`).
+- Fix 2: a pure function hides a server blocker when the form values meet it: ETA, terms (each percent and date filled, total 100%), quantity and price, WO note, and rate. Other causes wait for the server. An emptied field brings its row back. The server gate still decides at submit.
+- Effect: when no blocker is left, "Ajukan Persetujuan" becomes active before a save. It already saves first, then submits (`ui.md` → PO draft form).
+- Symptom 3: "Atur termin pembayaran" always focuses the percent of term 1 (`po-field-focus.ts:22`), also when only a date is empty. Fix 3: focus the first empty percent or date, else the percent of term 1. "Isi ETA" already focuses its field in the test.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | form | `apps/web/src/hooks/use-focus-first-error.ts` (moved from `features/qc/use.focus-first-error.ts`, with the QC import lines), `apps/web/src/features/purchase/po/components/form/{po-editor,po-payment-terms-editor,po-charges-editor}.tsx`, `apps/web/src/test/purchase/po/components/po-editor.required-fields.test.tsx`, `docs/modules/purchase/draft-po-management/ui.md` (Messages) | `frontend-forms`, `frontend-testing` | Fails first: an empty term date shows "Tanggal jatuh tempo wajib diisi" and has the focus; the same for an empty percent and an empty charge label; a server field error focuses its field; a hidden error shows a toast. `test:ui` on `purchase/po/components` and `qc` files that use the hook | – |
+| T2 | fe | FE | form | `apps/web/src/features/purchase/po/{po-live-blockers,po-field-focus}.ts`, `apps/web/src/features/purchase/po/components/form/po-editor.tsx`, `apps/web/src/test/purchase/po/{po-live-blockers,po-field-focus}.test.ts`, the test file of T1, `docs/modules/purchase/draft-po-management/ui.md` (Blocker strip) | `frontend-forms`, `frontend-testing` | Fails first: a chosen ETA leaves one row and "1 persyaratan belum terpenuhi"; a complete term removes the last row and enables the submit; an emptied ETA brings the row back; the terms action focuses the empty date. `test:logic` on `purchase/po` | T1 |
+| T3 | qa | QA | review, hand-off | `docs/reviews/`, `docs/lessons/` | `frontend-security-review`, `frontend-verify` | Security evidence, CODE review `APPROVED`, `frontend-verify`; hand-off to the user | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family than the executor)
+- Review cap: 5
+- Finish: stop before push
+- Team mode: team
+- Positions: SA=n/a; ARC=n/a; BE=n/a; FE=Kujangga; QA=Kujangga
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| repro | T1 | claude:claude-opus-5-6 | `a18225ca55` (scratch) | `vitest run --config vitest.ui.config.ts` on the new test | 1 | Empty term date: 0 requests, 0 toasts, no message, focus not on the date. Empty charge label: no label message |
+| repro | T2 | claude:claude-opus-5-6 | `a18225ca55` (scratch) | same | 1 | A chosen ETA keeps 2 requirements; the terms action focuses "Persentase termin 1" while only the date is empty |
+
+## Record
+
+QA report: n/a — Bug tier (`docs/qa/README.md` → When a report is required)
+
+Lessons: PENDING
