@@ -143,7 +143,7 @@ Status labels come from one map in `apps/web/src/features/purchase/po/`.
 
 | Screen | Mode | Page size | `maxPages` | Load trigger | `staleTime` | Decided |
 |---|---|---|---|---|---|---|
-| `/purchase/po` (Per PO; Per Item on "Ordered" always and on "Cancelled" by choice) | infinite + virtual | 25 | none | auto-load near the end of the table; "Muat lagi" fallback in the table's last row | 30 s | 2026-10-27, by user; auto-load and no `maxPages`: 2026-11-23, by user |
+| `/purchase/po` (Per Item on "Ordered"; Per PO or Per Item by choice on "Cancelled"; Per PO on the other tabs) | infinite + virtual | 25 | none | auto-load near the end of the table; "Muat lagi" fallback in the table's last row | 30 s | 2026-10-27, by user; auto-load and no `maxPages`: 2026-11-23, by user |
 | `/purchase/po/approvals` | paged (unchanged) | 25 | – | – | 30 s | unchanged |
 
 ## List state in the URL (FD04)
