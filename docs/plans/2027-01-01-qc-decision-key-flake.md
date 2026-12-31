@@ -30,6 +30,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 | lesson | – | claude:opus | 6478776c0 → 7ecb4e8cd | `lessons.ts new`; `lessons.ts check` | 1, 1, 0 | L707 + `frontend-testing/references/patterns.md` line. The check failed twice on sentence length (rule 23 words, then one 23-word sentence); fixed at once (no lesson: one-step slip) |
 | security | T1 | claude:opus | 7ecb4e8cd | `bun run check:security -- --base <merge-base staging> --head HEAD` | 0 | PASS (5 changed files, 0 security scope): test, docs, and skill text only |
 | review r1 | T1 | codex:gpt-6-luna high | c8126399d | read-only CODE review (`codex exec -s read-only`) | 0 | APPROVED with 1 low: r1-F1 "BR11" names a QC rule about Total Reject. Accepted: the lesson and the plan cite `acknowledge` (`use-command-outcome.ts:397-410`). No lesson: a citation fix. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` |
+| review r2 | T1 | codex:gpt-6-luna high | b2d58bc05 | read-only delta review c8126399d..b2d58bc05 | 0 | APPROVED, no findings. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r2.md` |
 | T1 | fe | FE | test | `apps/web/src/test/qc/incoming/incoming-decision-dialog.test.tsx` | `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx` (the 50 ms refusal with the old wait fails first) | – |
 
 ## Execution Context
@@ -57,7 +58,7 @@ Fix: the refusal answers after 50 ms, and the test waits for "Diperiksa" inside 
 Test: T24.3 — failed before (50 ms refusal with the old wait: "Simpan" not found), passes after (5 of 5).
 Verification: `test:ui src/test/qc/incoming` 50 files / 1367 passed; `tsc --noEmit` (apps/web) 0; `check:security` PASS (5 files, 0 scope). The full web gate follows in `branch-finish` §2.
 Security: none — checked: the diff changes a test, docs, and one skill line; no production source, no secret, no new dependency.
-Review: PENDING
+Review: `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` (APPROVED, 1 low accepted) and `-r2.md` (APPROVED on b2d58bc05)
 Related risks: none found — a scan of 85 refusal messages in `apps/web/src/test/qc` found no other wait on a text that is also a QC label.
 
 QA report: n/a — Bug tier, test-only change
