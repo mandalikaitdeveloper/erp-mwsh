@@ -4,7 +4,7 @@ Scope: apps/web (apps/web/src/features/purchase/po, apps/web/src/app/(applicatio
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: provisional. The scan runs after this commit.
+Re-review: `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` → `security-quality: PASS (15 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Entry points reviewed: 1
