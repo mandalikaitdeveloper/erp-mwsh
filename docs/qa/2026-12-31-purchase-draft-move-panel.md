@@ -81,7 +81,7 @@ Result: PASS · Sign-off: pending
 | be | `docs/reviews/2026-12-31-draft-move-panel-be-security.md` | 0 | PASS |
 | fe | `docs/reviews/2026-12-31-draft-move-panel-fe-security.md` | 0 | PASS |
 
-CODE review (another model family): `codex:gpt-6-luna` high. Track be r1 APPROVED, track fe r2 APPROVED, whole branch r1 REVISE (Q3, records only), r2 checks the fix.
+CODE review (another model family): `codex:gpt-6-luna` high. Track be r1 APPROVED, track fe r2 APPROVED, whole branch r2 APPROVED.
 Records: `docs/reviews/2026-12-31-draft-move-panel-be-code-r1.md`, `-fe-code-r1.md`, `-fe-code-r2.md`, `-code-branch-r1.md`, `-code-branch-r2.md`.
 
 ## Findings
@@ -90,8 +90,8 @@ Records: `docs/reviews/2026-12-31-draft-move-panel-be-code-r1.md`, `-fe-code-r1.
 |---|---|---|---|---|---|
 | Q1 | medium | BB34, BB35 | After "Simpan", the notice of a lost answer and of a stale version was at the top of the scrolled panel, out of view | FE | fixed in `f9e6665eb` |
 | Q2 | medium | CODE review fe r1 | An item row whose line had left the draft opened the panel with every line checked | FE | fixed in `9af769c6e` |
-| Q3 | medium | CODE review branch r1 | `docs/modules/README.md` still said "planned" for this feature | ARC | fixed in the commit of this report |
-| Q4 | low | BB31 | A merge from a detail reads the removed draft twice (404) before the screen opens the main draft. The user sees no error | FE | accepted; no effect on data or screen |
+| Q3 | medium | CODE review branch r1 | `docs/modules/README.md` still said "planned" for this feature | ARC | fixed in `190366022` |
+| Q4 | low | BB31 | A merge from a detail reads the removed draft twice (404) before the screen opens the main draft. The user sees no error | FE | open; no effect on data or screen. The user decides at the end stop |
 
 ## Sign-off
 
