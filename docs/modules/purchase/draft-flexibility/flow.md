@@ -1,5 +1,8 @@
 # Purchase — Draft PO flexibility — Flows
 
+Changed by [draft-move-panel](../draft-move-panel/flow.md) (2026-12-31): a supplier change can move a part of a quantity, and side
+panels replace the pages "Ganti Supplier", "Gabung Draft", and "Pisah Draft". That file holds the flow of the move.
+
 Status of every item: `implemented` on `feature/purchase-draft-flexibility` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md), records T70). Rules: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md).
 Screens: [ui.md](ui.md). PU1 flows: [draft-po-management flow.md](../draft-po-management/flow.md).
 

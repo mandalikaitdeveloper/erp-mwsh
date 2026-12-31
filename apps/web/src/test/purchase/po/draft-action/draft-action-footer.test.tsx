@@ -89,6 +89,24 @@ describe("DraftActionFooter blocker details (ARC keys)", () => {
         expect(screen.getByText("DPO-005 menggunakan currency USD")).toBeTruthy();
     });
 
+    // draft-move-panel AC12, BR9: the quantity per item in its unit, against the MOQ. It warns only.
+    it("BELOW_MIN_ORDER_QUANTITY shows the item, the quantity, the MOQ, and the unit, and keeps the primary action", () => {
+        const row: PoActionBlockerDTO = { cause: "BELOW_MIN_ORDER_QUANTITY", owners: ["PURCHASE_STAFF"], action: "CHECK_MIN_ORDER_QUANTITY", item_slugs: ["a", "b"], details: { item_name: "Botol 30 ml", quantity: 3000, min_quantity: 5000.5, unit: "Pcs" } };
+        render(<DraftActionFooter {...base} warnings={[row]} />);
+        expect(screen.getByText("Qty di bawah MOQ supplier: Botol 30 ml")).toBeTruthy();
+        expect(screen.getByText("Qty 3.000 Pcs, MOQ 5.000,5 Pcs")).toBeTruthy();
+        expect(screen.queryByText("2 baris")).toBeNull();
+        expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("NOTHING_LEFT_IN_ORIGIN names the draft, not a count of lines, and disables the primary action", () => {
+        const row: PoActionBlockerDTO = { cause: "NOTHING_LEFT_IN_ORIGIN", owners: ["PURCHASE_STAFF"], action: "KEEP_QUANTITY_IN_ORIGIN", item_slugs: [], details: null };
+        render(<DraftActionFooter {...base} blockers={[row]} />);
+        expect(screen.getAllByText("Tidak ada qty yang tersisa di draft asal").length).toBeGreaterThan(0);
+        expect(screen.getByText(/Kurangi qty pindah, atau gunakan Gabung Draft/)).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
     it("a warning strip shows the item name too", () => {
         render(<DraftActionFooter {...base} warnings={[rowOf("SUPPLIER_PRICE_MISSING", { item_name: "Botol 30 ml" }, ["a"])]} />);
         expect(screen.getByText("Harga supplier belum tersedia: Botol 30 ml")).toBeTruthy();

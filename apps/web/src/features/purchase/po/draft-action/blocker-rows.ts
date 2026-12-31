@@ -94,6 +94,13 @@ function rowText(blocker: PoActionBlockerDTO, fallback: BlockerRowFallback): Blo
             const pair = quantity === null || original === null ? [] : [`Qty ${formatQuantity(quantity)}${suffix} dari awal ${formatQuantity(original)}${suffix}`];
             return { lines: [named], details: pair };
         }
+        case "BELOW_MIN_ORDER_QUANTITY": {
+            const quantity = blockerDetailNumber(details, "quantity");
+            const minimum = blockerDetailNumber(details, "min_quantity");
+            const unit = blockerDetailText(details, "unit");
+            const suffix = unit === null ? "" : ` ${unit}`;
+            return { lines: [named], details: quantity === null || minimum === null ? [] : [`Qty ${formatQuantity(quantity)}${suffix}, MOQ ${formatQuantity(minimum)}${suffix}`] };
+        }
         case "CURRENCY_ADJUSTMENT_NEEDED": {
             const link = blockerDetailText(details, "link_currency");
             const draft = blockerDetailText(details, "draft_currency");

@@ -1700,6 +1700,8 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
       "SAME_ITEM_OTHER_WO", "UNALLOCATED_QUANTITY", "QUANTITY_MISMATCH", "NOT_MIXED_PRIORITY", "ONE_ACTIVE_PO_PER_MONTH",
       // PU3 (transaction-control api.md → Blocker)
       "RECOMMENDATION_IN_REVISION",
+      // draft-move-panel api.md → Blockers
+      "BELOW_MIN_ORDER_QUANTITY", "NOTHING_LEFT_IN_ORIGIN",
     ]);
     expect([...PURCHASE_ORDER_BLOCKER_OWNER]).toEqual(["PURCHASE_STAFF", "PO_APPROVER", "PPIC"]);
     expect([...PURCHASE_ORDER_BLOCKER_ACTION]).toEqual([
@@ -1709,6 +1711,7 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
       "PICK_SAME_CURRENCY", "REMOVE_DRAFT_FROM_SELECTION", "REDUCE_DRAFTS", "PPIC_REVISION", "SPLIT_PER_WO",
       "ALLOCATE_ALL_QUANTITY", "MATCH_ORIGINAL_QUANTITY", "USE_LINE_SPLIT", "MOVE_MANUAL_LINES",
       "WAIT_PPIC_REVISION",
+      "CHECK_MIN_ORDER_QUANTITY", "KEEP_QUANTITY_IN_ORIGIN",
     ]);
     expect([...PURCHASE_ORDER_BULK_OUTCOME]).toEqual(["SUBMITTED", "PUBLISHED", "FAILED"]);
   });

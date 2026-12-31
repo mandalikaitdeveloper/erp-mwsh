@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useRef, useState } from "react";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
 import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
@@ -6,8 +6,11 @@ import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentine
 import { purchaseOrderStatusLabel } from "../po.labels";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { toPurchaseOrderLineQuery, usePurchaseOrderInfinite, usePurchaseOrderLinesInfinite } from "../use.po";
+import { purchasePoKeys } from "../po.queries";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { PO_LIST_NO_MATCH_TITLE, PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
+import { PurchaseOrderActionPanels, type PurchaseOrderPanelRequest } from "./po-action-panels";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderMergeAction } from "./po-list-header";
@@ -52,7 +55,39 @@ type PurchaseOrderInfiniteDocumentListProps = {
     expandItems?: boolean;
 };
 
-export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, expandItems = false, renderToolbar, renderCount }: PurchaseOrderInfiniteDocumentListProps) {
+/**
+ * The document list with its two side panels. The panels sit beside the rows, not in them: a reload, an empty list, or a failed
+ * read replaces the rows and keeps an open panel with its input.
+ */
+export function PurchaseOrderInfiniteDocumentList(props: PurchaseOrderInfiniteDocumentListProps) {
+    const [panel, setPanel] = useState<PurchaseOrderPanelRequest | null>(null);
+    // One selection for the table and the cards. The page keys this list by its query, so a new tab, search, or filter starts empty.
+    const [selection, setSelection] = useState<RowSelectionState>({});
+    const [savedRefreshFailed, setSavedRefreshFailed] = useState(false);
+    const refreshQueryKeys = useMemo(() => [purchasePoKeys.feed(props.query)], [props.query]);
+    return (
+        <>
+            <DocumentRows {...props} selection={selection} setSelection={setSelection} onOpenPanel={setPanel} savedRefreshFailed={savedRefreshFailed} />
+            <PurchaseOrderActionPanels
+                request={panel}
+                onClose={() => setPanel(null)}
+                onMerged={() => setSelection({})}
+                refreshQueryKeys={refreshQueryKeys}
+                onRefreshResult={(fresh) => setSavedRefreshFailed(!fresh)}
+            />
+        </>
+    );
+}
+
+type DocumentRowsProps = PurchaseOrderInfiniteDocumentListProps & {
+    selection: RowSelectionState;
+    setSelection: Dispatch<SetStateAction<RowSelectionState>>;
+    onOpenPanel: (request: PurchaseOrderPanelRequest) => void;
+    /** A panel saved, and the reload of this list failed. */
+    savedRefreshFailed: boolean;
+};
+
+function DocumentRows({ selection, setSelection, onOpenPanel, savedRefreshFailed, query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, expandItems = false, renderToolbar, renderCount }: DocumentRowsProps) {
     // The tab Ordered shows the estimate. The old `scope=open` query form shows it too (BR14).
     const showEstimate = query.tab === "ordered" || query.scope === "open";
     const showDeadline = query.tab === "draft" || query.tab === "waiting_approval" || query.tab === "revision";
@@ -69,14 +104,19 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
 
     const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
     const total = data?.pages[0]?.total ?? 0;
-    // One selection for the table and the cards. The page keys this list by its query, so a new tab, search, or filter starts empty.
-    const [selection, setSelection] = useState<RowSelectionState>({});
     const selectedRows = useMemo(() => rows.filter((row) => selection[row.slug] === true), [rows, selection]);
 
     const loadMore = { total, hasNextPage, isFetchingNextPage, onLoadMore: () => void fetchNextPage() };
 
     if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
-    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
+    if (isError) {
+        return (
+            <div className="flex flex-col gap-3">
+                {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." />}
+                <PurchaseOrderListError onRetry={refetch} />
+            </div>
+        );
+    }
     const count = renderCount ? renderCount(total) : <p className="text-sm font-bold tabular-nums text-foreground">{`PO (${total})`}</p>;
     if (rows.length === 0) {
         const reset = onResetFilters && <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>Reset filter</Button>;
@@ -103,6 +143,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                     expandItems={expandItems}
                     selection={selection}
                     onSelectionChange={setSelection}
+                    onOpenPanel={onOpenPanel}
                     showEstimate={showEstimate}
                     showDeadline={showDeadline}
                     total={rows.length}
@@ -122,7 +163,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                             onClear={() => setSelection({})}
                             onResolved={(response) => setSelection((current) => withoutSubmitted(current, response))}
                         />
-                        <PurchaseOrderMergeAction rows={selectedRows} />
+                        <PurchaseOrderMergeAction rows={selectedRows} onOpenPanel={onOpenPanel} />
                     </div>
                 )}
                 {rows.map((po) => (
@@ -132,6 +173,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                         showEstimate={showEstimate}
                         showDeadline={showDeadline}
                         selected={selection[po.slug] === true}
+                        onOpenPanel={onOpenPanel}
                         onSelectedChange={selectable ? (checked) => setSelection((current) => checked
                             ? { ...current, [po.slug]: true }
                             : Object.fromEntries(Object.entries(current).filter(([slug]) => slug !== po.slug))) : undefined}

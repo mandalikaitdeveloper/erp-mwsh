@@ -36,6 +36,9 @@ const CAUSE_ROWS = {
     QUANTITY_MISMATCH: { refuses: true, owners: STAFF, action: "MATCH_ORIGINAL_QUANTITY" },
     NOT_MIXED_PRIORITY: { refuses: true, owners: STAFF, action: "USE_LINE_SPLIT" },
     ONE_ACTIVE_PO_PER_MONTH: { refuses: true, owners: STAFF, action: "MOVE_MANUAL_LINES" },
+    // draft-move-panel BR7, BR9: the MOQ row warns only; a move of every full line to the current supplier refuses.
+    BELOW_MIN_ORDER_QUANTITY: { refuses: false, owners: STAFF, action: "CHECK_MIN_ORDER_QUANTITY" },
+    NOTHING_LEFT_IN_ORIGIN: { refuses: true, owners: STAFF, action: "KEEP_QUANTITY_IN_ORIGIN" },
 } as const satisfies Partial<Record<PurchaseOrderBlockerCauseDTO, CauseRow>>;
 
 export type PoActionBlockerCause = keyof typeof CAUSE_ROWS;

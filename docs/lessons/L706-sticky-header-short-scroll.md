@@ -1,4 +1,4 @@
-# L703 — Check short scroll ranges for collapsing headers
+# L706 — Check short scroll ranges for collapsing headers
 
 Date: 2026-12-31 · Area: frontend · Source: review · Status: active
 Keywords: sticky, header, scroll, compact

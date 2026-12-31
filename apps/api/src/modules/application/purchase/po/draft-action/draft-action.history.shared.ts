@@ -187,6 +187,50 @@ export const writeDraftSplitHistory = async (tx: Prisma.TransactionClient, input
     await tx.purchaseOrderChange.createMany({ data: rows });
 };
 
+export type DraftMovedHistoryInput = {
+    actorEmail: string;
+    reason: string | null;
+    origin: Omit<DraftSplitHistoryInput["origin"], "splitTo"> & { slug: string };
+    destination: {
+        poId: string;
+        slug: string;
+        version: Version;
+        /** `ordered_qty_before` is null for a line that comes in. `ordered_qty_after` is the total of the destination line, not the moved part. */
+        lines: ReadonlyArray<{ slug: string; ordered_qty_before: Prisma.Decimal | null; ordered_qty_after: Prisma.Decimal; unit_price: Prisma.Decimal; origin_slug: string }>;
+    };
+};
+
+/** draft-move-panel flow.md → History rows: the `DRAFT_SPLIT` rows of a move into a draft that exists, one on each draft, in one statement. */
+export const writeDraftMovedHistory = async (tx: Prisma.TransactionClient, input: DraftMovedHistoryInput): Promise<void> => {
+    const { origin, destination } = input;
+    assertBound(origin.lines.length, LINES_MAX, "Jumlah baris riwayat");
+    assertBound(destination.lines.length, LINES_MAX, "Jumlah baris riwayat");
+    const row = { type: "DRAFT_SPLIT" as const, reason: optionalReason(input.reason), created_by: input.actorEmail };
+    await tx.purchaseOrderChange.createMany({
+        data: [
+            {
+                ...row, po_id: origin.poId,
+                before: { version: origin.version.before, lines: recordOf(origin.lines.map((line) => [line.slug, { ordered_qty: qty(line.ordered_qty_before) }] as const)) } as JsonObject,
+                after: {
+                    version: origin.version.after, moved_to: destination.slug,
+                    lines: recordOf(origin.lines.map((line) => [line.slug, { ordered_qty: qty(line.ordered_qty_after) }] as const)),
+                } as JsonObject,
+            },
+            {
+                ...row, po_id: destination.poId,
+                before: {
+                    version: destination.version.before,
+                    lines: recordOf(destination.lines.map((line) => [line.slug, line.ordered_qty_before === null ? null : { ordered_qty: qty(line.ordered_qty_before) }] as const)),
+                } as JsonObject,
+                after: {
+                    version: destination.version.after, moved_from: origin.slug,
+                    lines: recordOf(destination.lines.map((line) => [line.slug, { ordered_qty: qty(line.ordered_qty_after), unit_price: price(line.unit_price), origin_slug: line.origin_slug }] as const)),
+                } as JsonObject,
+            },
+        ],
+    });
+};
+
 /* -------------------------------- unit events -------------------------------- */
 
 export type DraftActionEventType = Extract<RecommendationUnitEventType, "DRAFT_PO_SUPPLIER_CHANGED" | "DRAFT_PO_MERGED" | "DRAFT_PO_SPLIT" | "DRAFT_PO_CREATED" | "DRAFT_PO_WO_RETURNED" | "DRAFT_PO_ADJUSTED">;
@@ -204,6 +248,7 @@ export type UnitEventInput = {
 /** data.md → Unit event rows: the note texts. */
 export const supplierChangedNote = (oldSupplierName: string): string => `Dari ${oldSupplierName.slice(0, 100)}`;
 export const draftMergedNote = (mainSlug: string): string => `Digabung ke ${mainSlug.slice(0, 255)}`;
+export const draftMovedNote = (targetSlug: string): string => `Dipindah ke ${targetSlug.slice(0, 255)}`;
 export const draftSplitNote = (partCount: number): string => `Dipisah ke ${partCount} draft`;
 
 /** The distinct sign-off ids of the allocations of each draft, in one query (D09). A manual draft has no entry. */

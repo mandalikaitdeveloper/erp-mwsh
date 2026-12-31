@@ -132,6 +132,8 @@ export const PURCHASE_ORDER_BLOCKER_CAUSE = [
   "SAME_ITEM_OTHER_WO", "UNALLOCATED_QUANTITY", "QUANTITY_MISMATCH", "NOT_MIXED_PRIORITY", "ONE_ACTIVE_PO_PER_MONTH",
   // PU3 (transaction-control api.md → Blocker): a source unit of the draft is in a Recommendation revision (BR15).
   "RECOMMENDATION_IN_REVISION",
+  // draft-move-panel (api.md → Blockers): the MOQ warning, and a move that leaves the origin draft empty.
+  "BELOW_MIN_ORDER_QUANTITY", "NOTHING_LEFT_IN_ORIGIN",
 ] as const;
 export type PurchaseOrderBlockerCauseDTO = (typeof PURCHASE_ORDER_BLOCKER_CAUSE)[number];
 export const PURCHASE_ORDER_BLOCKER_OWNER = ["PURCHASE_STAFF", "PO_APPROVER", "PPIC"] as const;
@@ -144,6 +146,8 @@ export const PURCHASE_ORDER_BLOCKER_ACTION = [
   "ALLOCATE_ALL_QUANTITY", "MATCH_ORIGINAL_QUANTITY", "USE_LINE_SPLIT", "MOVE_MANUAL_LINES",
   // PU3: wait for the PPIC revision of the source unit.
   "WAIT_PPIC_REVISION",
+  // draft-move-panel
+  "CHECK_MIN_ORDER_QUANTITY", "KEEP_QUANTITY_IN_ORIGIN",
 ] as const;
 export type PurchaseOrderBlockerActionDTO = (typeof PURCHASE_ORDER_BLOCKER_ACTION)[number];
 

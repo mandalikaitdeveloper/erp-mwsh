@@ -16,9 +16,9 @@ import { useDraftActionPreview } from "../draft-action/use.draft-action-preview"
 import { supplierChangeKeys, supplierChangeQueries } from "./supplier-change.queries";
 import * as supplierChangeService from "./supplier-change.service";
 
-/* ─── READ: the Ganti Supplier page (ui.md U6) ──────────────────────────── */
+/* ─── READ: the panel "Ubah Supplier" (ui.md U9) ────────────────────────── */
 
-/** The picker of the page. `enabled` false waits (no permission yet): no request goes out. */
+/** The picker of the panel. `enabled` false waits (no permission yet): no request goes out. */
 export function useSupplierOptions(slug: string, lineSlugs: readonly string[] | undefined, enabled = true) {
     const options = supplierChangeQueries.supplierOptions(slug, lineSlugs);
     return useQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
@@ -44,7 +44,7 @@ export type SupplierChangeSlot = CommandAttemptSlot<SupplierChangeCommand, strin
 
 /**
  * The codes the write raises only after its replay lookup (api.md → Idempotency and resend: the lookup runs before every state
- * check). Only these unlock the page after a resend (L305); every other rejection keeps the outcome uncertain: a 429, a
+ * check). Only these unlock the panel after a resend (L305); every other rejection keeps the outcome uncertain: a 429, a
  * 401/403/404, a 409 IDEMPOTENCY_CONFLICT, a 5xx, and the generic 400 and 422 VALIDATION_ERROR that the route validator also raises.
  */
 export const SUPPLIER_CHANGE_POST_REPLAY_CODES = [
@@ -55,7 +55,7 @@ export const SUPPLIER_CHANGE_POST_REPLAY_CODES = [
 ] as const;
 
 export interface SupplierChangeOptions {
-    /** The slot of the component that stays mounted. Without it, the hook keeps its own for the page that mounts it. */
+    /** The slot of the component that stays mounted. Without it, the hook keeps its own for the panel that mounts it. */
     slot?: SupplierChangeSlot;
     /** The reads that stay mounted after the save. Their failed refresh shows the saved-but-stale notice. Default: the detail of the draft. */
     refreshQueryKeys?: readonly QueryKey[];
@@ -63,7 +63,7 @@ export interface SupplierChangeOptions {
 }
 
 /**
- * Ganti Supplier through the outcome layer (DS-M07, ui.md U10). One `idempotency_key` per page open: the key is made at the
+ * Ubah Supplier through the outcome layer (DS-M07, ui.md U14). One `idempotency_key` per panel open: the key is made at the
  * first send, an unchanged retry after a refusal and "Kirim Ulang" keep it, and a changed input after a refusal gets a new one.
  * A resend sends the first body, never the form that the user edited meanwhile.
  */

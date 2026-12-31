@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { PurchaseOrderListDetailLink } from "./po-list-detail-link";
+import type { PurchaseOrderPanelRequest } from "./po-action-panels";
+import { PurchaseOrderRowActions } from "./po-row-actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
@@ -33,14 +34,15 @@ function DeadlineRow({ po }: { po: ResponsePurchaseOrderDTO }) {
 /**
  * `showEstimate`: tab `Ordered` only (BR14). `showDeadline`: tabs Draft, Waiting Approval, and Revision.
  * `onSelectedChange`: tabs Draft and Revision only (BR12); it adds the selection checkbox of the card, like the
- * selection column of the table.
+ * selection column of the table. `onOpenPanel`: the menu "Pilih aksi" of a draft (draft-move-panel BR1).
  */
-export function PurchaseOrderListCard({ po, showEstimate = false, showDeadline = false, selected = false, onSelectedChange }: {
+export function PurchaseOrderListCard({ po, showEstimate = false, showDeadline = false, selected = false, onSelectedChange, onOpenPanel }: {
     po: ResponsePurchaseOrderDTO;
     showEstimate?: boolean;
     showDeadline?: boolean;
     selected?: boolean;
     onSelectedChange?: (checked: boolean) => void;
+    onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 }) {
     const { hasAll } = usePermissions();
     const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
@@ -68,7 +70,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, showDeadline =
                 )}
                 <div className="ml-auto flex shrink-0 items-center">
                     <PurchaseOrderStatusBadge status={po.status} />
-                    {canRead && <div className="-mr-3"><PurchaseOrderListDetailLink po={po} /></div>}
+                    {canRead && <div className="-mr-3"><PurchaseOrderRowActions po={po} onOpenPanel={onOpenPanel} /></div>}
                 </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 [overflow-wrap:anywhere]">

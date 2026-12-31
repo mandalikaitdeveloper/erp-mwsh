@@ -332,45 +332,31 @@ describe("purchase PO route guards", () => {
     });
 });
 
-// PU2 T17 (draft-flexibility ui.md → Screens, N9): the three action pages are loadable routes with their own URL state.
+// PU2 T17 (draft-flexibility ui.md → Screens, N9): the page "Pisah Priority" is a loadable route with its own URL state.
 describe("purchase PO draft action routes (PU2)", () => {
     const validate = (route: { options: { validateSearch?: unknown } }, search: Record<string, unknown>) =>
         (route.options.validateSearch as (search: unknown) => Record<string, unknown>)(search);
     const READ_ONLY = makeUser({ permissions: [PERMISSIONS.purchase.localRead] });
 
     it.each([
-        ["supplier", "/(application)/purchase/po/$slug/supplier"],
         ["split", "/(application)/purchase/po/$slug/split"],
-        ["merge", "/(application)/purchase/po/merge/"],
     ] as const)("the %s route is in the route tree with a page component", (name, id) => {
-        const route = { supplier: SupplierChangeRoute, split: SplitRoute, merge: MergeRoute }[name];
+        const route = { split: SplitRoute }[name];
         const router = createRouter({ routeTree, context: {} as never });
         expect(router.routesById).toHaveProperty([id]);
         expect(typeof route.options.component).toBe("function");
     });
 
     it.each([
-        ["supplier", SupplierChangeRoute],
         ["split", SplitRoute],
-        ["merge", MergeRoute],
     ] as const)("the %s route needs a PO category read key; the page checks write (UX only, FS01)", (_name, route) => {
-        expect(route.options.beforeLoad?.(routeContext(READ_ONLY) as never)).toBe(true);
-        expectPermissionDenied(() => route.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never));
+        const at = (user: ReturnType<typeof makeUser>) => ({ ...routeContext(user), params: { slug: "dpo-7" }, search: { kind: "priority" } }) as never;
+        expect(route.options.beforeLoad?.(at(READ_ONLY))).toBe(true);
+        expectPermissionDenied(() => route.options.beforeLoad?.(at(makeUser({ permissions: [PERMISSIONS.forecastRm.read] }))));
     });
 
-    it("the merge route keeps 1 to 10 slugs of `drafts` and a `main` slug; a bad `drafts` is dropped", () => {
-        expect(validate(MergeRoute, { drafts: "dpo-1,dpo-2", main: "dpo-2" })).toEqual({ drafts: "dpo-1,dpo-2", main: "dpo-2" });
-        expect(validate(MergeRoute, { drafts: Array.from({ length: 11 }, (_, index) => `dpo-${index}`).join(",") })).not.toHaveProperty("drafts");
-    });
-
-    it("the split route defaults `kind` to `lines` and keeps `priority`", () => {
-        expect(validate(SplitRoute, {})).toEqual({ kind: "lines" });
+    it("the split route keeps `kind=priority`", () => {
         expect(validate(SplitRoute, { kind: "priority" })).toEqual({ kind: "priority" });
-    });
-
-    it("the supplier route keeps `lines` as the slug list and has no key for all lines", () => {
-        expect(validate(SupplierChangeRoute, {})).toEqual({});
-        expect(validate(SupplierChangeRoute, { lines: "poi-a,poi-b" })).toEqual({ lines: "poi-a,poi-b" });
     });
 
     it("the static /purchase/po/merge wins over /purchase/po/$slug", () => {
@@ -378,5 +364,37 @@ describe("purchase PO draft action routes (PU2)", () => {
         const ids = router.matchRoutes("/purchase/po/merge", {}).map((match) => match.routeId);
         expect(ids).toContain("/(application)/purchase/po/merge/");
         expect(ids).not.toContain("/(application)/purchase/po/$slug/");
+    });
+});
+
+// draft-move-panel T15, T16, T19 (ui.md → Screens, ASSUMPTION-4): the old addresses of the removed pages redirect.
+describe("purchase PO addresses of the removed draft pages", () => {
+    const redirectOf = (run: () => unknown): unknown => {
+        try {
+            run();
+        } catch (error) {
+            if (isRedirect(error)) return (error as unknown as { options: unknown }).options;
+            throw error;
+        }
+        return null;
+    };
+
+    it.each([{}, { lines: "poi-a,poi-b" }])("/purchase/po/$slug/supplier with the search %j opens the detail without a search", (search) => {
+        const options = redirectOf(() => SupplierChangeRoute.options.beforeLoad?.({ params: { slug: "dpo-7" }, search } as never));
+        expect(options).toMatchObject({ to: "/purchase/po/$slug", params: { slug: "dpo-7" }, replace: true });
+        expect(options).not.toHaveProperty("search");
+    });
+
+    it.each([{}, { kind: "lines" }, { kind: "other" }])("/purchase/po/$slug/split with the search %j opens the detail without a search", (raw) => {
+        const search = (SplitRoute.options.validateSearch as (search: unknown) => unknown)(raw);
+        const options = redirectOf(() => SplitRoute.options.beforeLoad?.({ params: { slug: "dpo-7" }, search } as never));
+        expect(options).toMatchObject({ to: "/purchase/po/$slug", params: { slug: "dpo-7" }, replace: true });
+        expect(options).not.toHaveProperty("search");
+    });
+
+    it.each([{}, { drafts: "dpo-1,dpo-2", main: "dpo-2" }])("/purchase/po/merge with the search %j opens the list without a search", (search) => {
+        const options = redirectOf(() => MergeRoute.options.beforeLoad?.({ search } as never));
+        expect(options).toMatchObject({ to: "/purchase/po", replace: true });
+        expect(options).not.toHaveProperty("search");
     });
 });

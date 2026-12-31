@@ -764,4 +764,7 @@ Lesson ids on staging differ from main for these lessons:
 | L700 | 2026-12-31 | backend | Pass a fixed clock to every date rule test; never compare a fixed future day with the real clock. | clock, now, future, fixed date, flaky, CI, today, scheduled_on, test | active |
 | L701 | 2026-12-31 | frontend | Mount MonthPicker again when its month changes from outside; it reads the shown year only at mount. | MonthPicker, viewYear, url-state, back, forward, remount, key | active |
 | L702 | 2026-12-31 | frontend | Put a new per-row value in its own column with a text-only object status; keep the identifier cell clean. | column, identifier, object status, fiori, list report, deadline, semantic color, icon, row state | active |
-| L703 | 2026-12-31 | frontend | Check the remaining scroll range before a sticky header collapses. | sticky, header, scroll, compact | active |
+| L703 | 2026-12-31 | review | For a gpt-6-luna CODE slice of more than two files, embed every required file with line numbers in the prompt. | codex, gpt-6-luna, BLOCKED, slice, embed, prompt, stdin, review | active |
+| L704 | 2026-12-31 | frontend | Select all only when the caller names nothing; a named selection without a match selects nothing. | selection, default, undefined, empty, fallback, select all, stale, line, panel | active |
+| L705 | 2026-12-31 | frontend | To prove that an element stays, query it again from screen; within() on a removed element still answers. | within, detached, screen, testing-library, vitest, unmount, panel, dialog, mutation | active |
+| L706 | 2026-12-31 | frontend | Check the remaining scroll range before a sticky header collapses. | sticky, header, scroll, compact | active |

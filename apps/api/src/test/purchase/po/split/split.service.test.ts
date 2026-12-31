@@ -346,7 +346,7 @@ describe("a split by Priority (BR13; AC21)", () => {
         const before = await snapshotOf(origin.poId);
 
         await expect(splitDraft(origin.slug, bodyOf({ kind: "PRIORITY" }), ACTOR_USER, ACTOR)).rejects.toMatchObject({
-            statusCode: 422, code: "PO_ACTION_BLOCKED", details: { blockers: [{ cause: "NOT_MIXED_PRIORITY", action: "USE_LINE_SPLIT" }] },
+            statusCode: 422, code: "PO_ACTION_BLOCKED", message: "Draft bukan Mixed Priority. Gunakan Ubah Supplier", details: { blockers: [{ cause: "NOT_MIXED_PRIORITY", action: "USE_LINE_SPLIT" }] },
         });
         expect(await snapshotOf(origin.poId)).toEqual(before);
         expect(await purchaseOrderCount(supplier.id)).toBe(1);

@@ -11,16 +11,16 @@ import { formatPoNumberLabel } from "@/features/purchase/po/po-number-label";
 import { usePurchaseOrderDetail } from "@/features/purchase/po/use.po";
 
 interface DraftActionFrameProps {
-    /** The draft that the page acts on. `null` (a merge URL without drafts): the header only. */
-    slug: string | null;
-    /** Screen title, e.g. "Ganti Supplier". */
+    /** The draft that the page acts on. */
+    slug: string;
+    /** Screen title, e.g. "Pisah Priority". */
     title: string;
     /** The body of the page, given the loaded draft. Shown only for a `DRAFT` that the user may write. */
-    children?: (po: ResponsePurchaseOrderDTO) => ReactNode;
+    children: (po: ResponsePurchaseOrderDTO) => ReactNode;
 }
 
 /**
- * The frame of the three draft action pages (ui.md → States): header, loading, not-`DRAFT`, and no-permission states. A failed
+ * The frame of a draft action page (PU2 ui.md → States): header, loading, not-`DRAFT`, and no-permission states. A failed
  * read is thrown, so the route `errorComponent` (`RouteError`) shows it. The `:write` check is UX only (FS01).
  */
 export function DraftActionFrame({ slug, title, children }: DraftActionFrameProps) {
@@ -29,8 +29,7 @@ export function DraftActionFrame({ slug, title, children }: DraftActionFrameProp
     const { data: po, isLoading, isError, error } = usePurchaseOrderDetail(slug);
     if (isError) throw error;
 
-    const backTo = slug === null ? <Link to="/purchase/po"><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>
-        : <Link to="/purchase/po/$slug" params={{ slug }}><ObjectPageBackLink>Kembali ke Detail</ObjectPageBackLink></Link>;
+    const backTo = <Link to="/purchase/po/$slug" params={{ slug }}><ObjectPageBackLink>Kembali ke Detail</ObjectPageBackLink></Link>;
     const header = (
         <ObjectPageHeader
             backLink={backTo}
@@ -41,7 +40,7 @@ export function DraftActionFrame({ slug, title, children }: DraftActionFrameProp
     );
 
     let body: ReactNode = null;
-    if (slug !== null && isLoading) body = <p role="status" className="text-sm text-muted-foreground">Memuat draft...</p>;
+    if (isLoading) body = <p role="status" className="text-sm text-muted-foreground">Memuat draft...</p>;
     else if (po && !has(poPermission(po.category, "write"))) {
         body = (
             <Alert variant="destructive">
@@ -60,7 +59,7 @@ export function DraftActionFrame({ slug, title, children }: DraftActionFrameProp
                 </AlertDescription>
             </Alert>
         );
-    } else if (po && children) body = children(po);
+    } else if (po) body = children(po);
 
     return (
         <div className="flex w-full flex-col gap-5">

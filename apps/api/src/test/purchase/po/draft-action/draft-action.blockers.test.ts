@@ -50,9 +50,12 @@ describe("the cause rows (api.md → Blockers)", () => {
         ["QUANTITY_MISMATCH", true, ["PURCHASE_STAFF"], "MATCH_ORIGINAL_QUANTITY"],
         ["NOT_MIXED_PRIORITY", true, ["PURCHASE_STAFF"], "USE_LINE_SPLIT"],
         ["ONE_ACTIVE_PO_PER_MONTH", true, ["PURCHASE_STAFF"], "MOVE_MANUAL_LINES"],
+        // draft-move-panel api.md → Blockers
+        ["BELOW_MIN_ORDER_QUANTITY", false, ["PURCHASE_STAFF"], "CHECK_MIN_ORDER_QUANTITY"],
+        ["NOTHING_LEFT_IN_ORIGIN", true, ["PURCHASE_STAFF"], "KEEP_QUANTITY_IN_ORIGIN"],
     ] as const;
 
-    test("each cause maps to the owners and the action of the table, and only the two price and currency causes are warnings", () => {
+    test("each cause maps to the owners and the action of the table, and only the price, currency, and MOQ causes are warnings", () => {
         for (const [cause, refuses, owners, action] of TABLE) {
             const row = poActionBlocker(cause);
             expect(row).toEqual({ cause, owners: [...owners], action, item_slugs: [], details: null });

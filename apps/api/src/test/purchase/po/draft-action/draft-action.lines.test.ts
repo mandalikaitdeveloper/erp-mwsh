@@ -8,8 +8,10 @@ import {
     pickJoinWinner,
     planDivide,
     planJoin,
+    planPartMove,
     recomputeDraft,
     writeLineJoins,
+    writePartMoves,
     type PlanAllocation,
     type PlanLine,
 } from "../../../../modules/application/purchase/po/draft-action/draft-action.lines.shared.js";
@@ -543,6 +545,90 @@ describe("divideLine (BR14, AC23, BR12)", () => {
             lineId: origin.lines[0]!.id, actorEmail: ACTOR,
             parts: [{ qty: D(4), poId: target.poId, slug: "x-one" }, { qty: D(6), poId: target.poId, slug: "x-two" }],
         }))).rejects.toMatchObject({ statusCode: 400 });
+    });
+});
+
+describe("writePartMoves (draft-move-panel flow.md → Writes of one line)", () => {
+    const rowOf = (id: string) => prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id }, include: { allocations: { orderBy: { work_order_id: "asc" } } } });
+    const move = async (tx: Prisma.TransactionClient, originLineId: string, moved: number, target: { poId: string; twinId?: string; slug?: string }) => {
+        const line = await plan(originLineId);
+        const twin = target.twinId === undefined ? null : await plan(target.twinId);
+        await writePartMoves(tx, { toPoId: target.poId, actorEmail: ACTOR, moves: [{ lineId: line.id, plan: planPartMove(line, null, D(moved), twin), newSlug: target.slug ?? `${PREFIX}unused`.toLowerCase() }] });
+    };
+
+    test("a part with an allocation piece joins the twin line: no line is created, and the pieces of one WO are one row", async () => {
+        const { supplier, itemId, unitId, wo } = await setup();
+        const signOffId = await createSignOff();
+        const woId = await wo();
+        const origin = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 2000, price: 900, allocations: [{ woId, qty: 2000, signOffId, priority: "PRIORITY" }] }]);
+        const target = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 1000, price: 800, allocations: [{ woId, qty: 1000, signOffId, priority: "PRIORITY" }] }]);
+
+        await inTransaction((tx) => move(tx, origin.lines[0]!.id, 500, { poId: target.poId, twinId: target.lines[0]!.id }));
+
+        const left = await rowOf(origin.lines[0]!.id);
+        const twin = await rowOf(target.lines[0]!.id);
+        expect([left.ordered_qty.toFixed(2), left.manual_qty.toFixed(2)]).toEqual(["1500.00", "0.00"]);
+        expect(left.allocations.map((row) => [row.id, row.allocated_qty.toFixed(2)])).toEqual([[origin.lines[0]!.allocationIds[0]!, "1500.00"]]);
+        expect([twin.ordered_qty.toFixed(2), twin.unit_price.toFixed(4)]).toEqual(["1500.00", "800.0000"]);
+        expect(twin.allocations.map((row) => [row.id, row.allocated_qty.toFixed(2), row.recommendation_sign_off_id, row.work_order_priority]))
+            .toEqual([[target.lines[0]!.allocationIds[0]!, "1500.00", signOffId, "PRIORITY"]]);
+        expect(await prisma.purchaseOrderItem.count({ where: { po_id: { in: [origin.poId, target.poId] } } })).toBe(2);
+    });
+
+    test("a piece of a WO that the manual twin does not hold comes in as a new allocation row with its sign-off", async () => {
+        const { supplier, itemId, unitId, wo } = await setup();
+        const signOffId = await createSignOff();
+        const woId = await wo();
+        const origin = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 2000, allocations: [{ woId, qty: 2000, signOffId, priority: "NON_PRIORITY" }] }]);
+        const target = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 1000, manual: 1000, reason: "Stok", manualPriority: "PRIORITY" }]);
+
+        await inTransaction((tx) => move(tx, origin.lines[0]!.id, 500, { poId: target.poId, twinId: target.lines[0]!.id }));
+
+        const twin = await rowOf(target.lines[0]!.id);
+        expect([twin.ordered_qty.toFixed(2), twin.manual_qty.toFixed(2), twin.manual_reason, twin.manual_priority]).toEqual(["1500.00", "1000.00", "Stok", null]);
+        expect(twin.allocations.map((row) => [row.work_order_id, row.allocated_qty.toFixed(2), row.recommendation_sign_off_id, row.work_order_priority, row.created_by]))
+            .toEqual([[woId, "500.00", signOffId, "NON_PRIORITY", ACTOR]]);
+        const sum = await prisma.pOWorkOrderAllocation.aggregate({ where: { work_order_id: woId }, _sum: { allocated_qty: true } });
+        expect(sum._sum.allocated_qty?.toFixed(2)).toBe("2000.00");
+    });
+
+    test("a manual part joins the twin as manual quantity; the allocation stays on the origin line (BR14)", async () => {
+        const { supplier, itemId, unitId, wo } = await setup();
+        const woId = await wo();
+        const origin = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 1200, manual: 200, reason: "MOQ", allocations: [{ woId, qty: 1000 }] }]);
+        const target = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 100, allocations: [{ woId, qty: 100 }] }]);
+
+        await inTransaction((tx) => move(tx, origin.lines[0]!.id, 200, { poId: target.poId, twinId: target.lines[0]!.id }));
+
+        const left = await rowOf(origin.lines[0]!.id);
+        const twin = await rowOf(target.lines[0]!.id);
+        expect([left.ordered_qty.toFixed(2), left.manual_qty.toFixed(2), left.manual_reason, left.allocations[0]!.allocated_qty.toFixed(2)]).toEqual(["1000.00", "0.00", null, "1000.00"]);
+        expect([twin.ordered_qty.toFixed(2), twin.manual_qty.toFixed(2), twin.manual_reason]).toEqual(["300.00", "200.00", "MOQ"]);
+        expect(twin.allocations.map((row) => row.allocated_qty.toFixed(2))).toEqual(["100.00"]);
+    });
+
+    test("without a twin the part becomes a new line with the snapshots of the origin line", async () => {
+        const { supplier, itemId, unitId, wo } = await setup();
+        const woId = await wo();
+        const origin = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 1000, price: 500, notes: "catatan", allocations: [{ woId, qty: 1000 }] }]);
+        const target = await seedDraft(supplier.id, []);
+        const slug = `${PREFIX}part-new`.toLowerCase();
+
+        await inTransaction((tx) => move(tx, origin.lines[0]!.id, 400, { poId: target.poId, slug }));
+
+        const created = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { slug }, include: { allocations: true } });
+        expect([created.po_id, created.item_id, created.unit_id, created.ordered_qty.toFixed(2), created.unit_price.toFixed(4), created.line_total?.toFixed(2), created.notes])
+            .toEqual([target.poId, itemId, unitId, "400.00", "500.0000", "200000.00", "catatan"]);
+        expect(created.allocations.map((row) => [row.work_order_id, row.allocated_qty.toFixed(2)])).toEqual([[woId, "400.00"]]);
+        expect((await rowOf(origin.lines[0]!.id)).allocations.map((row) => row.allocated_qty.toFixed(2))).toEqual(["600.00"]);
+    });
+
+    test("another Priority of the same WO refuses the join and names the WO", async () => {
+        const line: PlanLine = { id: "a", slug: "a", ordered_qty: D(10), cancelled_qty: D(0), manual_qty: D(0), manual_reason: null, manual_priority: null, unit_price: D(1), notes: null,
+            allocations: [allocation({ allocated_qty: D(10), recommendation_sign_off_id: "s", work_order_priority: "PRIORITY" })] };
+        const twin: PlanLine = { ...line, id: "b", slug: "b", allocations: [allocation({ allocated_qty: D(10), recommendation_sign_off_id: "s", work_order_priority: "NON_PRIORITY" })] };
+
+        expect(() => planPartMove(line, null, D(4), twin)).toThrow("RM sama dari WO berbeda");
     });
 });
 

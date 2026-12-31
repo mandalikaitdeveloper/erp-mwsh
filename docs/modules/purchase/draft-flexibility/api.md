@@ -1,5 +1,9 @@
 # Purchase — Draft PO flexibility — API
 
+Changed by [draft-move-panel](../draft-move-panel/api.md) (2026-12-31): the supplier change also takes `lines[]` with a quantity per
+line, the current supplier, and an empty note with the current supplier. The panels "Ubah Supplier" and "Gabung Draft" now consume
+the routes that this file maps to the pages. No screen sends the split with `kind=LINES`; the endpoint stays.
+
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/purchase/po/`,
 `packages/shared/src/forecast/rm/`) and the route files in `apps/api/src/modules/application/purchase/po/` and
 `apps/api/src/modules/application/forecast/rm/`. This file lists endpoints, permissions, and error cases. It does not copy Zod

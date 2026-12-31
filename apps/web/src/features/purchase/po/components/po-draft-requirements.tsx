@@ -6,9 +6,14 @@ import { poBlockerOwnersText, submitBlockerCount } from "../po-blocker-text";
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { incompleteKeyMessage } from "../po-incomplete";
+import type { PurchaseOrderPanelRequest } from "./po-action-panels";
 import { PoBlockerStrip, scrollToApproval, type PoBlockerMode } from "./po-blocker-strip";
 
-type PoDraftRequirementsProps = { po: ResponsePurchaseOrderDTO; canEdit: boolean; canSubmit: boolean };
+type PoDraftRequirementsProps = {
+    po: ResponsePurchaseOrderDTO; canEdit: boolean; canSubmit: boolean;
+    /** Opens the side panel "Ubah Supplier" of a cause that asks for another supplier. Without it the action stays text. */
+    onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
+};
 
 /**
  * What blocks a draft, and what holds a PO in approval (BR10, BR11). The detail read carries `blockers`: one strip row per
@@ -16,7 +21,7 @@ type PoDraftRequirementsProps = { po: ResponsePurchaseOrderDTO; canEdit: boolean
  * (an old server) falls back to the list of `completeness_missing`, each gap linking to the editor. UX only: the server
  * gate decides at submit.
  */
-export function PoDraftRequirements({ po, canEdit, canSubmit }: PoDraftRequirementsProps) {
+export function PoDraftRequirements({ po, canEdit, canSubmit, onOpenPanel }: PoDraftRequirementsProps) {
     if (po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL") return null;
     const pending = po.status === "PENDING_APPROVAL";
     const approval = po.blockers?.find((row) => row.cause === "IN_APPROVAL");
@@ -37,7 +42,10 @@ export function PoDraftRequirements({ po, canEdit, canSubmit }: PoDraftRequireme
     }
     if (po.blockers !== undefined) {
         if (po.status !== "DRAFT") return <PoBlockerStrip blockers={po.blockers} mode={{ kind: "detail", editSlug: null }} />;
-        return <PoDraftBlockers blockers={po.blockers} mode={{ kind: "detail", editSlug: canEdit ? po.slug : null }} />;
+        const onChangeSupplier = canEdit && onOpenPanel && (po.items ?? []).length > 0
+            ? (opener: HTMLElement) => onOpenPanel({ kind: "move", slug: po.slug, opener })
+            : undefined;
+        return <PoDraftBlockers blockers={po.blockers} mode={{ kind: "detail", editSlug: canEdit ? po.slug : null, onChangeSupplier }} />;
     }
     const missing = [...new Set(po.completeness_missing ?? [])];
     if (po.status !== "DRAFT" || missing.length === 0) return null;
