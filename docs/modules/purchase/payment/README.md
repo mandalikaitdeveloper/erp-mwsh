@@ -289,9 +289,11 @@ Base example (request §17.2): PO-A, currency IDR, supplier payable Rp100.000.00
 | AC41 | BR28 | Given a payment of PO-M with `paid_on` 5 Dec 2026, when the user picks December 2026 on `Riwayat Pembayaran`, then the payment is listed and the cards do not change; with November 2026 it is not listed | tab `Riwayat Pembayaran` | service test, UI test |
 | AC42 | BR29 | Given due month November 2026, when the user clicks the forecast period 1–7 January 2027, then the tab `Termin` shows only that range and the month is cleared | tab `Forecast`, tab `Termin` | UI test |
 | AC43 | BR25 | Given a request with due month `2026-13` or `1999-12`, when the API reads it, then it answers 400 | API | route test |
+| AC44 | BR29 | Given an active due range, an open filter panel, and a changed category in its draft, when the user picks November 2026, then the panel closes, the range is cleared, the category does not change, and only the month applies | toolbar, tab `Termin` | UI test |
+| AC45 | BR25, BR28 | Given a month outside 2000–2100 in the picker or the URL, when the page reads it, then it is dropped, the picker shows "Semua bulan", and no read sends it | toolbar | logic test |
 
 QA scope: report needed: black box AC1–AC36, white box BR1–BR24 (confirmed at design). Month filter: black box
-AC37–AC43, white box BR25–BR29.
+AC37–AC45, white box BR25–BR29.
 
 ## Abuse cases
 
@@ -336,7 +338,7 @@ Confirmed at design (2026-12-27). Rule rows: `.agents/skills/backend-dev-flow/re
 
 ## Coverage
 
-Month filter (2026-12-31): C1, C3, C4, C6, C7, C11, and C13 are `Clear` from Q12, Q13, BR25–BR29, and AC37–AC43. C2, C5,
+Month filter (2026-12-31): C1, C3, C4, C6, C7, C11, and C13 are `Clear` from Q12, Q13, BR25–BR29, and AC37–AC45. C2, C5,
 C8, C9, C10, and C12 do not change: the filter only narrows the existing reads, inside the same category scope (BR17).
 
 | # | Category | Status | Source |
@@ -572,7 +574,7 @@ Added by the design (2026-12-27):
 
 Ready: 2026-12-27, user. The user accepted ASSUMPTION A1–A4 at the Ready stop.
 
-Ready (month filter, BR25–BR29, AC37–AC43): 2026-12-31, user. No open assumption.
+Ready (month filter, BR25–BR29, AC37–AC45): 2026-12-31, user. No open assumption.
 
 SA hand-off note (month filter, 2026-12-31): self-review part A passed. Every answer is in the rules, each AC has a
 screen or `API`, and `ui.md` holds each new element. SA executor: `claude:claude-opus-5-6` (this session). No open

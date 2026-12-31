@@ -67,7 +67,9 @@ Hidden without `purchase:payment:read` (AC24).
 Floorplan: list report (DS-F02 order: title, tabs, filter row, cards, table). The URL stores applied filters (DS-G01).
 Search and the PO set apply directly. The Filter button opens a panel below the toolbar.
 Each secondary filter counts once. The due range counts as one filter. The count excludes search, the PO set, and the month.
-The month picker sits after the PO set and applies directly (BR25, BR28). A month choice keeps an open filter draft.
+The month picker sits after the PO set and applies directly (BR25, BR28). A month choice discards an open filter draft and closes the panel,
+as a tab switch does. So a draft can never bring back the due range that the month cleared (BR29).
+The URL parser drops a month outside 2000–2100 before any read. The picker then shows "Semua bulan".
 With `paid_month`, the existing row-filter note names "bulan bayar": the cards do not change (BR28).
 Terapkan applies all panel choices together. Reset Semua clears only pending choices.
 Batal, Escape inside the panel, closing the panel or switching tabs discards pending choices.
