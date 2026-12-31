@@ -48,6 +48,10 @@ describe("liveBlockers", () => {
         expect(causes([terms], { payment_terms: [{ percent_of_total: text, due_date: "2027-01-05" }] })).toHaveLength(1);
     });
 
+    test("spaces around a number do not matter, as in the save", () => {
+        expect(causes([linesIncomplete], { items: [line("a", { ordered_qty: " 2", unit_price: "10 " })] })).toEqual([]);
+    });
+
     test("the note blocker keeps only the lines without a note", () => {
         const one = liveBlockers([note], values({ items: [line("a", { manual_reason: "stok" }), line("b", { manual_reason: "  " })] }), values());
         expect(one?.map((row) => row.item_slugs)).toEqual([["b"]]);

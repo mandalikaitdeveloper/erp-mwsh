@@ -8,7 +8,10 @@ type LiveValues = DeepPartial<Pick<PurchaseOrderFormValues, "expected_delivery_d
 
 const MAX_EXCHANGE_RATE = 1_000_000;
 /** The number of a text that the save accepts, else NaN: a text such as "1e309" must not answer a blocker. */
-const toNumber = (value: string | undefined): number => (completeNumericText.test(value ?? "") && Number.isFinite(Number(value)) ? Number(value) : Number.NaN);
+const toNumber = (value: string | undefined): number => {
+    const text = (value ?? "").trim();
+    return completeNumericText.test(text) && Number.isFinite(Number(text)) ? Number(text) : Number.NaN;
+};
 const positive = (value: string | undefined): boolean => toNumber(value) > 0;
 const hasText = (value: string | null | undefined): boolean => (value ?? "").trim() !== "";
 
@@ -25,7 +28,7 @@ function openPart(blocker: Blocker, values: LiveValues): Blocker | null {
         case "LINES_INCOMPLETE":
             return items.length > 0 && items.every((item) => positive(item?.ordered_qty) && positive(item?.unit_price)) ? null : blocker;
         case "EXCHANGE_RATE_INVALID":
-            return values.currency === "IDR" || (positive(values.exchange_rate) && Number(values.exchange_rate) <= MAX_EXCHANGE_RATE) ? null : blocker;
+            return values.currency === "IDR" || (positive(values.exchange_rate) && toNumber(values.exchange_rate) <= MAX_EXCHANGE_RATE) ? null : blocker;
         case "WO_QTY_NOTE_MISSING": {
             const open = blocker.item_slugs.filter((slug) => items.some((item) => item?.item_slug === slug && !hasText(item.manual_reason)));
             return open.length > 0 ? { ...blocker, item_slugs: open } : null;
