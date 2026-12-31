@@ -760,3 +760,4 @@ Lesson ids on staging differ from main for these lessons:
 | L696 | 2026-12-30 | tooling | Before you run tsc or check:conventions in parallel, read hw.memsize; on 8 GB run them one after the other. | tsc, check:conventions, memory, swap, parallel, slow, 8GB, typecheck | active |
 | L697 | 2026-12-30 | frontend | When you add a table-fixed column, set every column width; check in a browser that no amount wraps. | table-fixed, column, width, amount, wrap, overflow-wrap, responsive, browser | active |
 | L698 | 2026-12-31 | frontend | Mount MonthPicker again when its month changes from outside; it reads the shown year only at mount. | MonthPicker, viewYear, url-state, back, forward, remount, key | active |
+| L699 | 2026-12-31 | process | Publish screenshots and figures from synthetic data only; blur each sensitive part when synthetic data is not possible. | screenshot, dummy, blur, public, PR, production copy, prodcopy, supplier, evidence | active |
