@@ -125,7 +125,7 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-31: design, plan, and BR7 approved)
 - Transport: inline
 - Orchestrator: none
 - Doc author: claude:claude-opus-5-6 (this session)
@@ -142,8 +142,8 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 - QA report: `docs/qa/2026-12-31-purchase-draft-move-panel.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): n/a (one branch, inline)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `5b21393e5` (contains `origin/staging` `252141ed2`)
+- Environment per track: one slot for all tracks: `flamboyan_movepanel_dev`, `flamboyan_movepanel_test` on localhost:5432; Redis port 6380, dev `REDIS_DB` 15, test `REDIS_DB` 11; API port 3290, Vite port 3291
 
 ## Ledger
 
@@ -153,3 +153,4 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | DESIGN review | – | codex:gpt-6-luna | `a30ea6ec7` → `e62ce7e96` | `codex exec -s read-only` | 0 | r1 REVISE (1 medium), r2 REVISE (1 medium), r3 fix-only APPROVED |
 | PLAN review | – | codex:gpt-6-luna | `e62ce7e96` | `codex exec -s read-only`, two slices | 0 | r1 APPROVED; the frontend slice read few source files (record in the review file) |
 | self-review ARC | T4 | claude:claude-opus-5-6 | `e62ce7e96` | plan checklist, `references/plan-checks.md` | – | Every task has Owner, skill, rules, and Verification; every BR, AC, and AB is in the matrix; every changed endpoint has a panel as consumer; no file has two tracks |
+| start bundle | – | user | `850f8c7e4` → `5b21393e5` | `bun scripts/base-branch.ts --fetch --require`; `git merge origin/staging` | 0 | Approved with mode 1. Staging moved (PR #1240), merged without conflict; no new ADR |

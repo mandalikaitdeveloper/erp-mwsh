@@ -81,7 +81,7 @@ Out of scope:
 | BR4 | One save of "Ubah Supplier" moves one or more lines to one destination draft. Each line has a move quantity above 0 and at most its ordered quantity. The rest stays in the origin draft. | user 2026-12-31 | service + UI | planned |
 | BR5 | The supplier of the moved lines is the current supplier or another supplier that PU2 BR3 allows. | user 2026-12-31 | service + UI | planned |
 | BR6 | The destination is a new draft or an existing compatible draft of the chosen supplier (PU2 BR2, BR7, BR22). This also holds for the current supplier. | user 2026-12-31 | service + UI | planned |
-| BR7 | With the current supplier, a quantity must stay in the origin draft. A move of every full line is refused. | default: nothing would be separated; a merge does the rest (PU2 BR7) | service + UI | planned |
+| BR7 | With the current supplier, a quantity must stay in the origin draft. A move of every full line is refused. | user 2026-12-31 (start bundle); a merge does the rest (PU2 BR7) | service + UI | planned |
 | BR8 | With another supplier, a move of every full line changes the supplier of the whole draft. The draft keeps its slug (PU2 BR1). | PU2 BR1 | service | planned |
 | BR9 | The panel warns when an item on the destination draft is under the MOQ of the chosen supplier. The warning shows the quantity and the MOQ in the item unit. It never refuses the save. | user 2026-12-31; recommendation BR10 | service + UI | planned |
 | BR10 | With the current supplier, a moved line keeps its price. With another supplier, the price follows PU2 BR3. A line that joins a line of the destination takes the price of that line (PU2 BR24). | PU2 BR3, BR10, BR24 | service | planned |
