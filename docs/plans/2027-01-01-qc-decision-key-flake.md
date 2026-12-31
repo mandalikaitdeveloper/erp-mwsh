@@ -23,6 +23,12 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| repro | T1 | claude:opus | c0f2c7c1a (scratch `/tmp/qc-key-flake/repro`) | probe in T24.3: count of "Diperiksa" before the save; a deferred refusal released after the old wait, then the close | 1 | label count before the refusal = 1; 3 of 3 runs failed with `expected '<key>' not to be '<key>'` (the CI message). Scratch removed after the copy to the branch |
+| plan | – | claude:opus | c0f2c7c1a → 89f5f873a | `git commit` (approved plan mini) | 0 | Plan stop 2027-01-01 |
+| red | T1 | claude:opus | 89f5f873a | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx -t "T24.3"` with the 50 ms refusal and the old wait | 1 | `Unable to find an accessible element with the role "button" and name "Simpan"`: the old wait ends before the refusal |
+| green | T1 | claude:opus | 89f5f873a → 6478776c0 | the same command 5 times; `test:ui src/test/qc/incoming`; `bunx tsc --noEmit -p apps/web/tsconfig.json` | 0 each | 5 of 5 pass; QC incoming 50 files / 1367 passed; tsc 0 |
+| lesson | – | claude:opus | 6478776c0 → 7ecb4e8cd | `lessons.ts new`; `lessons.ts check` | 1, 1, 0 | L707 + `frontend-testing/references/patterns.md` line. The check failed twice on sentence length (rule 23 words, then one 23-word sentence); fixed at once (no lesson: one-step slip) |
+| security | T1 | claude:opus | 7ecb4e8cd | `bun run check:security -- --base <merge-base staging> --head HEAD` | 0 | PASS (5 changed files, 0 security scope): test, docs, and skill text only |
 | T1 | fe | FE | test | `apps/web/src/test/qc/incoming/incoming-decision-dialog.test.tsx` | `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx` (the 50 ms refusal with the old wait fails first) | – |
 
 ## Execution Context
@@ -44,6 +50,15 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 ## Record
 
+Bug: `T24.3 starts a new key on reopen after a confirmed refusal` failed once in CI (`expected '<key>' not to be '<key>'`, run 53002385963, issue #1252); it passed 5 of 5 runs locally.
+Root cause: the test waited with `findByText("Diperiksa")`, and the lot shows the label "Diperiksa" from the start (`incoming-decision-lot.tsx:220`). The wait could end before the refusal was shown; a close in that gap kept the attempt as a draft, so the retry reused the key by design (BR11, `use-command-outcome.ts:397-410`) — evidence: scratch probe (label count 1 before the refusal; 3 of 3 failures with the CI message).
+Fix: the refusal answers after 50 ms, and the test waits for "Diperiksa" inside `role="alert"` (6478776c0). No production code changed.
+Test: T24.3 — failed before (50 ms refusal with the old wait: "Simpan" not found), passes after (5 of 5).
+Verification: `test:ui src/test/qc/incoming` 50 files / 1367 passed; `tsc --noEmit` (apps/web) 0; `check:security` PASS (5 files, 0 scope). The full web gate follows in `branch-finish` §2.
+Security: none — checked: the diff changes a test, docs, and one skill line; no production source, no secret, no new dependency.
+Review: PENDING
+Related risks: none found — a scan of 85 refusal messages in `apps/web/src/test/qc` found no other wait on a text that is also a QC label.
+
 QA report: n/a — Bug tier, test-only change
 
-Lessons: PENDING
+Lessons: L707
