@@ -137,3 +137,5 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | verify | frontend, final | claude:claude-opus-5-6 | 8f7778f28 | `check`, `test:logic`, `test:ui` (3 shards), `build`, greps, `check:security` | 0 | 8,270 logic and 8,053 UI tests pass; scan PASS |
 | review-QA final | 2 | codex:gpt-6.1-sol | 8f7778f28 | `codex exec -s read-only` | REVISE, 0 high, 1 medium | [r2](../reviews/2026-12-31-purchase-payment-month-filter-qa-final-r2.md); assertions completed and rerun, 26 of 26 PASS; lesson L379 covers it |
 | review-QA final | 3 | codex:gpt-6.1-sol | d3080bbe5 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r3](../reviews/2026-12-31-purchase-payment-month-filter-qa-final-r3.md) |
+| history rewrite | - | claude:claude-opus-5-6 | - | rewrite of the branch commits, user approval 2026-12-31 | 0 | real figures removed from two records; no change under `apps/`, `packages/`, or `scripts/`; commit ids in the records follow the new history |
+| hand-off QA | T17 | Kujangga | - | end stop | 0 | QA sign-off given in the QA report |
