@@ -4,7 +4,7 @@ Scope: apps/web (apps/web/src/features/purchase/po, apps/web/src/app/(applicatio
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` → `security-quality: PASS (15 changed files, 1 security scope(s))`
+Re-review: `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` → `security-quality: PASS (15 changed files, 1 security scope(s))`. Run again after the fix commit c252d3d3e (filtered empty state of the item list; it adds no call, input, or write).
 Status: PASS
 
 ## Entry points reviewed: 1
