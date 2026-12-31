@@ -143,6 +143,43 @@ describe("Purchase Payment month filter wiring", () => {
         expect(screen.queryByRole("region", { name: "Filter pembayaran" })).toBeNull();
     });
 
+    test("AC44: picking the active month again also closes the panel and drops the draft", () => {
+        open({ currency: "USD", due_month: "2026-11" });
+        fireEvent.click(button(/^Filter/));
+        fireEvent.click(button("Reset Semua"));
+
+        pickMonth("Bulan jatuh tempo", "Nov");
+
+        expect(screen.queryByRole("region", { name: "Filter pembayaran" })).toBeNull();
+        expect(url.get()).toEqual({ tab: "terms", set: "open", currency: "USD", due_month: "2026-11" });
+    });
+
+    test.each([
+        ["terms", "due_month", "Bulan jatuh tempo"],
+        ["payments", "paid_month", "Bulan bayar"],
+    ] as const)("tab %s: Back and Forward across years move the picker year, and a pick keeps the focus on the picker", async (tab, key, group) => {
+        const trigger = () => within(screen.getByRole("group", { name: group })).getByRole("button");
+        const shownYear = () => {
+            fireEvent.click(trigger());
+            const year = button("Tahun sebelumnya").nextElementSibling?.textContent;
+            fireEvent.click(trigger());
+            return year;
+        };
+        open({ tab, [key]: "2026-11" });
+        fireEvent.click(trigger());
+        fireEvent.click(button("Tahun berikutnya"));
+        const before = trigger();
+        fireEvent.click(button("Nov"));
+        expect(url.get()).toMatchObject({ [key]: "2027-11" });
+        // The same control stays mounted, so the popover returns the focus to it.
+        expect(trigger()).toBe(before);
+
+        act(() => url.set({ tab, [key]: "2026-11" }));
+        expect(shownYear()).toBe("2026");
+        act(() => url.set({ tab, [key]: "2027-11" }));
+        expect(shownYear()).toBe("2027");
+    });
+
     test("AC39: Reset and the chip bring back all months", () => {
         open({ due_month: "2026-11" });
         fireEvent.click(button("Hapus bulan jatuh tempo"));

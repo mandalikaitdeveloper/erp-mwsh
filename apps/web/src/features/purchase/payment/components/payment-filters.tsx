@@ -159,6 +159,25 @@ function pickerValueOf(month: string | undefined): { month: number; year: number
     return month === undefined ? undefined : { year: Number(month.slice(0, 4)), month: Number(month.slice(5)) };
 }
 
+/**
+ * `MonthPicker` reads its year only when it mounts. A month that comes from outside (Back, Forward, a chip, Reset) mounts
+ * it again; an own pick does not, so the focus stays on the control.
+ */
+function MonthFilter({ label, month, onPick }: { label: string; month: string | undefined; onPick: (month: string) => void }) {
+    const [picker, setPicker] = useState<{ seen: string | undefined; picked?: string; mount: number }>({ seen: month, mount: 0 });
+    if (picker.seen !== month) setPicker({ seen: month, mount: month === picker.picked ? picker.mount : picker.mount + 1 });
+    return (
+        <div role="group" aria-label={label} className="w-44 max-sm:w-full">
+            <MonthPicker key={picker.mount} value={pickerValueOf(month)} placeholder="Semua bulan" className="h-11 text-xs lg:h-9"
+                onChange={(value) => {
+                    const picked = `${value.year}-${String(value.month).padStart(2, "0")}`;
+                    setPicker((previous) => ({ ...previous, picked }));
+                    onPick(picked);
+                }} />
+        </div>
+    );
+}
+
 function FilterChips<Patch extends Partial<PaymentSearch>>({ chips, onRemove }: { chips: readonly { label: string; remove: string; patch: Patch }[]; onRemove: (patch: Patch) => void }) {
     return chips.map(({ label, remove, patch }) => (
         <Button key={remove} variant="secondary" size="sm" aria-label={remove} onClick={() => onRemove(patch)}
@@ -234,10 +253,11 @@ export function PaymentFilters({ search, onChange, onReset }: PaymentFiltersProp
                     </ToggleGroup>
                 )}
                 {monthFilter && (
-                    <div role="group" aria-label={monthFilter.label} className="w-44 max-sm:w-full">
-                        <MonthPicker key={monthFilter.label} value={pickerValueOf(monthFilter.month)} placeholder="Semua bulan" className="h-11 text-xs lg:h-9"
-                            onChange={({ month, year }) => onChange(monthFilter.pick(`${year}-${String(month).padStart(2, "0")}`))} />
-                    </div>
+                    <MonthFilter key={monthFilter.label} label={monthFilter.label} month={monthFilter.month} onPick={(month) => {
+                        // The active month again changes no URL value, so the draft goes here too (BR29).
+                        setDraft(null);
+                        onChange(monthFilter.pick(month));
+                    }} />
                 )}
                 <Button ref={trigger} variant="outline" className="h-11 gap-1.5 px-3 text-xs text-primary aria-expanded:bg-muted max-sm:grow lg:h-9" aria-controls={draft ? filterId : undefined} aria-expanded={Boolean(draft)} onClick={toggle}>
                     <ListFilter aria-hidden="true" />{chips.length ? `Filter (${chips.length})` : "Filter"}
