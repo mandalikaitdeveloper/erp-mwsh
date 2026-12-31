@@ -41,9 +41,8 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| task | T1 | Codex | 19ab620d4a (pre-rewrite) | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail-navigation.test.tsx src/test/purchase/po/components/po-detail.test.tsx` | 0 | 117 baseline tests pass. Chrome fixture: 120 px remains stable; manual toggle, pin, and section link respond. |
-
-| review fix | T1 | Codex | 48e3c58248 (pre-rewrite) | focused PO UI tests; web typecheck | 0 | 119 tests pass; short-page test failed first. L702. |
+| task | T1 | Codex | 082b2e61d2 → fd728d557a | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail-navigation.test.tsx src/test/purchase/po/components/po-detail.test.tsx` | 0 | 117 baseline tests pass. Chrome fixture: 120 px remains stable; manual toggle, pin, and section link respond. |
+| review fix | T1 | Codex | 082b2e61d2 → fd728d557a | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail-navigation.test.tsx src/test/purchase/po/components/po-detail.test.tsx`; `bun run --cwd apps/web typecheck` | 0 | 119 tests pass; short-page test failed first. L702. |
 
 ## Record
 
