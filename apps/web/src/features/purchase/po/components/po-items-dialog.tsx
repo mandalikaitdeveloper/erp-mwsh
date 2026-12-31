@@ -14,16 +14,23 @@ import { PurchaseOrderLinesTable } from "./po-lines-table";
 
 const NO_CORRECTIONS = { lineSlugs: [], chargeIndexes: [] };
 
-const itemsButtonLabel = (po: ResponsePurchaseOrderDTO) => `Lihat ${po.item_count} item PO ${formatPoNumberLabel(po)}`;
+const itemsButtonLabel = (po: ResponsePurchaseOrderDTO) =>
+    `Lihat ${po.item_count} item PO ${formatPoNumberLabel(po)}${po.single_item_name ? `: ${po.single_item_name}` : ""}`;
+
+/** The name of the only item, or the count. An older server sends no name. */
+const itemsButtonText = (po: ResponsePurchaseOrderDTO) => po.single_item_name || `${po.item_count} item`;
+
+/** A long item name wraps inside the button instead of stretching the column. */
+const ITEM_NAME_BUTTON_CLASS = "h-auto w-max max-w-40 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] sm:max-w-52";
 
 /** Opens and closes the items below the row, like the button "Materials" of the recipe list. */
 export function PurchaseOrderItemsToggle({ po, expanded, onToggle }: { po: ResponsePurchaseOrderDTO; expanded: boolean; onToggle: () => void }) {
     return (
         <Button
-            type="button" variant="outline" size="sm" className="gap-1.5 text-xs font-bold"
+            type="button" variant="outline" size="sm" className={cn("gap-1.5 text-xs font-bold", po.single_item_name && ITEM_NAME_BUTTON_CLASS)}
             aria-expanded={expanded} aria-label={itemsButtonLabel(po)} onClick={onToggle}
         >
-            {po.item_count} item
+            {itemsButtonText(po)}
             <ChevronRight aria-hidden className={cn("size-3 transition-transform", expanded && "rotate-90")} />
         </Button>
     );
@@ -55,10 +62,10 @@ export function PurchaseOrderItemsDialog({ po }: { po: ResponsePurchaseOrderDTO 
                 <Button
                     variant="outline" size="sm"
                     aria-label={itemsButtonLabel(po)}
-                    className="h-7 gap-1.5 border-info/25 px-2 text-xs text-info hover:bg-info/10"
+                    className={cn("h-7 gap-1.5 border-info/25 px-2 text-xs text-info hover:bg-info/10", po.single_item_name && ITEM_NAME_BUTTON_CLASS)}
                 >
                     <List className="size-3.5" aria-hidden />
-                    {po.item_count} item
+                    {itemsButtonText(po)}
                 </Button>
             </DialogTrigger>
             <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-6xl">

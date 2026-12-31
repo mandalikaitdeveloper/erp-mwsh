@@ -118,6 +118,18 @@ describe("PurchaseOrderListTable", () => {
         queryClient.clear();
     });
 
+    test("a PO with one item shows the item name on the dialog button; without the name it shows the count", () => {
+        const one = { ...idrPo, item_count: 1 };
+        render(
+            <PurchaseOrderListTable
+                rows={[{ ...one, single_item_name: "Botol 30 ml" }, { ...one, slug: "po-b", po_number: "PO-202608-0002" }]}
+                total={2} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}}
+            />,
+        );
+        expect(screen.getByRole("button", { name: "Lihat 1 item PO PO-202608-0001: Botol 30 ml" }).textContent).toBe("Botol 30 ml");
+        expect(screen.getByRole("button", { name: "Lihat 1 item PO PO-202608-0002" }).textContent).toBe("1 item");
+    });
+
     test("numeric columns align right and the PO number is the bold first data column (DS-G02, DS-G03)", () => {
         const { container } = render(
             <PurchaseOrderListTable rows={[idrPo]} total={1} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />,
@@ -291,6 +303,28 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
         expect(checked()).toEqual(["true", "false"]);
     });
 
+    test("a PO with one item shows the item name on the button, and the button still opens the row", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const one = { ...draftA, item_count: 1, single_item_name: "Botol 30 ml" };
+        render(
+            <QueryClientProvider client={client}>
+                <PurchaseOrderListTable expandItems rows={[one, draftB]} total={2} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />
+            </QueryClientProvider>,
+        );
+        const button = screen.getByRole("button", { name: "Lihat 1 item PO PO-202608-0001: Botol 30 ml" });
+        expect(button.textContent).toBe("Botol 30 ml");
+        expect(itemsButton("PO-202608-0009").textContent).toBe("2 item");
+        fireEvent.click(button);
+        expect(await itemsTable("PO-202608-0001")).toBeDefined();
+    });
+
+    test("hides the item name without the read key of the category", () => {
+        canRead = false;
+        render(<PurchaseOrderListTable expandItems rows={[{ ...draftA, item_count: 1, single_item_name: "Botol 30 ml" }]} total={1} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+        expect(screen.queryByText("Botol 30 ml")).toBeNull();
+        canRead = true;
+    });
+
     test("shows the plain count without the read key of the category", () => {
         canRead = false;
         renderRows();
@@ -301,6 +335,12 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
 });
 
 describe("PurchaseOrderListCard", () => {
+    test("a PO with one item shows the item name on the card button", () => {
+        canRead = true;
+        render(<PurchaseOrderListCard po={{ ...idrPo, item_count: 1, single_item_name: "Botol 30 ml" }} />);
+        expect(screen.getByRole("button", { name: "Lihat 1 item PO PO-202608-0001: Botol 30 ml" }).textContent).toBe("Botol 30 ml");
+    });
+
     test("shows the currency symbol badge and currency-aware total", () => {
         render(<PurchaseOrderListCard po={usdPo} />);
 
