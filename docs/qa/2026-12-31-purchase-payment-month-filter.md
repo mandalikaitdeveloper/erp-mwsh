@@ -16,9 +16,9 @@ Result: PENDING (QA final review) · Sign-off: pending
 
 | ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|---|
-| BB1 | AC37, AC38 | main | `GET /summary`, `/terms`, and `/terms?invoice=all` for each month 2026-08 to 2027-01, `set=open` and `set=all`; compare with an SQL oracle | value, paid, outstanding per currency, and IDR value and outstanding equal the SQL sums of the month; both lists have the SQL row count and only that month | 12 of 12 month and set pairs equal; the amounts stay in the local result file | PASS | `api-result.json` BB1-open, BB1-all |
-| BB2 | AC39 | main | `GET /summary` and `/terms` without a month | cards equal the SQL sums of the PO; the list has every term and each PO without terms | 111 open PO, 195 rows; 141 PO, 261 rows | PASS | BB2-open, BB2-all |
-| BB3 | AC40 | boundary | search one PO without terms in each month, then without a month | no row and no card value in a month; back without one | 0 in 6 months; back as `NOT_SCHEDULED` | PASS | BB3 |
+| BB1 | AC37, AC38 | main | `GET /summary`, `/terms`, and `/terms?invoice=all` for each month 2026-08 to 2027-01, `set=open` and `set=all`; compare with an SQL oracle | value, paid, and outstanding, per currency and in IDR, equal the SQL sums of the month; both lists have the SQL row count, and every row is due in that month | 12 of 12 month and set pairs equal; the amounts stay in the local result file | PASS | `api-result.json` BB1-open, BB1-all |
+| BB2 | AC39 | main | `GET /summary` and `/terms` without a month | value, paid, and outstanding, per currency and in IDR, equal the SQL sums of the PO; the list row count equals the terms plus the PO without terms | 111 open PO, 195 rows; 141 PO, 261 rows | PASS | BB2-open, BB2-all |
+| BB3 | AC40 | boundary | search one PO without terms in each month, then without a month | no row, and all six cards empty, in a month; the row and its Total Purchase Value are back without one | 0 in 6 months; back as `NOT_SCHEDULED` | PASS | BB3 |
 | BB4 | AC41 | main | `GET /payments?set=all&paid_month=` for 6 months | the total equals the SQL count; every `paid_on` is in the month | 16, 11, 24, 0, 2, 0 payments | PASS | BB4 |
 | BB5 | AC43 | negative | month `2026-13` or `1999-12` on each read; a month on a read that does not use it | 400 | 8 of 8 answer 400 | PASS | BB5 |
 | BB6 | AC43 | boundary | `2000-01` and `2100-12` | 200 | 3 of 3 answer 200 | PASS | BB6 |
@@ -26,17 +26,17 @@ Result: PENDING (QA final review) · Sign-off: pending
 | BB8 | AC37 | permission | a role with only the category Lokal, December 2026 | only Lokal terms | 11 of 40 terms, all Lokal | PASS | BB8 |
 | BB10 | AC39 | main | open `/purchase/payment` at 1440 px | picker "Semua bulan"; no read has a month | as expected | PASS | `1440-all.png` |
 | BB11 | AC37, AC38, AC40 | main | pick November 2026 | URL, `/summary`, and `/terms` have the month; the cards change; the note is visible | equal to the BB1 sum of the month | PASS | `1440-november.png` |
-| BB12 | AC37 | main | reload the page | same month and cards | as expected | PASS | `ui-result.json` |
-| BB13 | AC37 | main | open `Monitoring Invoice` | the month and the cards stay | as expected | PASS | `ui-result.json` |
-| BB14 | AC41 | main | pick October 2026 on `Riwayat Pembayaran` | the cards equal the all-months cards; the note names "bulan bayar" | as expected | PASS | `1440-paid-month.png` |
+| BB12 | AC37 | main | reload the page | same month; all six cards equal | as expected | PASS | `ui-result.json` |
+| BB13 | AC37 | main | open `Monitoring Invoice` | the month and all six cards stay | as expected | PASS | `ui-result.json` |
+| BB14 | AC41 | main | pick October 2026 on `Riwayat Pembayaran` | all six cards equal the all-months cards; the note names "bulan bayar" | as expected | PASS | `1440-paid-month.png` |
 | BB24 | AC41 | main | read the paid days of that list | every day is in October 2026 | 19 rows, all October | PASS | `ui-result.json` |
 | BB15 | AC39, AC41 | main | remove the chip | no month | as expected | PASS | `ui-result.json` |
-| BB16 | AC42 | main | month November 2026, then the forecast period 1–7 | tab `Termin`, that range, no month | 2026-12-01 to 2026-12-07, picker "Semua bulan" | PASS | `ui-result.json` |
+| BB16 | AC42 | main | month November 2026, then the forecast period 1–7 | tab `Termin`, `due_from` day 1 and `due_to` day 7 of one month, no status, no month | 2026-12-01 to 2026-12-07, picker "Semua bulan" | PASS | `ui-result.json` |
 | BB17 | AC44 | main | that range, open the panel, change `Kategori` to Impor in the draft, pick November 2026 | the panel closes; the range is gone; the category is not applied; only the month applies | as expected; draft "Impor", URL with `due_month` only | PASS | `ui-result.json` |
 | BB23 | AC37 | main | pick November 2027, press Back, open the picker | month and shown year are 2026; the focus stays on the control after a pick | as expected | PASS | `ui-result.json` |
 | BB18 | AC45 | negative | open the URL with `due_month=1999-12` | picker "Semua bulan"; no read has the month | as expected | PASS | `ui-result.json` |
-| BB19 | AC38 | boundary | empty state: January 2099 | "Tidak ada termin yang cocok dengan filter." and Rp0 in the cards | as expected | PASS | `1440-empty.png` |
-| BB25 | AC38 | state | loading state: a slow `/summary` | card skeletons, then the November cards; the picker stays | as expected | PASS | `ui-result.json` |
+| BB19 | AC38 | boundary | empty state: January 2099 | "Tidak ada termin yang cocok dengan filter." and Rp0 in all six cards | as expected | PASS | `1440-empty.png` |
+| BB25 | AC38 | state | loading state: a slow `/summary` | card skeletons, then all six November cards; the picker stays | as expected | PASS | `ui-result.json` |
 | BB20 | AC38 | state | error state: `/summary` answers 500 | "Ringkasan pembayaran gagal dimuat."; the picker stays | as expected | PASS | `ui-result.json` |
 | BB21 | AC37 | main | 390 px and 1440 px | no horizontal overflow; the control is at least 44 px high on a phone | overflow 0; 44 px | PASS | `390-november.png` |
 | BB22 | AC37 | permission | a role without `purchase:payment:read` opens the page | "Akses Ditolak", no picker | as expected | PASS | `ui-result.json` |
@@ -81,6 +81,7 @@ CODE review (another model family): `codex:gpt-6.1-sol`, branch round 1, verdict
 |---|---|---|---|---|---|
 | Q1 | low | CODE branch review F1 | The Postman text of the payment list named only active payments | ARC | fixed in `ccfa74855` |
 | Q2 | medium | QA final review r1, F1 | BB17 claimed a UI test for the category draft of AC44 that did not exist | FE, QA | fixed in `58746f819`: a UI test and a browser case |
+| Q3 | medium | QA final review r2, F3 | Nine black box rows had assertions that covered only a part of the Expected cell (L379) | QA | fixed: every clause has an assertion; both harnesses ran again, all PASS |
 
 ## Outside this branch
 
