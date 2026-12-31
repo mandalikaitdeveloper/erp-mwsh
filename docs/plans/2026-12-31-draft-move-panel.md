@@ -186,6 +186,7 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | review branch r1 | T24 | codex:gpt-6-luna | `250ade5f7` | `codex exec -s read-only`, two slices | 0 | x1 APPROVED; x2 REVISE, 1 medium (a status word in `docs/modules/README.md`), fixed. `docs/reviews/2026-12-31-draft-move-panel-code-branch-r1.md` |
 | review branch r2 | T24 | codex:gpt-6-luna | `190366022` | `codex exec -s read-only`, fix-only | 0 | APPROVED, 1 low, fixed. `docs/reviews/2026-12-31-draft-move-panel-code-branch-r2.md` |
 | self-review QA | T25 | claude:claude-opus-5-6 | `190366022` | the checklist of `docs/qa/README.md` | – | Every AC, AB, and BR has a row; synthetic data only. The sign-off of the QA holder is open until the end stop |
+| verify | T26 | claude:claude-opus-5-6 | `8662d4f12` | `backend-verify`; web `check`; `test:logic`; `test:ui` of `src/test/purchase` only; web `build`; `verify-greps` | 0 | API 15524 pass, shared 3642 pass, web logic 8293 pass, web UI of purchase 2360 pass. The user stopped the full `test:ui` run (2026-12-31: test only the affected parts); CI runs it |
 
 Removed tests of T15 (`supplier-change-page.test.tsx` → `move-panel.test.tsx`):
 
