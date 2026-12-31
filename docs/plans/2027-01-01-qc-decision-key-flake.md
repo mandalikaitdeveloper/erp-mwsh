@@ -60,6 +60,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 | review r3 | T1, T2 | codex:gpt-6-luna high | 88ecc0b53 | read-only delta review b2d58bc05..88ecc0b53 | 0 | CHANGES_REQUESTED, 1 low: r3-F1 index dates of L708, L709. Accepted, fixed. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r3.md` |
 | review r4 | T1, T2 | codex:gpt-6-luna high | 536cfdc54 | read-only delta review 88ecc0b53..536cfdc54 | 0 | APPROVED, no findings. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r4.md` |
 | verify | – | claude:opus | 536cfdc54 → this commit | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run check:bun`; `bun scripts/check-parity.ts --strict`; `bun run check:workflow` | 0 each | logic 8301 passed, 6 skipped; UI 536 files / 8120 passed; parity 0 error |
+| review r5 | – | codex:gpt-6-luna high | e75488f38 | read-only delta review 536cfdc54..e75488f38 (docs) | 0 | APPROVED, no findings. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r5.md` |
 
 ## Record
 
