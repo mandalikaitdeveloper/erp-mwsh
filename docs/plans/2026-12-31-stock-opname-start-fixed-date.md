@@ -29,13 +29,13 @@ Modules: [stock-opname](../modules/warehouse/stock-opname/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-31 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:claude-opus-5-6 (this session)
 - Code reviewer: codex:gpt-6.1-sol high
 - Review cap: 5
-- Finish: PENDING (proposed: push + draft PR + CI check)
+- Finish: push + draft PR + CI check
 - Team mode: team
 - Positions: SA=n/a; ARC=n/a; BE=Kujangga; FE=n/a; QA=Kujangga
 
