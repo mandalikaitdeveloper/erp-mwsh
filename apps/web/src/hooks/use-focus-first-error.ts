@@ -21,8 +21,9 @@ function firstError(form: HTMLElement): HTMLElement | "wait" | null {
  * Put the returned ref on any element of the form, and call the function after the errors are set. The focus moves in an effect
  * after the render that shows them. `locked` holds it while the fields are disabled, because they take no focus then (L590), and
  * while another dialog holds the focus. A form that stays mounted passes `open`: a waiting request ends with the dialog.
+ * `onNoTarget` runs when no element of the form shows an error, so a refused save never ends without a reply.
  */
-export function useFocusFirstError<T extends HTMLElement>(locked = false, open = true): [within: RefObject<T | null>, focusFirstError: () => void] {
+export function useFocusFirstError<T extends HTMLElement>(locked = false, open = true, onNoTarget?: () => void): [within: RefObject<T | null>, focusFirstError: () => void] {
   const within = useRef<T>(null);
   const [requests, setRequests] = useState(0);
   const handled = useRef(0);
@@ -33,7 +34,8 @@ export function useFocusFirstError<T extends HTMLElement>(locked = false, open =
     if (form) {
       const target = locked ? "wait" : firstError(form);
       if (target === "wait") return;
-      target?.focus();
+      if (target) target.focus();
+      else onNoTarget?.();
     }
     handled.current = requests;
   });

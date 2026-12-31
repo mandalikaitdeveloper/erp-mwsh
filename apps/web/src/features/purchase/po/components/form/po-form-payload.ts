@@ -1,7 +1,7 @@
 import type { RequestPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderDraftLineDTO, RequestPurchaseOrderDraftCreateDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { toChangedFlags, type PoChargeFlags } from "@/features/purchase/po/po-flags";
-import type { PurchaseOrderFormValues } from "./po.form.schema";
+import { completeNumericText, type PurchaseOrderFormValues } from "./po.form.schema";
 
 /** The draft save body (BR8, BR13): the create fields without the key the hook adds, plus the replace fields when they apply. */
 export type PurchaseOrderDraftBody = Omit<RequestPurchaseOrderDraftCreateDTO, "idempotency_key"> & {
@@ -10,7 +10,6 @@ export type PurchaseOrderDraftBody = Omit<RequestPurchaseOrderDraftCreateDTO, "i
 };
 
 const numberValue = (value: string): number => Number(value);
-const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const toCents = (value: number): number => Math.round(value * 100);
 
 type WorkOrderAllocation = { work_order_id: number; allocated_qty: number };
