@@ -13,7 +13,8 @@ const optionalNumericText = z.string().trim().optional();
 /** A decimal text that may stay empty; a given text keeps the decimal bound. */
 const optionalDecimalText = (decimals = 2) => z.string().trim()
     .refine((value) => !value.includes(".") || value.split(".")[1]!.length <= decimals, `Maksimal ${decimals} angka desimal`);
-const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+/** A number text that a save accepts: plain decimals, no sign and no exponent. */
+export const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const sharedItem = RequestPurchaseOrderSchema.shape.items.unwrap().element;
 const sharedAllocation = sharedItem.shape.allocations.element;
 

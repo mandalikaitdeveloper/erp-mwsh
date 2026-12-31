@@ -12,7 +12,7 @@ import { applyQCIssues, optionalText, showQCApiError, syncRows } from "@/feature
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { QCItemIdentity, qcItemUnitText, qcQty } from "@/features/qc/components/qc-item-display";

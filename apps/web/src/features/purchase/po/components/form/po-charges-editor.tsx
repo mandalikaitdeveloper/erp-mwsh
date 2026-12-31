@@ -21,12 +21,14 @@ const SummaryLine = ({ label, value, strong = false }: { label: string; value: s
 );
 
 /** A charge field with a visible label, so the row reads clearly in the narrow financials sheet. */
-const ChargeField = ({ id, label, children }: { id: string; label: string; children: React.ReactNode }) => (
+const ChargeField = ({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) => (
     <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={id} className="block text-[10px] font-extrabold uppercase text-muted-foreground">{label}</label>
         {children}
+        {error && <p id={`${id}-error`} role="alert" className="text-xs text-destructive">{error}</p>}
     </div>
 );
+const invalidProps = (id: string, error: string | undefined) => (error ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {});
 
 export function POChargesEditor({ subtotal, currency }: { subtotal: number; currency: SupplierCurrencyDTO }) {
     const { control, register, setValue, formState } = useFormContext<PoFinancialsFormValues>();
@@ -76,10 +78,12 @@ export function POChargesEditor({ subtotal, currency }: { subtotal: number; curr
             const isDiscount = previewCharges[index]?.treatment === "DISCOUNT";
             const labelId = `charge-label-${field.id}`;
             const valueId = `charge-value-${field.id}`;
+            const labelError = formState.errors.charges?.[index]?.label?.message;
+            const valueError = formState.errors.charges?.[index]?.[row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value"]?.message;
             return <div key={field.id} className="grid grid-cols-1 items-end gap-x-4 gap-y-4 rounded-lg border border-border bg-card p-4 @md:grid-cols-2 @3xl:grid-cols-[170px_minmax(120px,1fr)_140px_120px_auto] @3xl:gap-x-3 @3xl:rounded-none @3xl:border-0 @3xl:bg-transparent @3xl:p-0" role="row" aria-label={`Biaya ${index + 1}`}>
                 <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} loadFailed={picker.error !== null} error={formState.errors.charges?.[index]?.category_slug} onValueChange={(slug) => applyCategory(index, slug)} />
-                <ChargeField id={labelId} label="Label">
-                    <Input id={labelId} placeholder="Label biaya" {...register(`charges.${index}.label`)} className="h-9 text-xs" />
+                <ChargeField id={labelId} label="Label" error={labelError}>
+                    <Input id={labelId} placeholder="Label biaya" {...register(`charges.${index}.label`)} {...invalidProps(labelId, labelError)} className="h-9 text-xs" />
                 </ChargeField>
                 <SelectForm
                     name={`charges.${index}.charge_type`}
@@ -92,8 +96,8 @@ export function POChargesEditor({ subtotal, currency }: { subtotal: number; curr
                         setValue(`charges.${index}.fixed_amount`, type === "FIXED" ? row?.fixed_amount ?? "" : "");
                     }}
                 />
-                <ChargeField id={valueId} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase (%)"}>
-                    <Input id={valueId} inputMode="decimal" placeholder={row?.charge_type === "FIXED" ? "Nominal" : "%"} {...register(`charges.${index}.${row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value"}`)} className="h-9 text-xs" />
+                <ChargeField id={valueId} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase (%)"} error={valueError}>
+                    <Input id={valueId} inputMode="decimal" placeholder={row?.charge_type === "FIXED" ? "Nominal" : "%"} {...register(`charges.${index}.${row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value"}`)} {...invalidProps(valueId, valueError)} className="h-9 text-xs" />
                 </ChargeField>
                 <div className="flex items-center justify-between gap-2 border-t border-border pt-3 @md:col-span-2 @3xl:col-span-1 @3xl:justify-end @3xl:border-0 @3xl:pt-0">
                     <span className="text-[10px] font-extrabold uppercase text-muted-foreground @3xl:hidden">Jumlah biaya</span>

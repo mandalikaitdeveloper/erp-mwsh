@@ -11,7 +11,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError } from "@/features/qc/components/qc-ui";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { qty } from "@/features/qc/qc-format";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { useQCDraft } from "@/features/qc/use.qc-draft";
 import { finalLots, type DecisionLotRow } from "../incoming-decision-forms";

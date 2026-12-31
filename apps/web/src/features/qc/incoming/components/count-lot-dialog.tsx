@@ -16,7 +16,7 @@ import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { QCFormError } from "@/features/qc/components/qc-ui";
 import { qty } from "@/features/qc/qc-format";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCDraft } from "@/features/qc/use.qc-draft";
 import {
   confirmedCount, countEntriesFor, countFormPath, countFormSchema, countOriginOf, countStartOf, growWeights, parseCountDraft, nextCheckValues, readCountForm, type CountFormValues,

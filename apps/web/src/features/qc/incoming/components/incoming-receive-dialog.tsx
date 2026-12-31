@@ -18,7 +18,7 @@ import {
   receiveSjFields, syncReceiveItems, RECEIVE_SUGGESTION_FIELDS, receiveSuggestionDate, type ReceiveAboveTolerance,
 } from "../incoming-forms";
 import { applyQCIssues } from "@/features/qc/qc-form";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { ReceiveDocuments } from "./receive-documents";
