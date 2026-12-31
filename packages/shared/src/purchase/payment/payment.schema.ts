@@ -26,6 +26,12 @@ const isCalendarDay = (value: string): boolean => {
 /** A calendar day `YYYY-MM-DD` (Asia/Jakarta business day, never a timestamp). */
 export const zPaymentDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus berformat YYYY-MM-DD").refine(isCalendarDay, "Tanggal tidak valid");
 
+/** A month `YYYY-MM`. The forecast rule "not before the current month" needs today's date: the service checks it (D3). */
+export const zPaymentMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Bulan harus berformat YYYY-MM");
+
+/** A month filter (BR25, BR28), in the year range of `po_year` (2000-2100). */
+export const zPaymentMonthFilter = zPaymentMonth.refine((value) => value >= "2000-01" && value <= "2100-12", "Tahun harus antara 2000 dan 2100");
+
 const zTake = (defaultTake: number, maxTake: number) => zQueryNumber
   .pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(maxTake, `Jumlah per halaman maksimal ${maxTake}`))
   .default(defaultTake);
@@ -46,7 +52,11 @@ const poFilterShape = {
   set: z.enum(SET_VALUES).default("open"),
 };
 
-export const QueryPurchasePaymentSummarySchema = z.object(poFilterShape).strict();
+export const QueryPurchasePaymentSummarySchema = z.object({
+  ...poFilterShape,
+  /** Only the terms with a due date in this month (BR25, BR26). */
+  due_month: zPaymentMonthFilter.optional(),
+}).strict();
 export type QueryPurchasePaymentSummaryDTO = z.input<typeof QueryPurchasePaymentSummarySchema>;
 
 export const QueryPurchasePaymentTermFieldsSchema = z.object({
@@ -55,6 +65,7 @@ export const QueryPurchasePaymentTermFieldsSchema = z.object({
   invoice: z.enum(INVOICE_VALUES).optional(),
   due_from: zPaymentDay.optional(),
   due_to: zPaymentDay.optional(),
+  due_month: zPaymentMonthFilter.optional(),
   page: zPage,
   take: zTake(PURCHASE_PAYMENT_PAGE_TAKE_DEFAULT, PURCHASE_PAYMENT_PAGE_TAKE_MAX),
 }).strict();
@@ -69,6 +80,8 @@ export type QueryPurchasePaymentTermDTO = z.input<typeof QueryPurchasePaymentTer
 
 export const QueryPurchasePaymentPaymentFieldsSchema = z.object({
   ...poFilterShape,
+  /** Only the payments with `paid_on` in this month (BR28). */
+  paid_month: zPaymentMonthFilter.optional(),
   page: zPage,
   take: zTake(PURCHASE_PAYMENT_PAGE_TAKE_DEFAULT, PURCHASE_PAYMENT_PAGE_TAKE_MAX),
 }).strict();
@@ -77,9 +90,6 @@ export const QueryPurchasePaymentPaymentSchema = withListWindow(QueryPurchasePay
   defaultTake: PURCHASE_PAYMENT_PAGE_TAKE_DEFAULT,
 });
 export type QueryPurchasePaymentPaymentDTO = z.input<typeof QueryPurchasePaymentPaymentSchema>;
-
-/** `month` is `YYYY-MM`. The "not before the current month" rule needs today's date: the service checks it (D3). */
-export const zPaymentMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Bulan harus berformat YYYY-MM");
 
 export const QueryPurchasePaymentForecastSchema = z.object({
   ...sharedFilterShape,

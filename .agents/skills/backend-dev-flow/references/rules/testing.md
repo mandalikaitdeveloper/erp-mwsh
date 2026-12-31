@@ -63,6 +63,7 @@ fix the test and explain why in the commit message.
   up by that prefix in `beforeEach`/`afterEach`. Never a blanket `deleteMany()` on a shared table
   in a new test.
 - No dependence on file order, wall-clock time, or row order without `orderBy`.
+  Pass a fixed clock to a date rule test; a fixed "future" day becomes today (L700).
 - `bun run test` (`scripts/test-parallel.ts`, ADR 0011) has two modes:
   - no path: the regular suite in parallel workers, one database clone and one Redis index each;
   - `bun run test <path>`: a scoped serial run of those paths.

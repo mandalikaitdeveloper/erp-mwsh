@@ -27859,7 +27859,8 @@
                   "host": ["{{base_url}}"],
                   "path": ["api", "app", "purchase", "payment", "summary"],
                   "query": [
-                    { "key": "set", "value": "open" }
+                    { "key": "set", "value": "open" },
+                    { "key": "due_month", "value": "2026-12", "disabled": true }
                   ]
                 },
                 "description": "Six cards over the filtered PO set: Total Purchase Value, Total Paid, Outstanding, Due Today, Upcoming, Overdue. One amount per currency plus the IDR equivalent line (BR5, BR6). 200; 400; 401; 403."
@@ -27884,10 +27885,11 @@
                     { "key": "status", "value": "OVERDUE", "disabled": true },
                     { "key": "invoice", "value": "missing", "disabled": true },
                     { "key": "due_from", "value": "2026-12-01", "disabled": true },
-                    { "key": "due_to", "value": "2026-12-31", "disabled": true }
+                    { "key": "due_to", "value": "2026-12-31", "disabled": true },
+                    { "key": "due_month", "value": "2026-12", "disabled": true }
                   ]
                 },
-                "description": "Payment term rows with the derived status (NOT_SCHEDULED, SCHEDULED, UPCOMING, DUE_TODAY, OVERDUE, PAID) and the flags partially_paid and missing_invoice. Optional filters: status, invoice (all, missing, present), due_from, due_to (YYYY-MM-DD, due_from not after due_to). Infinite list: page and take (max 100), the list window is at most 10,000 rows. 200; 400; 401; 403."
+                "description": "Payment term rows with the derived status (NOT_SCHEDULED, SCHEDULED, UPCOMING, DUE_TODAY, OVERDUE, PAID) and the flags partially_paid and missing_invoice. Optional filters: status, invoice (all, missing, present), due_from, due_to (YYYY-MM-DD, due_from not after due_to), due_month (YYYY-MM, 2000-01 to 2100-12). Infinite list: page and take (max 100), the list window is at most 10,000 rows. 200; 400; 401; 403."
               },
               "response": []
             },
@@ -27905,10 +27907,11 @@
                   "query": [
                     { "key": "set", "value": "open" },
                     { "key": "page", "value": "1" },
-                    { "key": "take", "value": "50" }
+                    { "key": "take", "value": "50" },
+                    { "key": "paid_month", "value": "2026-12", "disabled": true }
                   ]
                 },
-                "description": "Active payment rows of the filtered PO set. Infinite list: page and take (max 100). 200; 400; 401; 403."
+                "description": "Active and cancelled payment rows of the filtered PO set. Optional filter: paid_month (YYYY-MM, 2000-01 to 2100-12) on paid_on. Infinite list: page and take (max 100). 200; 400; 401; 403."
               },
               "response": []
             },

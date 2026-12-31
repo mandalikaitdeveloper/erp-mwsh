@@ -34,6 +34,8 @@ result, PASS or FAIL, and evidence (screenshot path, response excerpt, or test n
 Mark a case PASS only when a saved assertion checks each Expected clause (L379). Store screenshots,
 the harness and its state under `.design-board/qa/<topic>/`, never `/tmp`: a restart deletes `/tmp` (L208). Never put
 a password, token, cookie, or reset link in the evidence.
+Publish screenshots and figures from synthetic data only, because the repository is public. Blur each sensitive part when
+synthetic data is not possible (L699).
 
 ## White box testing
 

@@ -50,6 +50,31 @@ describe("Purchase Payment query schemas", () => {
     expect(QueryPurchasePaymentForecastSchema.safeParse({ set: "open" }).success).toBe(false);
   });
 
+  test("month filters: due_month on summary and terms, paid_month on payments, each optional and YYYY-MM (BR25, BR28)", () => {
+    expect(QueryPurchasePaymentSummarySchema.parse({ due_month: "2026-11" }).due_month).toBe("2026-11");
+    expect(QueryPurchasePaymentTermSchema.parse({ due_month: "2026-11", invoice: "all" }).due_month).toBe("2026-11");
+    expect(QueryPurchasePaymentPaymentSchema.parse({ paid_month: "2026-12" }).paid_month).toBe("2026-12");
+    expect(QueryPurchasePaymentSummarySchema.parse({}).due_month).toBeUndefined();
+    for (const month of ["2000-01", "2100-12"]) {
+      expect(QueryPurchasePaymentSummarySchema.safeParse({ due_month: month }).success).toBe(true);
+    }
+    for (const month of ["2026-13", "2026-1", "1999-12", "2101-01", "0000-01", ""]) {
+      expect(QueryPurchasePaymentSummarySchema.safeParse({ due_month: month }).success).toBe(false);
+      expect(QueryPurchasePaymentTermSchema.safeParse({ due_month: month }).success).toBe(false);
+      expect(QueryPurchasePaymentPaymentSchema.safeParse({ paid_month: month }).success).toBe(false);
+    }
+  });
+
+  test("each read rejects a month filter that it does not use (strict)", () => {
+    expect(QueryPurchasePaymentSummarySchema.safeParse({ paid_month: "2026-11" }).success).toBe(false);
+    expect(QueryPurchasePaymentTermSchema.safeParse({ paid_month: "2026-11" }).success).toBe(false);
+    expect(QueryPurchasePaymentPaymentSchema.safeParse({ due_month: "2026-11" }).success).toBe(false);
+    for (const schema of [QueryPurchasePaymentForecastSchema, QueryPurchasePaymentSupplierSchema]) {
+      expect(schema.safeParse({ due_month: "2026-11" }).success).toBe(false);
+      expect(schema.safeParse({ paid_month: "2026-11" }).success).toBe(false);
+    }
+  });
+
   test("search is trimmed and at most 100 characters; category and currency are enums", () => {
     expect(QueryPurchasePaymentSummarySchema.parse({ search: "  abc  " }).search).toBe("abc");
     expect(QueryPurchasePaymentSummarySchema.safeParse({ search: "x".repeat(101) }).success).toBe(false);

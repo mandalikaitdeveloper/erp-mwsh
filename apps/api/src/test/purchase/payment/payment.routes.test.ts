@@ -52,6 +52,19 @@ const get = (path: string, token?: string) =>
 
 const READS = ["/summary", "/terms", "/payments", "/forecast", "/suppliers"] as const;
 
+describe("month filters reach the service (BR25, BR28)", () => {
+    test("due_month narrows /summary and /terms, and paid_month narrows /payments", async () => {
+        await seedPoA();
+        const january = await Promise.all(["/summary?due_month=2027-01", "/terms?due_month=2027-01", "/payments?paid_month=2027-01"]
+            .map(async (path) => (await get(`${path}&${SCOPE}`, allReadToken)).json()));
+        const february = await Promise.all(["/summary?due_month=2027-02", "/terms?due_month=2027-02", "/payments?paid_month=2027-02"]
+            .map(async (path) => (await get(`${path}&${SCOPE}`, allReadToken)).json()));
+
+        expect(january.map((body) => body.data.total ?? body.data.total_value.amount_idr)).toEqual([100_000_000, 3, 1]);
+        expect(february.map((body) => body.data.total ?? body.data.total_value.amount_idr)).toEqual([0, 0, 0]);
+    });
+});
+
 describe("every read: 401, 403, and 400", () => {
     test.each(READS)("%s answers 401 without a token", async (path) => {
         expect((await get(path)).status).toBe(401);
@@ -73,7 +86,9 @@ describe("every read: 401, 403, and 400", () => {
 
     test("400 on a bad enum, a bad take, a reversed due range, a bad month, and a month before the current month", async () => {
         for (const path of ["/summary?set=none", "/terms?status=LATE", "/terms?take=101", "/payments?take=0", "/suppliers?take=51",
-            "/terms?due_from=2027-02-01&due_to=2027-01-01", "/terms?due_from=2027-02-30", "/forecast?month=2027-13", "/forecast?month=2000-01"]) {
+            "/terms?due_from=2027-02-01&due_to=2027-01-01", "/terms?due_from=2027-02-30", "/forecast?month=2027-13", "/forecast?month=2000-01",
+            "/summary?due_month=2026-13", "/terms?due_month=1999-12", "/payments?paid_month=2026-13", "/payments?paid_month=0000-01",
+            "/payments?due_month=2026-11", "/forecast?due_month=2026-11"]) {
             const res = await get(path, allReadToken);
             expect({ path, status: res.status }).toEqual({ path, status: 400 });
         }
