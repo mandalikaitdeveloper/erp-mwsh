@@ -362,3 +362,123 @@ describe("the activity log of the write (S02, api.md → Activity log) and the r
         expect(await prisma.loggingActivity.count({ where: { description: { contains: scene.slug } } })).toBe(0);
     });
 });
+
+describe("a move with a quantity per line (draft-move-panel AC5, AC6, AC14, AB2, AB3, AB4)", () => {
+    const linesOf = (scene: Scene, quantity: unknown, extra: Record<string, unknown> = {}) => ({ lines: [{ line_slug: scene.lineSlug, quantity, ...extra }] });
+    type ErrorBody = { message: string; code?: string; details?: Array<{ path: Array<string | number>; message: string }> };
+    const errorOf = async (response: Response) => (await response.json()) as ErrorBody;
+    const paths = (body: ErrorBody) => (body.details ?? []).map((detail) => detail.path.join("."));
+
+    test("200: the preview and the write to the current supplier parse with the shared schemas; the log says that lines moved", async () => {
+        const scene = await seedScene();
+        const current = (await prisma.supplier.findUniqueOrThrow({ where: { id: scene.heliconia.id } })).slug;
+
+        const preview = await post(`/${scene.slug}/supplier-change/preview`, previewBody(current, linesOf(scene, 40)), localToken);
+        const write = await post(`/${scene.slug}/supplier-change`, changeBody(current, { ...linesOf(scene, 40), note: "" }), localToken);
+
+        expect([preview.status, write.status]).toEqual([200, 200]);
+        expect(envelope(ResponseSupplierChangePreviewSchema).parse(await preview.json()).data).toMatchObject({ blockers: [], drafts: [{ total_after: 6000 }, { total_after: 4000 }] });
+        const { data } = envelope(ResponseSupplierChangeSchema).parse(await write.json());
+        expect(data).toMatchObject({ origin: { slug: scene.slug, version: 2, line_count: 1 }, target: { created: true, version: 1 }, replayed: false });
+        const logs = await prisma.loggingActivity.findMany({ where: { description: { contains: scene.slug } } });
+        expect(logs.map((row) => row.description)).toEqual([`Baris Purchase Order draft dipindah ${scene.slug}: 1 baris ke ${data.target!.slug}`]);
+    });
+
+    test("401 without a token and 403 with read keys only; nothing changes", async () => {
+        const scene = await seedScene();
+        const before = await stateOf(scene);
+        const body = changeBody(scene.sinar.slug, linesOf(scene, 40));
+
+        expect((await post(`/${scene.slug}/supplier-change`, body)).status).toBe(401);
+        expect((await post(`/${scene.slug}/supplier-change`, body, readOnlyToken)).status).toBe(403);
+        expect(await stateOf(scene)).toEqual(before);
+    });
+
+    test("AC5: more than the line quantity answers 422 with QUANTITY_MISMATCH; nothing changes", async () => {
+        const scene = await seedScene();
+        const before = await stateOf(scene);
+
+        const response = await post(`/${scene.slug}/supplier-change`, changeBody(scene.sinar.slug, linesOf(scene, 101)), localToken);
+
+        expect(response.status).toBe(422);
+        expect(await response.json()).toMatchObject({ code: "PO_ACTION_BLOCKED", details: { blockers: [{ cause: "QUANTITY_MISMATCH", details: { quantity: 101, original_quantity: 100 } }] } });
+        expect(await stateOf(scene)).toEqual(before);
+    });
+
+    test("AC6: 0, a negative, a text, and a third decimal answer 400 on the quantity cell of the preview and the write", async () => {
+        const scene = await seedScene();
+        const before = await stateOf(scene);
+
+        for (const quantity of [0, -1, "40", 1.234]) {
+            for (const response of [
+                await post(`/${scene.slug}/supplier-change/preview`, previewBody(scene.sinar.slug, linesOf(scene, quantity)), localToken),
+                await post(`/${scene.slug}/supplier-change`, changeBody(scene.sinar.slug, linesOf(scene, quantity)), localToken),
+            ]) {
+                expect(response.status).toBe(400);
+                expect(paths(await errorOf(response))).toEqual(["lines.0.quantity"]);
+            }
+        }
+        expect(await stateOf(scene)).toEqual(before);
+    });
+
+    test("a quantity that the item unit does not allow answers 400 at lines.0.quantity", async () => {
+        const scene = await seedScene();
+        await prisma.purchaseOrderItem.update({ where: { slug: scene.lineSlug }, data: { item_unit_ratio_n: 1, item_unit_ratio_d: 3 } });
+
+        const response = await post(`/${scene.slug}/supplier-change`, changeBody(scene.sinar.slug, linesOf(scene, 1)), localToken);
+
+        expect(response.status).toBe(400);
+        expect(paths(await errorOf(response))).toEqual(["lines.0.quantity"]);
+    });
+
+    test("AC14, AB7: another supplier with an empty or blank note answers 400 on note; nothing changes", async () => {
+        const scene = await seedScene();
+        const before = await stateOf(scene);
+
+        for (const note of ["", "   "]) {
+            const response = await post(`/${scene.slug}/supplier-change`, changeBody(scene.sinar.slug, { ...linesOf(scene, 40), note }), localToken);
+            expect(response.status).toBe(400);
+            expect(paths(await errorOf(response))).toEqual(["note"]);
+        }
+        expect(await stateOf(scene)).toEqual(before);
+    });
+
+    test("lines together with line_slugs answer 400 on lines", async () => {
+        const scene = await seedScene();
+        const response = await post(`/${scene.slug}/supplier-change`, changeBody(scene.sinar.slug, { ...linesOf(scene, 40), line_slugs: [scene.lineSlug] }), localToken);
+        expect(response.status).toBe(400);
+        expect(paths(await errorOf(response))).toEqual(["lines"]);
+    });
+
+    test("AB2: a price, a total, a sign-off, or a Priority in a row answers 400; nothing changes", async () => {
+        const scene = await seedScene();
+        const before = await stateOf(scene);
+        for (const extra of [{ unit_price: 1 }, { line_total: 1 }, { recommendation_sign_off_id: "x" }, { work_order_priority: "PRIORITY" }]) {
+            expect((await post(`/${scene.slug}/supplier-change`, changeBody(scene.sinar.slug, linesOf(scene, 40, extra)), localToken)).status).toBe(400);
+        }
+        expect(await stateOf(scene)).toEqual(before);
+    });
+
+    test("AB3: the LOCAL buyer gets 403 for a quantity to the IMPORT supplier; nothing changes", async () => {
+        const scene = await seedScene();
+        const before = await stateOf(scene);
+        expect((await post(`/${scene.slug}/supplier-change/preview`, previewBody(scene.ocean.slug, linesOf(scene, 40)), localToken)).status).toBe(403);
+        expect((await post(`/${scene.slug}/supplier-change`, changeBody(scene.ocean.slug, linesOf(scene, 40)), localToken)).status).toBe(403);
+        expect(await stateOf(scene)).toEqual(before);
+    });
+
+    test("AB4: a destination draft of a category without the key answers 404 on the preview and the write; nothing changes", async () => {
+        const scene = await seedScene();
+        const hidden = await prisma.purchaseOrder.create({
+            data: { slug: `${PREFIX}po-${tagOf()}`.toLowerCase(), supplier_id: scene.ocean.id, source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date(Date.UTC(2026, 11, 1)), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR_EMAIL, updated_by: ACTOR_EMAIL },
+        });
+        const before = await stateOf(scene);
+        const target = { kind: "EXISTING", slug: hidden.slug, expected_version: 1 };
+
+        const preview = await post(`/${scene.slug}/supplier-change/preview`, previewBody(scene.sinar.slug, { ...linesOf(scene, 40), target }), localToken);
+        const write = await post(`/${scene.slug}/supplier-change`, changeBody(scene.sinar.slug, { ...linesOf(scene, 40), target }), localToken);
+
+        expect([preview.status, write.status]).toEqual([404, 404]);
+        expect(await stateOf(scene)).toEqual(before);
+    });
+});
