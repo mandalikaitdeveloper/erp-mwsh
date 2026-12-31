@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po/components, apps/web/src/test/purchase/
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked 2a1275b71 and d94b423a0 against the PO list, dialog, and detail item table. security-quality: PASS (10 changed files, 1 security scope(s))
+Re-review: Checked 2a1275b71, d94b423a0, and e8d4d073e against the PO list, dialog, and detail item table. security-quality: PASS (10 changed files, 1 security scope(s))
 Status: PASS
 
 Entry point reviewed: PO list table → `PurchaseOrderItemsToggle` → `PurchaseOrderItemsRow` → `usePurchaseOrderDetail` → `po.service.ts` `detail` → `GET /api/app/purchase/po/:slug` (existing route, purchase read key of the category).

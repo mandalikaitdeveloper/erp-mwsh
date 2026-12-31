@@ -57,6 +57,10 @@ Modules: [Purchase](../modules/purchase/README.md)
 | verify | T3 | claude:claude-opus-5-6 | d94b423a0 | bun run --cwd apps/web check, test:logic, test:ui in two shards; verify-greps; check-parity --strict | 0 | Conventions: 0 errors, 3 warnings in untouched files. Logic: 8,265 passed, 6 existing skips. UI: 8,051 passed in 533 files. No hit in 290 added lines. Parity: 0 errors. |
 | visual | T3 | claude:claude-opus-5-6 | d94b423a0 | Local Chromium with sample rows, no API | 0 | Draft, Waiting Approval, and Revision at 1440 px; Draft in IDR and USD at 1024 px. An open row does not widen the table, and no cell overflows. |
 | self-review FE | T3 | claude:claude-opus-5-6 | d94b423a0 | git diff 58392fa63..d94b423a0 | 0 | The PO detail keeps its five columns. Only the open row of the list shows the new fields. |
+| implementation | T4 | claude:claude-opus-5-6 | d94b423a0 → e8d4d073e | bun run --cwd apps/web test:ui | 0 | The two cases for the totals failed on the old footer. They pass in the full UI run. |
+| verify | T4 | claude:claude-opus-5-6 | e8d4d073e | bun run --cwd apps/web check, test:logic, test:ui in two shards; verify-greps; check-parity --strict | 0 | Conventions: 0 errors, 3 warnings in untouched files. Logic: 8,265 passed, 6 existing skips. UI: 8,051 passed in 533 files. No hit in 297 added lines. Parity: 0 errors. |
+| visual | T4 | claude:claude-opus-5-6 | e8d4d073e | Local Chromium with sample rows, no API | 0 | The open row with two items is 165 px high at 1440 px; before T4 it was about 320 px. IDR and USD at 1024 px: no cell overflows. |
+| self-review FE | T4 | claude:claude-opus-5-6 | e8d4d073e | git diff d94b423a0..e8d4d073e | 0 | The PO detail keeps its row layout. Only the open row of the list is shorter. |
 
 ## Record
 
