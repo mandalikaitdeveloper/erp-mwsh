@@ -1,13 +1,50 @@
-import { useState } from "react";
-import { List, Loader2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronRight, List, Loader2 } from "lucide-react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { Button } from "@/components/ui/button";
 import {
     Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { usePurchaseOrderDetail } from "../use.po";
 import { formatPoNumberLabel } from "../po-number-label";
+import { PurchaseOrderItemsSummary } from "./po-detail-items";
+import { PurchaseOrderItemsTotals } from "./po-items-totals";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
+
+const NO_CORRECTIONS = { lineSlugs: [], chargeIndexes: [] };
+
+const itemsButtonLabel = (po: ResponsePurchaseOrderDTO) => `Lihat ${po.item_count} item PO ${formatPoNumberLabel(po)}`;
+
+/** Opens and closes the items below the row, like the button "Materials" of the recipe list. */
+export function PurchaseOrderItemsToggle({ po, expanded, onToggle }: { po: ResponsePurchaseOrderDTO; expanded: boolean; onToggle: () => void }) {
+    return (
+        <Button
+            type="button" variant="outline" size="sm" className="gap-1.5 text-xs font-bold"
+            aria-expanded={expanded} aria-label={itemsButtonLabel(po)} onClick={onToggle}
+        >
+            {po.item_count} item
+            <ChevronRight aria-hidden className={cn("size-3 transition-transform", expanded && "rotate-90")} />
+        </Button>
+    );
+}
+
+/** The open row of the PO list. It loads the items when it mounts, so a closed row sends no request. */
+export function PurchaseOrderItemsRow({ po }: { po: ResponsePurchaseOrderDTO }) {
+    return (
+        // The table can be wider than its scroll box: size the panel by the visible width (`@container` of the list) and keep it in view.
+        <div className="sticky left-2 max-w-[calc(100cqw-1.25rem)] overflow-hidden rounded-md border border-border bg-card contain-inline-size">
+            <PurchaseOrderItemsContent slug={po.slug} className="px-4">
+                {(detail) => (
+                    <>
+                        <PurchaseOrderItemsSummary po={detail} corrected={NO_CORRECTIONS} canEdit={false} compact label={`Item PO ${formatPoNumberLabel(po)}`} />
+                        <PurchaseOrderItemsTotals po={detail} label={`Total PO ${formatPoNumberLabel(po)}`} />
+                    </>
+                )}
+            </PurchaseOrderItemsContent>
+        </div>
+    );
+}
 
 export function PurchaseOrderItemsDialog({ po }: { po: ResponsePurchaseOrderDTO }) {
     const [open, setOpen] = useState(false);
@@ -17,7 +54,7 @@ export function PurchaseOrderItemsDialog({ po }: { po: ResponsePurchaseOrderDTO 
             <DialogTrigger asChild>
                 <Button
                     variant="outline" size="sm"
-                    aria-label={`Lihat ${po.item_count} item PO ${formatPoNumberLabel(po)}`}
+                    aria-label={itemsButtonLabel(po)}
                     className="h-7 gap-1.5 border-info/25 px-2 text-xs text-info hover:bg-info/10"
                 >
                     <List className="size-3.5" aria-hidden />
@@ -29,18 +66,27 @@ export function PurchaseOrderItemsDialog({ po }: { po: ResponsePurchaseOrderDTO 
                     <DialogTitle>Item PO {formatPoNumberLabel(po)}</DialogTitle>
                     <DialogDescription>{po.supplier.name} · {po.item_count} item</DialogDescription>
                 </DialogHeader>
-                {open && <PurchaseOrderItemsContent slug={po.slug} />}
+                {open && (
+                    <PurchaseOrderItemsContent slug={po.slug}>
+                        {(detail) => <PurchaseOrderLinesTable items={detail.items} currency={detail.currency} totals={detail} charges={detail.charges} />}
+                    </PurchaseOrderItemsContent>
+                )}
             </DialogContent>
         </Dialog>
     );
 }
 
-function PurchaseOrderItemsContent({ slug }: { slug: string }) {
+function PurchaseOrderItemsContent({ slug, className, children }: {
+    slug: string;
+    /** Spacing of the loading and empty texts. */
+    className?: string;
+    children: (detail: ResponsePurchaseOrderDTO) => ReactNode;
+}) {
     const detail = usePurchaseOrderDetail(slug);
     return (
         <>
             {detail.isPending && (
-                <p role="status" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                <p role="status" className={cn("flex items-center gap-2 py-6 text-sm text-muted-foreground", className)}>
                     <Loader2 className="size-4 animate-spin" aria-hidden /> Memuat item PO…
                 </p>
             )}
@@ -52,8 +98,8 @@ function PurchaseOrderItemsContent({ slug }: { slug: string }) {
             )}
             {!detail.isError && detail.data && (
                 (detail.data.items ?? []).length > 0
-                    ? <PurchaseOrderLinesTable items={detail.data.items} currency={detail.data.currency} totals={detail.data} charges={detail.data.charges} />
-                    : <p className="py-6 text-sm text-muted-foreground">Belum ada item pada PO ini.</p>
+                    ? children(detail.data)
+                    : <p className={cn("py-6 text-sm text-muted-foreground", className)}>Belum ada item pada PO ini.</p>
             )}
         </>
     );

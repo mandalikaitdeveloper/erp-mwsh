@@ -5,7 +5,7 @@ import { PO_LIST_TABLE_CLASS } from "./po-list-table-style";
 import { PurchaseOrderListDetailLink } from "./po-list-detail-link";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
-import { formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
+import { cn, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoSourceBadge } from "./po-source-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
@@ -17,7 +17,7 @@ import { PurchaseOrderMergeAction } from "./po-list-header";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
-import { PurchaseOrderItemsDialog } from "./po-items-dialog";
+import { PurchaseOrderItemsDialog, PurchaseOrderItemsRow, PurchaseOrderItemsToggle } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
 
@@ -42,6 +42,7 @@ export function PurchaseOrderListTable({
     loadMore,
     renderToolbar,
     showEstimate = false,
+    expandItems = false,
     selectable = false,
     selection,
     onSelectionChange,
@@ -56,6 +57,8 @@ export function PurchaseOrderListTable({
     renderToolbar?: (settings: ReactNode) => ReactNode;
     /** Tab `Ordered` only (BR14): adds the column `Estimasi Selesai` after `Tanggal PO`. */
     showEstimate?: boolean;
+    /** Tabs Draft, Waiting Approval, and Revision: the column `Item` opens the items below the row. The other tabs open a dialog. */
+    expandItems?: boolean;
     /** Tabs Draft and Revision only (BR12): adds the selection column and the bulk action "Ajukan Persetujuan" (BR10). */
     selectable?: boolean;
     /** The selection the list owns, so the table and the mobile cards share it. */
@@ -125,7 +128,9 @@ export function PurchaseOrderListTable({
             id: "item_count",
             header: "Item",
             cell: ({ row }) => hasAll(purchaseCapabilityPermissions(row.original.category, "read"))
-                ? <PurchaseOrderItemsDialog po={row.original} />
+                ? expandItems
+                    ? <PurchaseOrderItemsToggle po={row.original} expanded={row.getIsExpanded()} onToggle={() => row.toggleExpanded()} />
+                    : <PurchaseOrderItemsDialog po={row.original} />
                 : <span className="block text-right text-sm font-bold tabular-nums text-foreground">{row.original.item_count}</span>,
         },
         {
@@ -184,7 +189,7 @@ export function PurchaseOrderListTable({
                 ? <PurchaseOrderListDetailLink po={row.original} />
                 : null,
         },
-    ], [hasAll, showEstimate]);
+    ], [hasAll, showEstimate, expandItems]);
 
     // The selection is held by the list (shared with the mobile cards), or here when the table stands alone.
     const [ownSelection, setOwnSelection] = useState<RowSelectionState>({});
@@ -193,7 +198,7 @@ export function PurchaseOrderListTable({
     const pruneSubmitted = (response: ResponsePurchaseOrderBulkSubmitDTO) => setRowSelection((current) => withoutSubmitted(current, response));
 
     return (
-        <div className={PO_LIST_TABLE_CLASS}>
+        <div className={cn("@container", PO_LIST_TABLE_CLASS)}>
             <DataTable
                 tableId={selectable ? "purchase-po-drafts" : "purchase-po-list"}
                 state={selectable ? DRAFT_COLUMNS : undefined}
@@ -209,6 +214,7 @@ export function PurchaseOrderListTable({
                     </>
                 ) : undefined}
                 getRowId={(row) => row.slug}
+                renderSubComponent={expandItems ? (row) => <PurchaseOrderItemsRow po={row} /> : undefined}
                 renderToolbar={renderToolbar}
                 showPagination={false}
                 columns={columns}

@@ -43,6 +43,8 @@ type OrderedStatus = (typeof ORDERED_STATUSES)[number];
 type LineStatus = PurchaseOrderLineStatus;
 // Draft rows are the ones the buyer submits in bulk (BR12).
 const SELECTABLE_TABS: readonly PurchaseOrderListTab[] = ["draft", "revision"];
+// Before the order goes out, the table shows the items of a PO below its row. The other tabs keep the dialog with receipt quantities.
+const EXPANDABLE_TABS: readonly PurchaseOrderListTab[] = ["draft", "waiting_approval", "revision"];
 
 function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): Omit<T, "page" | "take"> {
     const { page, take, ...rest } = query;
@@ -250,6 +252,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                                 renderToolbar={renderColumns}
                                 query={feedQuery}
                                 selectable={SELECTABLE_TABS.includes(tab)}
+                                expandItems={EXPANDABLE_TABS.includes(tab)}
                                 emptyTitle={PO_LIST_EMPTY_TITLES[tab]}
                                 emptyAction={tab === "draft" && draftCategories.length > 0 ? (
                                     <Button type="button" variant="outline" size="sm" onClick={createManual}>Buat PO</Button>

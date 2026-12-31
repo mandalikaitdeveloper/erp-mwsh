@@ -48,9 +48,11 @@ type PurchaseOrderInfiniteDocumentListProps = {
     onResetFilters?: () => void;
     /** Tabs Draft and Revision only (BR12). */
     selectable?: boolean;
+    /** Tabs Draft, Waiting Approval, and Revision: the table opens the items of a PO below its row. */
+    expandItems?: boolean;
 };
 
-export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, renderToolbar, renderCount }: PurchaseOrderInfiniteDocumentListProps) {
+export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, expandItems = false, renderToolbar, renderCount }: PurchaseOrderInfiniteDocumentListProps) {
     // The tab Ordered shows the estimate. The old `scope=open` query form shows it too (BR14).
     const showEstimate = query.tab === "ordered" || query.scope === "open";
 
@@ -97,6 +99,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                     rows={rows}
                     renderToolbar={renderToolbar}
                     selectable={selectable}
+                    expandItems={expandItems}
                     selection={selection}
                     onSelectionChange={setSelection}
                     showEstimate={showEstimate}
