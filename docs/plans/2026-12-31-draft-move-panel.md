@@ -72,9 +72,8 @@ API paths are under `apps/api/src/modules/application/purchase/po/`, web paths u
 Notes:
 
 - N1 (T6). `lines` is a new optional key on the unrefined preview base, so the form can extend it (L397). A new
-  `PoActionOptionalNoteSchema` accepts `""` for this request only; `PoActionNoteSchema` stays for its other callers. The expected
-  type errors are the exhaustive web records `PO_BLOCKER_CAUSE_TEXT`, `PO_BLOCKER_ACTION_TEXT`, and the switch of
-  `draft-action/blocker-rows.ts`. T13 fixes them. T6 confirms the list with a typecheck (L566). `apps/api` must stay green.
+  `PoActionOptionalNoteSchema` accepts `""` for this request only; `PoActionNoteSchema` stays for the web form (T14). The
+  type errors are the exhaustive web records `PO_BLOCKER_CAUSE_TEXT` and `PO_BLOCKER_ACTION_TEXT` (confirmed at T6). T13 fixes them. T6 confirms the list with a typecheck (L566). `apps/api` must stay green.
 - N2 (T8). Move `assertUnitPrecision`, the source derivation of a planned draft, and the divided-item refusal from
   `split.service.ts` to the new shared file. Both features then use one rule. The new writer takes the plans of `planDivide` and
   `planJoin` and writes in batches (D09). It never inserts a line beside its twin (flow.md → Writes of one line).
@@ -140,10 +139,10 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 - Team mode: team
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
 - QA report: `docs/qa/2026-12-31-purchase-draft-move-panel.md`
-- Contract SHA: `PENDING`
+- Contract SHA: `243b6b07d`
 - Fork SHA (track worktrees start here): n/a (one branch, inline)
 - Base commit: `5b21393e5` (contains `origin/staging` `252141ed2`)
-- Environment per track: one slot for all tracks: `flamboyan_movepanel_dev`, `flamboyan_movepanel_test` on localhost:5432; Redis port 6380, dev `REDIS_DB` 15, test `REDIS_DB` 11; API port 3290, Vite port 3291
+- Environment per track: one slot for all tracks: `flamboyan_movepanel_dev`, `flamboyan_movepanel_test` on localhost:5432; own Redis on port 6490 (6380 serves another session), dev `REDIS_DB` 15, test `REDIS_DB` 11; API port 3290, Vite port 3291
 
 ## Ledger
 
@@ -154,3 +153,6 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | PLAN review | – | codex:gpt-6-luna | `e62ce7e96` | `codex exec -s read-only`, two slices | 0 | r1 APPROVED; the frontend slice read few source files (record in the review file) |
 | self-review ARC | T4 | claude:claude-opus-5-6 | `e62ce7e96` | plan checklist, `references/plan-checks.md` | – | Every task has Owner, skill, rules, and Verification; every BR, AC, and AB is in the matrix; every changed endpoint has a panel as consumer; no file has two tracks |
 | start bundle | – | user | `850f8c7e4` → `5b21393e5` | `bun scripts/base-branch.ts --fetch --require`; `git merge origin/staging` | 0 | Approved with mode 1. Staging moved (PR #1240), merged without conflict; no new ADR |
+| baseline | – | claude:claude-opus-5-6 | `64189fe09` | API PO action folders, web PO logic and UI, shared PO, turbo typecheck | 0 | 201, 1423, 1564, and 488 pass; typecheck green |
+| T6 contract | T6 | claude:claude-opus-5-6 | `64189fe09` → `243b6b07d` | `bun test src/purchase/po`; shared gate; `check:parity`; turbo typecheck | 0, 0, 0, 1 | RED 7 fail → GREEN 493 pass; gate 3640 pass; API typecheck green; web errors only in the two N1 records. no lesson |
+| hand-off ARC | T7 | claude:claude-opus-5-6 | `243b6b07d` | – | – | Contract SHA `243b6b07d`; next BE (Kujangga, same holder; Full execution approved) |
