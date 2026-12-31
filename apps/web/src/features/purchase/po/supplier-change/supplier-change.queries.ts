@@ -11,15 +11,15 @@ export const supplierChangeKeys = {
 };
 
 export const supplierChangeQueries = {
-    // The picker of the Ganti Supplier page. `lineSlugs` missing = every line of the draft; the request carries one comma list.
-    // The links of a supplier change rarely, so the page keeps the answer while it is open (as the item options of the PO form).
+    // The picker of the panel "Ubah Supplier". `lineSlugs` missing = every line of the draft; the request carries one comma list.
+    // The links of a supplier change rarely, so the panel keeps the answer while it is open (as the item options of the PO form).
     supplierOptions: (slug: string, lineSlugs: readonly string[] | undefined) =>
         queryOptions({
             queryKey: supplierChangeKeys.supplierOptions(slug, lineSlugs),
             queryFn: () => supplierChangeService.supplierOptions(slug, lineSlugs === undefined ? {} : { line_slugs: lineSlugs.join(",") }),
             staleTime: 30_000,
         }),
-    // A read of the whole input (ui.md U6): a changed input is a new key. staleTime 0: an input that was read before is read
+    // A read of the whole input (ui.md U9): a changed input is a new key. staleTime 0: an input that was read before is read
     // again, because the draft, the supplier links, and the prices change after any writer.
     preview: (slug: string, body: RequestSupplierChangePreviewDTO) =>
         queryOptions({

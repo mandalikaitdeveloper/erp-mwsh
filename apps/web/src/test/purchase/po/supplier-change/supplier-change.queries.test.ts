@@ -1,4 +1,4 @@
-// T16 (ui.md U6): the supplier options and the preview of the Ganti Supplier page. The preview keys on its whole input and
+// T16 (ui.md U6): the supplier options and the preview of the panel "Ubah Supplier". The preview keys on its whole input and
 // reads again each time (staleTime 0); the options send line_slugs as a comma list.
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ vi.mock("@/features/purchase/po/supplier-change/supplier-change.service", () => 
 
 import { SUPPLIER_CHANGE_KEY, supplierChangeQueries } from "@/features/purchase/po/supplier-change/supplier-change.queries";
 
-const BODY: RequestSupplierChangePreviewDTO = { expected_version: 3, supplier_slug: "sinar", line_slugs: ["line-a"], target: { kind: "NEW" } };
+const BODY: RequestSupplierChangePreviewDTO = { expected_version: 3, supplier_slug: "sinar", lines: [{ line_slug: "line-a", quantity: 3000 }], target: { kind: "NEW" } };
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 beforeEach(() => {
@@ -49,6 +49,7 @@ describe("supplier change query factory", () => {
         expect(supplierChangeQueries.preview("po-a", { ...BODY }).queryKey).toEqual(key);
         expect(supplierChangeQueries.preview("po-a", { ...BODY, supplier_slug: "mekar" }).queryKey).not.toEqual(key);
         expect(supplierChangeQueries.preview("po-a", { ...BODY, target: { kind: "EXISTING", slug: "po-b", expected_version: 2 } }).queryKey).not.toEqual(key);
+        expect(supplierChangeQueries.preview("po-a", { ...BODY, lines: [{ line_slug: "line-a", quantity: 2000 }] }).queryKey).not.toEqual(key);
         expect(supplierChangeQueries.preview("po-b", BODY).queryKey).not.toEqual(key);
     });
 
