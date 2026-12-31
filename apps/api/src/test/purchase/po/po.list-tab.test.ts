@@ -40,6 +40,16 @@ async function seedPo(status: PurchaseOrderStatus, decisions: Array<"PENDING" | 
     }
     return slug;
 }
+/** Writes one line per name. The name is the snapshot only, so it differs from the item master name. */
+async function seedLines(slug: string, names: readonly string[]): Promise<void> {
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true } });
+    const items = [];
+    for (const index of names.keys()) items.push(await fixture.createItem(`${slug}-${index}`));
+    await prisma.purchaseOrderItem.createMany({ data: items.map((item, index) => ({
+        slug: `${slug}-line-${index}`, po_id: po.id, item_id: item.id, item_type: "RM" as const, unit_id: item.unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+        rm_code_snapshot: item.sku, rm_name_snapshot: names[index]!, rm_uom_snapshot: "KG", ordered_qty: 10, manual_qty: 10, unit_price: 1,
+    })) });
+}
 const tab = async (query: Partial<QueryPurchaseOrderDTO>) =>
     list({ supplier_slug: supplierSlug, page: 1, take: 100, ...query } as QueryPurchaseOrderDTO, system);
 
@@ -94,6 +104,19 @@ describe("GET /purchase/po?tab", () => {
         await prisma.purchaseOrder.delete({ where: { slug: draftSlug } });
         expect((await tab({ tab: "cancelled" })).items.map((row) => row.slug)).toEqual([cancelled]);
         expect((await tab({ tab: "draft" })).items).toEqual([]);
+    });
+
+    test("single_item_name: a PO with exactly one item gives its name snapshot; 0 and 2 items give no name", async () => {
+        const empty = await seedPo("DRAFT");
+        const one = await seedPo("DRAFT");
+        const two = await seedPo("DRAFT");
+        await seedLines(one, ["Botol 30 ml"]);
+        await seedLines(two, ["Botol 50 ml", "Tutup Botol"]);
+        const rows = new Map((await tab({ tab: "draft" })).items.map((row) => [row.slug, row]));
+        expect([empty, one, two].map((slug) => rows.get(slug)?.item_count)).toEqual([0, 1, 2]);
+        expect(rows.get(one)?.single_item_name).toBe("Botol 30 ml");
+        expect(rows.get(empty)).not.toHaveProperty("single_item_name");
+        expect(rows.get(two)).not.toHaveProperty("single_item_name");
     });
 
     test("a tab works with the search path", async () => {

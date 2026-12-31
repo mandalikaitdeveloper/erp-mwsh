@@ -952,7 +952,7 @@ export const list = async (
                 supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
                 items: {
                     // BR4: the Priority of each line is a read of these two columns (linePriority).
-                    select: { id: true, manual_priority: true, allocations: { select: { work_order_priority: true } } },
+                    select: { id: true, rm_name_snapshot: true, manual_priority: true, allocations: { select: { work_order_priority: true } } },
                 },
                 approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true, auto_published: true } },
             },
@@ -1024,6 +1024,7 @@ export const list = async (
             priority_summary: prioritySummary(row.items.map((line) => linePriority({ manual_priority: line.manual_priority, allocations: line.allocations }))),
             // BR10: an integer on a DRAFT row, null for every other status.
             blocker_count: row.status === "DRAFT" ? (blockerCounts.get(row.id) ?? 0) : null,
+            single_item_name: row.items.length === 1 ? row.items[0]?.rm_name_snapshot : undefined,
         });
     });
 

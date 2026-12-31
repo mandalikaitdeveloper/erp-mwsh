@@ -91,7 +91,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, showDeadline =
                     <PoSourceBadge source={po.source} />
                     <PoPriorityBadge summary={po.priority_summary} />
                 </div>
-                {canRead && <div className="shrink-0 [&_button]:h-11"><PurchaseOrderItemsDialog po={po} /></div>}
+                {canRead && <div className="shrink-0 [&_button]:min-h-11"><PurchaseOrderItemsDialog po={po} /></div>}
             </div>
             {showEstimate && (
                 <p className="mt-2 text-xs text-muted-foreground">
