@@ -1,7 +1,7 @@
 # Purchase — Draft PO move panel — API
 
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/purchase/po/`) and the route files.
-Base path: `/api/app/purchase/po`. Status of every row: `planned` (plan path: set by `feature-plan`), unless a row says another status.
+Base path: `/api/app/purchase/po`. Status of every row: `planned` ([plan](../../../plans/2026-12-31-draft-move-panel.md)), unless a row says another status.
 The base contract is PU2 ([draft-flexibility api.md](../draft-flexibility/api.md)). This file lists only the delta.
 
 ## Endpoints
@@ -64,8 +64,8 @@ The refusal message of `NOT_MIXED_PRIORITY` follows the second text.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-31 | `lines` optional; `note` accepts `""`; the current supplier is valid with `lines` | no, the request accepts more | set by `feature-plan` |
-| 2026-12-31 | two causes and two actions in the blocker enums | additive. An open old tab has no text for them. The API and the web deploy together (PU2 practice) | set by `feature-plan` |
+| 2026-12-31 | `lines` optional; `note` accepts `""`; the current supplier is valid with `lines` | no, the request accepts more | [plan](../../../plans/2026-12-31-draft-move-panel.md) |
+| 2026-12-31 | two causes and two actions in the blocker enums | additive. An open old tab has no text for them. The API and the web deploy together (PU2 practice) | [plan](../../../plans/2026-12-31-draft-move-panel.md) |
 
 `kind = LINES` of the split has no screen after this change. The API keeps it for this release, because an open old tab can
 still send it. Its removal is a follow-up.

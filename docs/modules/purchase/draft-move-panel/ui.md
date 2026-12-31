@@ -3,7 +3,7 @@
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/`. Routes:
 `apps/web/src/app/(application)/purchase/po/`. QA report (black box per AC): `docs/qa/2026-12-31-purchase-draft-move-panel.md`.
 
-Status of every item in this file: `planned` (plan path: set by `feature-plan`), unless a row says another status.
+Status of every item in this file: `planned` ([plan](../../../plans/2026-12-31-draft-move-panel.md)), unless a row says another status.
 Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Flow: [flow.md](flow.md).
 The base screens are PU2 ([draft-flexibility ui.md](../draft-flexibility/ui.md)). This file lists only what changes.
 

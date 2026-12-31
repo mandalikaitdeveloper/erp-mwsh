@@ -1,0 +1,152 @@
+# Plan: Purchase Draft PO move panel
+
+Date: 2026-12-31 · Branch: `feature/po-change-supplier-sheet` (flow §2.0, from `staging`) · Tier: Full
+Modules: [purchase/draft-move-panel](../modules/purchase/draft-move-panel/README.md); base: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/README.md) (PU2)
+
+## Change brief
+
+- What changes: one side panel "Ubah Supplier" replaces the pages "Ganti Supplier" and "Pisah Draft". One save moves lines, with a
+  quantity per line, to a new or an existing draft of the kept or another supplier (BR4–BR13).
+- What changes: a side panel "Gabung Draft" replaces its page. The PO table gets the row menu "Pilih aksi" (BR1–BR3, BR14, BR15).
+- Why: [README → Problem and impact](../modules/purchase/draft-move-panel/README.md#problem-and-impact). Design:
+  [ui.md](../modules/purchase/draft-move-panel/ui.md), [api.md](../modules/purchase/draft-move-panel/api.md),
+  [flow.md](../modules/purchase/draft-move-panel/flow.md).
+- Contract: additive. The supplier change request gains `lines[]`; the blocker enums gain two causes and two actions (T5).
+- No migration. The inspected models are `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseOrderChange`, and `ItemSupplier`
+  (`apps/api/prisma/schema.prisma`). Every value fits an existing column, and the enum changes are wire only.
+- No new endpoint, permission key, queue, or dependency.
+- Non-goals: README → Non-goals. The API keeps the split `kind = LINES`; its removal is a follow-up (api.md → Compatibility).
+- Risk: the open branch `feature/po-draft-wa-item-list` changes the same list files. The branch that merges second resolves it (N6).
+
+## Per position
+
+Hand-off order: SA → ARC → BE → FE → ARC (records) → QA. One person holds every position. This session builds all tracks inline on
+one branch, so `be` and `fe` run in sequence and no track PR exists.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Kujangga | T1–T3 | Ready stop passed; self-review in README `## Ready` | ARC (Kujangga) |
+| ARC | Kujangga | T4–T7, T21, T22 | Start bundle approved, `self-review ARC` row, approval commit, contract lock commit with the `packages/shared` gate green. Records: module docs `implemented`, PRD row, `docs/DESIGN.md`, Postman | BE (Kujangga); after T22: QA (Kujangga) |
+| BE | Kujangga | T8–T12 | `be` tasks in the ledger, affected tests and the API typecheck green, security evidence file, track CODE review closed | FE (Kujangga) |
+| FE | Kujangga | T13–T20 | `fe` tasks in the ledger, web logic and UI tests and typecheck green, security evidence file, track CODE review closed | ARC (Kujangga) for records |
+| QA | Kujangga | T23–T26 | QA report PASS, CODE branch review closed, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+An `AC` or `AB` id names the exact README row; that row is the test case. API tests: `bun run --cwd apps/api test ./src/test/<path>`.
+Web `.test.ts` and `use.*.test.tsx` files run with `test:logic`; other `.test.tsx` files run with `test:ui`.
+"PO web tests" means `bun run --cwd apps/web test:logic src/test/purchase/po` and `bun run --cwd apps/web test:ui src/test/purchase/po`.
+API paths are under `apps/api/src/modules/application/purchase/po/`, web paths under `apps/web/src/features/purchase/po/`, unless a cell shows a full path.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/draft-move-panel/README.md`, `docs/modules/purchase/draft-move-panel/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-31 (done before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from README `## Ready` | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA commits `bee3d3b64` and `a30ea6ec7`; next ARC (Kujangga). SA stops | T2 |
+| T4 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, plan-checks greps, Coverage matrix complete | T3 |
+| T5 | docs | ARC | approval | `docs/plans/2026-12-31-draft-move-panel.md`, `docs/prd/README.md`, `docs/modules/purchase/draft-move-panel/` (plan path placeholders) | `feature-plan` | – | After the start bundle: `bun scripts/base-branch.ts --fetch --require`; commit `docs(plan): draft-move-panel approved`; `bun run check:workflow` exits 0 | T4 |
+| T6 | contract | ARC | shared contract | `packages/shared/src/purchase/po/supplier-change/supplier-change.schema.ts`, `packages/shared/src/purchase/po/supplier-change/supplier-change.schema.test.ts`, `packages/shared/src/purchase/po/po-action.schema.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.schema.test.ts` | `backend-endpoint` | H01, H06, S22 | See N1. The exact code lists of `po.schema.test.ts` and the empty-note case of `supplier-change.schema.test.ts` change (L148). `cd packages/shared && bun test src/purchase/po` (fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` shows errors only in the N1 callers | T5 |
+| T7 | contract | ARC | hand-off | `docs/prd/README.md` | none (hand-off) | – | PRD row `contract-locked`, Next BE, FE; contract SHA in Execution Context; next BE (Kujangga) | T6 |
+| T8 | be | BE | service | `draft-action/draft-action.blockers.shared.ts`, `draft-action/draft-action.lines.shared.ts`, `draft-action/draft-action.divide.shared.ts` (new), `draft-action/draft-action.history.shared.ts`, `split/split.service.ts`, `apps/api/src/test/purchase/po/draft-action/` | `backend-module`, `backend-testing` | A08, D09, E01 | See N2. Fails first: a part joins a twin line with its allocation pieces, a manual part joins, the history rows of an existing destination match flow.md → History rows (AC8 example), and the refusal text of `NOT_MIXED_PRIORITY`. `apps/api test` of `purchase/po/draft-action` `purchase/po/split`, and `purchase/po/draft-flexibility.cross-track.test.ts` (the split tests stay unchanged and green); `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | service | `supplier-change/supplier-change.plan.shared.ts` (new), `supplier-change/supplier-change.service.ts`, `apps/api/src/test/purchase/po/supplier-change/supplier-change.plan.test.ts` (new) | `backend-module`, `backend-testing` | S10, D09, BR4–BR13 | See N3. Preview with `lines[]`, fails first: AC4 totals, AC5 cause, AC7 without a link, AC8, AC9 `blocked_cause`, AC10, AC11, AC12, AC13, AC15. The existing supplier change tests stay green; API typecheck | T8 |
+| T10 | be | BE | service | `supplier-change/supplier-change.service.ts`, `supplier-change/supplier-change.controller.ts`, `apps/api/src/test/purchase/po/supplier-change/supplier-change.lines.test.ts` (new), `apps/api/src/test/purchase/po/supplier-change/supplier-change.races.test.ts` | `backend-module`, `backend-database`, `backend-testing` | D12, D14, S11, D09 | See N4. Write, fails first: AC4, AC7, AC8, AC10, AC11, AC12, AC15, AB1, AB5, AB6, AB7; the history types and unit events of flow.md; a preview equals its write; a full-quantity `lines[]` request equals the PU2 whole-draft change; API typecheck | T9 |
+| T11 | be | BE | endpoint tests | `apps/api/src/test/purchase/po/supplier-change/supplier-change.routes.test.ts` | `backend-endpoint`, `backend-testing` | S01, S05, H02, T08 | Fails first where behavior is new: 401, 403, AC5, AC6, AC14, AB2, AB3, AB4, both `lines` and `line_slugs`, unit precision at `lines.0.quantity`, activity log text for a kept supplier, response parsed with `ResponseSupplierChangeSchema` | T10 |
+| T12 | be | BE | self-review | `docs/reviews/2026-12-31-draft-move-panel-be-security.md` | `backend-security-review` | – | `apps/api test` of `purchase/po`, API typecheck, `check:conventions`, and `check:arch` green; ledger row `self-review BE`; track CODE review closed; next FE (Kujangga) | T11 |
+| T13 | fe | FE | ui (lock callers, texts) | `po-blocker-text.ts`, `draft-action/blocker-rows.ts`, `apps/web/src/test/purchase/po/po-blocker-text.test.ts`, `apps/web/src/test/purchase/po/draft-action/` | `frontend-ui`, `frontend-testing` | FT02, DS-W | Fails first: the two causes, the MOQ row with item, quantity, MOQ, and unit, `CHANGE_SUPPLIER` "Ubah Supplier", `USE_LINE_SPLIT` "Gunakan Ubah Supplier"; web typecheck green | T12 |
+| T14 | fe | FE | api-client, form schema | `supplier-change/supplier-change-form.schema.ts`, `supplier-change/use.supplier-change.ts`, `supplier-change/supplier-change.queries.ts`, `supplier-change/supplier-change.service.ts`, `apps/web/src/test/purchase/po/supplier-change/` (logic files) | `frontend-api-client`, `frontend-forms`, `frontend-testing` | FA02, FF02, FQ08, FS10 | Fails first: the converter sends `lines[]`, `target` only for a move, `note` required only with another supplier; quantity bounds; one key per open. `test:logic src/test/purchase/po` | T13 |
+| T15 | fe | FE | ui | `supplier-change/components/` (panel `move-panel.tsx` new; form body and sections changed; page removed), `draft-action/components/draft-action-panel.tsx` (new), `apps/web/src/test/purchase/po/supplier-change/move-panel.test.tsx` (new, replaces `supplier-change-page.test.tsx`) | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-O05, DS-M07, DS-B01, FS12, FQ03 | See N5. Fails first: AC4, AC7, AC9, AC10, AC11, AC12, AC13, AC14, AC19, the empty supplier list, 409, 422, a lost answer, focus return; every rule of the removed page test has a new test (Coverage → Removed tests); visual: panel at 1440 px and 390 px | T14 |
+| T16 | fe | FE | ui | `merge/components/` (panel `merge-panel.tsx` new, page removed), `merge/merge-search.ts`, `apps/web/src/test/purchase/po/merge/merge-panel.test.tsx` (new, replaces `merge-page.test.tsx`), `apps/web/src/test/purchase/po/merge/merge-confirm-dialog.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-M03, DS-L05, DS-O05 | Fails first: AC16, AC17, "Buang perubahan?", confirm dialog over the panel, a removed opener opens the main draft; visual: panel at 1440 px and 390 px | T15 |
+| T17 | fe | FE | ui | `components/po-list-table.tsx`, `components/po-list-card.tsx`, `components/po-list-header.tsx`, `components/po-list-detail-link.tsx`, `components/po-infinite-lists.tsx`, `components/po-row-actions.tsx` (new), `components/po-action-panels.tsx` (new), `apps/web/src/test/purchase/po/components/po-row-actions.test.tsx` (new), and the list tests beside it (`po-list-page`, `po-list-table`, `po-list-columns`, `po-list`, `po-card-selection`, `po-infinite-lists*`) | `frontend-ui`, `frontend-auth`, `frontend-testing` | DS-G04, FS01 | Fails first: AC1, AC2, AC3, AC16, AC17 on the table and on the card; the column header per tab; PO web tests | T16 |
+| T18 | fe | FE | ui | `components/po-detail-actions.tsx`, `components/po-detail-items.tsx`, `components/po-blocker-strip.tsx`, `components/po-draft-requirements.tsx`, `components/po-detail.tsx`, `components/po-detail-page.tsx`, `apps/web/src/test/purchase/po/components/` (`po-actions`, `po-detail-items`, `po-detail-blocker-links` tests) | `frontend-ui`, `frontend-auth`, `frontend-testing` | DS-B02, FS01 | Fails first: AC18, the item row opens the panel with that line only, the blocker strip opens the panel, `PENDING_APPROVAL` keeps its disabled reason; PO web tests | T17 |
+| T19 | fe | FE | route, cleanup | `apps/web/src/app/(application)/purchase/po/$slug/supplier.tsx`, `apps/web/src/app/(application)/purchase/po/$slug/split.tsx`, `apps/web/src/app/(application)/purchase/po/merge/index.tsx`, `split/` (LINES form parts and `split-line-table.tsx` removed), `supplier-change/supplier-change-search.ts` (removed), `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/purchase/po/{routes.test.ts,draft-action-search.test.ts,split/}` | `frontend-route`, `frontend-testing` | FL1, FU01 | Fails first: each old address redirects (ASSUMPTION-4) with and without its old search; "Pisah Priority" works; PO web tests; `rg -n -e SplitLineTable -e SupplierChangePage -e MergePage apps/web/src` exits 1 and `rg -n -e SplitPage apps/web/src` exits 0; `bun run --cwd apps/web build` | T18 |
+| T20 | fe | FE | self-review | `docs/reviews/2026-12-31-draft-move-panel-fe-security.md` | `frontend-security-review` | – | PO web tests, web typecheck, `check:conventions`, `check:arch` green; every `ui.md` Elements row and matrix cell checked against the component; ledger row `self-review FE`; track CODE review closed; next ARC (Kujangga) | T19 |
+| T21 | docs | ARC | docs | `docs/modules/purchase/draft-move-panel/`, `docs/modules/purchase/draft-flexibility/{README,ui,api,flow}.md`, `docs/modules/README.md`, `docs/DESIGN.md` (Known Deviations, DS-F04), `docs/product-context.md` (rows "Pisah Priority" and the new panel term), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Status `implemented`; PRD row `qa`, Next QA; `bun run --cwd apps/api postman:validate`; `bun run check:workflow`; committed before the CODE branch review | T20 |
+| T22 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Kujangga). ARC stops | T21 |
+| T23 | qa | QA | black box | `docs/qa/2026-12-31-purchase-draft-move-panel.md` | `frontend-testing`, `backend-testing` | – | One BB case or more per AC1–AC19 and AB1–AB7, with negative, boundary, and permission cases, in the running web app; every row PASS | T22 |
+| T24 | qa | QA | white box | `docs/qa/2026-12-31-purchase-draft-move-panel.md` | `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR15 with `path:line` and its exact test title; security evidence PASS; CODE branch review closed | T22 |
+| T25 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` | T23, T24 |
+| T26 | qa | QA | hand-off | `docs/qa/2026-12-31-purchase-draft-move-panel.md` | none (hand-off) | – | QA sign-off; then `branch-finish`, push, draft PR into `staging`, CI check; end stop to the user | T25 |
+
+Notes:
+
+- N1 (T6). `lines` is a new optional key on the unrefined preview base, so the form can extend it (L397). A new
+  `PoActionOptionalNoteSchema` accepts `""` for this request only; `PoActionNoteSchema` stays for its other callers. The expected
+  type errors are the exhaustive web records `PO_BLOCKER_CAUSE_TEXT`, `PO_BLOCKER_ACTION_TEXT`, and the switch of
+  `draft-action/blocker-rows.ts`. T13 fixes them. T6 confirms the list with a typecheck (L566). `apps/api` must stay green.
+- N2 (T8). Move `assertUnitPrecision`, the source derivation of a planned draft, and the divided-item refusal from
+  `split.service.ts` to the new shared file. Both features then use one rule. The new writer takes the plans of `planDivide` and
+  `planJoin` and writes in batches (D09). It never inserts a line beside its twin (flow.md → Writes of one line).
+- N3 (T9). The plan is pure: it takes the loaded lines, links, target, and request, and returns segments, prices, causes, and
+  warnings. The preview and the write call the same function. MOQ reads `min_buy` in the existing link read, so no query is added.
+- N4 (T10). Lock order and key row do not change. A `lines[]` request picks its path after the locks, from the locked quantities, not
+  before them. A PU2 request keeps its path and its stale check. The held-lock and parallel tests of AB5 and AB6 use the
+  `lines[]` form. The request hash covers `lines[]`.
+- N5 (T15). `draft-action-panel.tsx` is the shared `Sheet` frame of both panels: header, states, guard, and footer. The guard hook sits
+  in a child that unmounts with the panel (L511). A success calls `allowLeave()` first, closes the panel, and refreshes only the
+  reads that stay mounted (L547). The outcome layer and its key do not change.
+- N6. Before T26, merge `origin/staging`. When `feature/po-draft-wa-item-list` is there, keep both changes in the list files and rerun
+  the PO web tests.
+
+## Coverage matrix
+
+| Rule | API or contract test | Web test |
+|---|---|---|
+| BR1, AC1 | – | T17 |
+| BR2, AC2 | – | T17 |
+| BR3, AC3, AC19 | – | T15, T17 |
+| BR4, AC4, AC5, AC6 | T6, T9, T10, T11 | T14, T15 |
+| BR5, BR10, AC7 | T9, T10 | T15 |
+| BR6, AC8, AC9 | T9, T10 | T15 |
+| BR7, AC10 | T9, T10 | T15 |
+| BR8, AC11 | T9, T10 | T15 |
+| BR9, AC12, AC13 | T9, T10 | T13, T15 |
+| BR11, AC14 | T6, T11 | T14, T15 |
+| BR12, AB1 | T8, T10 | – |
+| BR13, AC15 | T8, T9, T10 | T15 |
+| BR14, AC16, AC17 | existing merge tests | T16, T17 |
+| BR15, AC18 | – | T18 |
+| AB2, AB3, AB4 | T6, T11 | – |
+| AB5, AB6, AB7 | T10 | T14 (one key per open) |
+
+Removed tests. T15 lists each case of `supplier-change-page.test.tsx`, T16 each case of `merge-page.test.tsx`, and T19 each `kind=lines`
+case of `split-page.test.tsx`. The ledger names the new test of each rule, or the reason that the rule ended (L234).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (this session) | `<branch>` | the T6 files in `packages/shared/src/purchase/po/` | `apps/` |
+| be | BE (this session) | `<branch>`, after T7 | `apps/api/src/modules/application/purchase/po/{draft-action,split,supplier-change}/`, `apps/api/src/test/purchase/po/{draft-action,split,supplier-change}/`, `docs/reviews/2026-12-31-draft-move-panel-be-security.md` | `apps/web/`, `packages/` |
+| fe | FE (this session) | `<branch>`, after T12 | `apps/web/src/features/purchase/po/`, `apps/web/src/app/(application)/purchase/po/`, `apps/web/src/test/purchase/po/`, `apps/web/src/routeTree.gen.ts`, `docs/reviews/2026-12-31-draft-move-panel-fe-security.md` | `apps/api/`, `packages/` |
+| docs | ARC (this session) | `<branch>` | the T5, T7, and T21 files | `apps/*/src/`, `packages/` |
+| qa | QA (this session) | `<branch>`, after T22 | `docs/qa/2026-12-31-purchase-draft-move-panel.md`, review records in `docs/reviews/` | `apps/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: inline
+- Orchestrator: none
+- Doc author: claude:claude-opus-5-6 (this session)
+- Doc reviewer: codex:gpt-6-luna effort high (`codex exec -s read-only`)
+- Main executor (contract): claude:claude-opus-5-6 (this session; user 2026-12-31 "Inline")
+- Parallel executors: `be = claude:claude-opus-5-6 (this session); fe = claude:claude-opus-5-6 (this session)`; they run in sequence
+- Per-position fields: `SA executor = this session; Contract executor = this session; be run shape = inline; fe run shape = inline; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
+- Code reviewer: codex:gpt-6-luna effort high
+- Review cap: 2
+- Finish: push + draft PR into `staging` + CI check
+- GitHub tracking: no
+- Team mode: team
+- Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
+- QA report: `docs/qa/2026-12-31-purchase-draft-move-panel.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): n/a (one branch, inline)
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-6 | `bee3d3b64` → `a30ea6ec7` | `feature-design` step 6 part A | – | Every BR has an AC, every AC names its screen or `-`, every matrix cell is filled; copied from README `## Ready` |

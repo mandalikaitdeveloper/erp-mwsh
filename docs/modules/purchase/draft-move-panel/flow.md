@@ -1,6 +1,6 @@
 # Purchase — Draft PO move panel — Flows
 
-Status of every item: `planned` (plan path: set by `feature-plan`). Rules: [README](README.md). Endpoints: [api.md](api.md).
+Status of every item: `planned` ([plan](../../../plans/2026-12-31-draft-move-panel.md)). Rules: [README](README.md). Endpoints: [api.md](api.md).
 Screens: [ui.md](ui.md). The lock order, the idempotency, and the failure paths are PU2
 ([draft-flexibility flow.md](../draft-flexibility/flow.md)). No status and no transition is new: each action starts and ends on `DRAFT`.
 
@@ -94,6 +94,17 @@ version 0, so this change extends it:
 |---|---|---|
 | origin | `version`; `lines.<slug>.ordered_qty` of each moved line | `version`; `lines.<slug>.ordered_qty` (0 for a line that left); `moved_to` = the destination slug |
 | destination | `version` = its real version before the move; `lines.<slug>.ordered_qty` of a line that takes a part, `null` for a line that comes in | `version`; `moved_from` = the origin slug; `lines.<slug>` with `ordered_qty`, `unit_price`, and `origin_slug` |
+
+Values of a destination line. `<slug>` is always the slug of the line on the destination. `origin_slug` is always the slug of the
+line on the origin draft.
+
+| Destination line | `before` `ordered_qty` | `after` `ordered_qty` | `after` `unit_price` |
+|---|---|---|---|
+| joined twin | its quantity before the move | its total after the join, not the moved part | its own price, unchanged |
+| line that comes in | none (`null` entry) | the moved quantity | the price that the move keeps |
+
+Example (AC8): the twin of DPO-B shows 1,000 → 1,500 with `origin_slug` = the line of DPO-A. The origin row shows 2,000 → 1,500.
+The moved part is the difference, 500. A whole line that comes in keeps its slug, so `<slug>` equals `origin_slug`.
 
 The history read already knows `moved_to` and `moved_from` (`ACTION_TOP_KEYS`, `purchase/internal/purchase-order-history.shared.ts:105`).
 The screen shows "Dipindah ke <slug>" and "Dipindah dari <slug>". `split_to` is absent, because its text "Draft baru" would be wrong.
