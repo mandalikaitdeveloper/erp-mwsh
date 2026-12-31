@@ -47,6 +47,15 @@ The PO payment and document routes keep their permissions: `purchase:po:<categor
 | `currency` | `SupplierCurrency` | none | PO currency |
 | `set` | `open`, `all` | `open` | BR22; not on `/forecast` (unpaid terms only) and not on `/suppliers` |
 
+Month filters (implemented), optional, `YYYY-MM`, year 2000–2100 (as `po_year`), else 400:
+
+| Param | Reads | Effect |
+|---|---|---|
+| `due_month` | `/summary`, `/terms` | keeps the terms with `due_date` in that month; a PO without terms is out (BR25, BR27). With `due_from` or `due_to`, both conditions apply |
+| `paid_month` | `/payments` | keeps the payments with `paid_on` in that month (BR28) |
+
+`/forecast` and `/suppliers` take neither; the strict query answers 400.
+
 The listed PO are those in `MUTABLE_ORDERED_PO_STATUSES` (`purchase-order.shared.ts:27-31`: `ORDERED`,
 `PARTIALLY_RECEIVED`, `RECEIVED`) with `deleted_at` null (BR1, A3). `set=open` keeps a PO with
 `supplier_payable_amount − Σ active payments > 0` (BR22).
@@ -60,6 +69,10 @@ The listed PO are those in `MUTABLE_ORDERED_PO_STATUSES` (`purchase-order.shared
 | `total_value`, `total_paid`, `outstanding` | `{ lines: { currency, amount }[], amount_idr }`. Value = Σ `supplier_payable_amount`; paid = Σ active payment `amount`; outstanding = value − paid, per currency. IDR = Σ `supplier_payable_amount_idr`, Σ payment `amount_idr`, and their difference (BR5, BR6) |
 | `due_today`, `upcoming`, `overdue` | `{ lines: { currency, amount }[], amount_idr, term_count }`. Σ `amount − paid_amount` and Σ `amount_idr − paid_amount_idr` of the terms in that status (BR3) |
 | `as_of` | today (YYYY-MM-DD, Asia/Jakarta), so the client can show the reference day |
+
+With `due_month` the six cards sum the terms of that month: value = Σ term `amount`, paid = Σ term `paid_amount`,
+outstanding = value − paid, and the same with the `_idr` columns (BR26). A line then exists only for a currency with a term
+in that month.
 
 A line exists only for a currency with at least one PO in the set. `lines` is `[]` when the set is empty; `amount_idr`
 is `0`. Amounts are numbers with 2 decimals, as the PO responses.
@@ -172,6 +185,7 @@ notifications are the record, as the payment fan-out).
 | 2026-12-28 (implemented) | `RequestPurchaseOrderTermDocumentSchema` adds required `idempotency_key` and conditional `invoice_number`, `invoice_date` | **yes** for the upload request: a client without `idempotency_key` gets 422. The only client is `apps/web`; it changes in the same release (both upload callers: side panel `Tambah Dokumen` and the `Catat Pembayaran` document step). The user is told at the start bundle (H06) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
 | 2026-12-28 (implemented) | Permission key `purchase:payment:read` (`PERMISSIONS.purchase.paymentRead`, group "Purchase Order — Purchase Payment") | no | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
 | 2026-12-28 (implemented) | Notification response: optional `payment_term_reminder`; `NotificationType` + `PO_PAYMENT_TERM_REMINDER` | no (additive, optional) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
+| 2026-12-31 | Optional `due_month` on `/summary` and `/terms`, optional `paid_month` on `/payments`; no response change | no (additive) | [2026-12-31-purchase-payment-month-filter](../../../plans/2026-12-31-purchase-payment-month-filter.md) |
 
 ## Postman
 

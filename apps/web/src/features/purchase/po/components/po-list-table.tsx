@@ -11,6 +11,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoSourceBadge } from "./po-source-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
 import { PurchaseOrderRowState } from "./po-list-states";
+import { PoProcessDeadline } from "./po-process-deadline";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
@@ -86,6 +87,7 @@ export function PurchaseOrderListTable({
                         {formatPoNumberLabel(row.original)}
                     </Link> : null}
                     <PurchaseOrderRowState po={row.original} />
+                    <PoProcessDeadline po={row.original} />
                 </div>
             ),
         },

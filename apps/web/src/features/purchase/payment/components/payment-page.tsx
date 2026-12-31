@@ -13,8 +13,9 @@ import { PAYMENT_TAB_LABELS } from "../payment.labels";
 import { invalidatePurchasePayment } from "../payment.queries";
 import {
     PAYMENT_TABS,
+    paymentDueFilters,
     paymentForecastFilters,
-    paymentListFilters,
+    paymentHistoryFilters,
     paymentSearchForTab,
     parsePaymentSearch,
     type PaymentSearch,
@@ -59,9 +60,10 @@ export function PaymentPage() {
     usePageTitle("Purchase Payment");
     const { search: urlSearch, patch, setTab, reset, selectStatus, selectPeriod } = usePaymentSearchState();
     const search = useMemo(() => parsePaymentSearch(urlSearch), [urlSearch]);
-    const filters = useMemo(() => paymentListFilters(search), [search]);
+    const dueFilters = useMemo(() => paymentDueFilters(search), [search]);
+    const historyQuery = useMemo(() => paymentHistoryFilters(search), [search]);
     const forecastQuery = useMemo(() => paymentForecastFilters(search), [search]);
-    const invoicesQuery = useMemo(() => ({ ...filters, invoice: search.invoice ?? ("all" as const) }), [filters, search.invoice]);
+    const invoicesQuery = useMemo(() => ({ ...dueFilters, invoice: search.invoice ?? ("all" as const) }), [dueFilters, search.invoice]);
     // `Unggah Invoice` holds the row; the PO detail gives the term that the side panel `Tambah Dokumen` needs (N5).
     const [invoiceTarget, setInvoiceTarget] = useState<ResponsePurchasePaymentTermDTO | null>(null);
     const queryClient = useQueryClient();
@@ -77,15 +79,15 @@ export function PaymentPage() {
     const invoiceTerm = invoiceTermIndex < 0 ? undefined : invoiceDetail.data?.payment_terms?.[invoiceTermIndex];
     const filtered = isPaymentFiltered(search);
     const showCards = search.tab !== "forecast";
-    const summary = usePaymentSummary(filters, showCards);
+    const summary = usePaymentSummary(dueFilters, showCards);
     const termsQuery = useMemo(
         () => ({
-            ...filters,
+            ...dueFilters,
             ...(search.status ? { status: search.status } : {}),
             ...(search.due_from ? { due_from: search.due_from } : {}),
             ...(search.due_to ? { due_to: search.due_to } : {}),
         }),
-        [filters, search.status, search.due_from, search.due_to],
+        [dueFilters, search.status, search.due_from, search.due_to],
     );
 
     return (
@@ -116,7 +118,7 @@ export function PaymentPage() {
             )}
 
             {search.tab === "terms" && <PaymentTermsTab query={termsQuery} filtered={filtered} onReset={reset} />}
-            {search.tab === "payments" && <PaymentHistoryTab query={filters} filtered={filtered} onReset={reset} />}
+            {search.tab === "payments" && <PaymentHistoryTab query={historyQuery} filtered={filtered} onReset={reset} />}
             {search.tab === "invoices" && <PaymentInvoicesTab query={invoicesQuery} filtered={filtered} onReset={reset} onUploadInvoice={setInvoiceTarget} />}
             {search.tab === "forecast" && (
                 <PaymentForecastTab query={forecastQuery} onMonthChange={(month) => patch({ month })} onSelectOverdue={() => selectStatus("OVERDUE")} onSelectPeriod={selectPeriod} />

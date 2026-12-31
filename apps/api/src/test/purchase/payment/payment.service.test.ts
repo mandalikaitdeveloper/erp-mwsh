@@ -495,6 +495,157 @@ describe("payment reads — payment history and suppliers (BR22)", () => {
     });
 });
 
+describe("payment reads — month filters (BR25–BR28)", () => {
+    const NOV_1 = jakartaNoon("2026-11-01");
+    const DEC_31 = jakartaNoon("2026-12-31");
+    /** PO-M of AC37–AC41: IDR, one term in November 2026 and one in December 2026, one payment on 5 Dec 2026. */
+    const seedPoM = () => seedPo({
+        key: "M", payable: 100_000_000,
+        terms: [{ due: "2026-11-15", amount: 30_000_000, paid: 10_000_000 }, { due: "2026-12-15", amount: 70_000_000 }],
+        payments: [{ amount: 10_000_000, paid_on: "2026-12-05" }],
+    });
+    const idr = (amount: number) => ({ lines: [{ currency: "IDR", amount }], amount_idr: amount });
+
+    test("AC37: a due month lists only the terms due in it, from its first to its last day", async () => {
+        await seedPoM();
+        await seedPo({
+            key: "EDGE", payable: 40,
+            terms: [{ due: "2026-10-31", amount: 10 }, { due: "2026-11-01", amount: 10 }, { due: "2026-11-30", amount: 10 }, { due: "2026-12-01", amount: 10 }],
+        });
+
+        const november = await listTerms(termQuery({ due_month: "2026-11" }), ALL_READER, NOV_1);
+        const september = await listTerms(termQuery({ due_month: "2026-09" }), ALL_READER, NOV_1);
+
+        expect(november.items.map((row) => [row.po.po_number, row.due_date])).toEqual([
+            ["PU5R-EDGE", "2026-11-01"], ["PU5R-M", "2026-11-15"], ["PU5R-EDGE", "2026-11-30"],
+        ]);
+        expect(november.total).toBe(3);
+        // The term keeps its position in the PO: the month does not renumber it.
+        expect(november.items[1]).toMatchObject({ term_number: 1, term_count: 2 });
+        expect(september).toMatchObject({ items: [], total: 0 });
+    });
+
+    test("AC37: Monitoring Invoice (invoice filter) uses the same due month", async () => {
+        const po = await seedPoM();
+        await seedTermDocument(po, 2, { invoice: { number: "INV-DEC", date: "2026-10-10" } });
+
+        const invoicesOf = (due_month: string) => listTerms(termQuery({ due_month, invoice: "present" }), ALL_READER, NOV_1);
+
+        expect((await invoicesOf("2026-11")).total).toBe(0);
+        expect((await invoicesOf("2026-12")).items.map((row) => row.invoices[0]?.invoice_number)).toEqual(["INV-DEC"]);
+    });
+
+    test("a due month and a due range apply together", async () => {
+        await seedPoM();
+
+        const both = await listTerms(termQuery({ due_month: "2026-11", due_from: "2026-11-16" }), ALL_READER, NOV_1);
+
+        expect(both.total).toBe(0);
+    });
+
+    test("AC38, AC39: the totals count the terms of the month, and every PO amount without a month", async () => {
+        await seedPoM();
+
+        const november = await getSummary(summaryQuery({ due_month: "2026-11" }), ALL_READER, NOV_1);
+        const all = await getSummary(summaryQuery(), ALL_READER, NOV_1);
+
+        expect(ResponsePurchasePaymentSummarySchema.safeParse(november).success).toBe(true);
+        expect(november).toMatchObject({ total_value: idr(30_000_000), total_paid: idr(10_000_000), outstanding: idr(20_000_000) });
+        expect(all).toMatchObject({ total_value: idr(100_000_000), total_paid: idr(10_000_000), outstanding: idr(90_000_000) });
+    });
+
+    test("BR26: the three status cards count only the terms of the month, per currency and at the locked rate", async () => {
+        await seedPoM();
+        await seedPo({
+            key: "U", category: "IMPORT", currency: "USD", rate: 16_000, payable: 5_000,
+            terms: [{ due: "2026-11-01", amount: 1_000 }, { due: "2026-11-05", amount: 1_500 }, { due: "2026-12-20", amount: 2_500 }],
+        });
+
+        // 31 Dec 2026: the November and the December terms are all overdue; the card must not add the December ones.
+        const late = await getSummary(summaryQuery({ due_month: "2026-11" }), ALL_READER, DEC_31);
+        // 1 Nov 2026: one USD term is due today, one is due in 4 days.
+        const early = await getSummary(summaryQuery({ due_month: "2026-11" }), ALL_READER, NOV_1);
+
+        expect(late.overdue).toEqual({
+            lines: [{ currency: "IDR", amount: 20_000_000 }, { currency: "USD", amount: 2_500 }], amount_idr: 60_000_000, term_count: 3,
+        });
+        expect(late.total_value).toEqual({ lines: [{ currency: "IDR", amount: 30_000_000 }, { currency: "USD", amount: 2_500 }], amount_idr: 70_000_000 });
+        expect(early.due_today).toEqual({ lines: [{ currency: "IDR", amount: 0 }, { currency: "USD", amount: 1_000 }], amount_idr: 16_000_000, term_count: 1 });
+        expect(early.upcoming).toEqual({ lines: [{ currency: "IDR", amount: 0 }, { currency: "USD", amount: 1_500 }], amount_idr: 24_000_000, term_count: 1 });
+        expect(early.overdue.term_count).toBe(0);
+    });
+
+    test("BR26: a month without terms gives empty cards, and a currency without a term in the month has no line", async () => {
+        await seedPoM();
+        await seedPoD("D", "2027-03-01");
+
+        const empty = await getSummary(summaryQuery({ due_month: "2026-09" }), ALL_READER, NOV_1);
+        const november = await getSummary(summaryQuery({ due_month: "2026-11" }), ALL_READER, NOV_1);
+
+        const none = { lines: [], amount_idr: 0 };
+        expect(empty).toEqual({
+            total_value: none, total_paid: none, outstanding: none,
+            due_today: { ...none, term_count: 0 }, upcoming: { ...none, term_count: 0 }, overdue: { ...none, term_count: 0 }, as_of: "2026-11-01",
+        });
+        expect(november.total_value.lines.map((line) => line.currency)).toEqual(["IDR"]);
+    });
+
+    test("AC40: a PO without terms is out of every month and back without one", async () => {
+        await seedPo({ key: "B", payable: 20_000_000 });
+
+        const month = await Promise.all([
+            getSummary(summaryQuery({ due_month: "2026-11" }), ALL_READER, NOV_1), listTerms(termQuery({ due_month: "2026-11" }), ALL_READER, NOV_1),
+        ]);
+        const all = await Promise.all([getSummary(summaryQuery(), ALL_READER, NOV_1), listTerms(termQuery(), ALL_READER, NOV_1)]);
+
+        expect([month[0].total_value.amount_idr, month[1].total]).toEqual([0, 0]);
+        expect([all[0].total_value.amount_idr, all[1].total]).toEqual([20_000_000, 1]);
+    });
+
+    test("BR22: Terbuka still leaves out a fully paid PO inside a month; Semua adds it", async () => {
+        await seedPoM();
+        await seedPo({
+            key: "E", payable: 50, terms: [{ due: "2026-11-10", amount: 50, paid: 50 }], payments: [{ amount: 50, paid_on: "2026-11-09" }],
+        });
+
+        const open = await getSummary(summaryQuery({ due_month: "2026-11" }), ALL_READER, NOV_1);
+        const all = await getSummary(summaryQuery({ due_month: "2026-11", set: "all" }), ALL_READER, NOV_1);
+
+        expect(open.total_value.amount_idr).toBe(30_000_000);
+        expect(all.total_value.amount_idr).toBe(30_000_050);
+    });
+
+    test("AC41: a paid month lists the payments of that month by paid_on, with the matching total", async () => {
+        await seedPoM();
+        await seedPo({
+            key: "EDGE", payable: 100, terms: [{ due: "2027-02-01", amount: 100 }],
+            payments: [
+                { amount: 1, paid_on: "2026-11-30" }, { amount: 2, paid_on: "2026-12-01" },
+                { amount: 3, paid_on: "2026-12-31", status: "CANCELLED" }, { amount: 4, paid_on: "2027-01-01" },
+            ],
+        });
+
+        const december = await listPayments(paymentQuery({ paid_month: "2026-12" }), ALL_READER);
+        const paged = await listPayments(paymentQuery({ paid_month: "2026-12", take: 1, page: 2 }), ALL_READER);
+
+        expect(december.items.map((row) => [row.po.po_number, row.paid_on])).toEqual([
+            ["PU5R-EDGE", "2026-12-31"], ["PU5R-M", "2026-12-05"], ["PU5R-EDGE", "2026-12-01"],
+        ]);
+        expect(december.total).toBe(3);
+        expect(paged).toMatchObject({ total: 3, items: [{ paid_on: "2026-12-05" }] });
+        expect((await listPayments(paymentQuery({ paid_month: "2026-02" }), ALL_READER)).total).toBe(0);
+    });
+
+    test("a month never widens the category scope (S05, BR17)", async () => {
+        await seedPo({ key: "I", category: "IMPORT", payable: 100, terms: [{ due: "2026-11-15", amount: 100 }], payments: [{ amount: 1, paid_on: "2026-11-02" }] });
+        const localOnly = paymentActor([PERMISSIONS.purchase.paymentRead, PERMISSIONS.purchase.localRead], "local");
+
+        expect((await getSummary(summaryQuery({ due_month: "2026-11" }), localOnly, NOV_1)).total_value.lines).toEqual([]);
+        expect((await listTerms(termQuery({ due_month: "2026-11" }), localOnly, NOV_1)).total).toBe(0);
+        expect((await listPayments(paymentQuery({ paid_month: "2026-11" }), localOnly)).total).toBe(0);
+    });
+});
+
 describe("payment reads — category scope (S05, BR17, AB1)", () => {
     test("a token reads only the categories it holds; another category filter is empty, not an error", async () => {
         await seedPo({ key: "L1", category: "LOCAL", payable: 100 });
@@ -548,6 +699,9 @@ describe("payment reads — constant statement count and page-only documents (D0
         ["terms", () => listTerms(termQuery({ take: 5 }), ALL_READER, JAN_15)],
         ["terms with the invoice filter", () => listTerms(termQuery({ invoice: "missing", take: 5 }), ALL_READER, JAN_15)],
         ["payments", () => listPayments(paymentQuery({ take: 5 }), ALL_READER)],
+        ["summary of a due month", () => getSummary(summaryQuery({ due_month: "2027-01" }), ALL_READER, JAN_15)],
+        ["terms of a due month", () => listTerms(termQuery({ due_month: "2027-01", take: 5 }), ALL_READER, JAN_15)],
+        ["payments of a paid month", () => listPayments(paymentQuery({ paid_month: "2027-01", take: 5 }), ALL_READER)],
         ["forecast", () => getForecast(forecastQuery({ month: "2027-01" }), ALL_READER, JAN_15)],
     ];
 

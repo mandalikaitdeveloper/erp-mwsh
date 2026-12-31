@@ -133,8 +133,9 @@ describe("ITEM start snapshot (BR13, BR58)", () => {
         await warehouses();
         const future = await planned(ids.sby, "2026-12-31");
         const mine = await planned(ids.prd);
+        const dayBefore = new Date("2026-12-30T05:00:00.000Z");
 
-        await expect(countService.start(future.slug, systemActor, all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_NOT_SCHEDULED" });
+        await expect(countService.start(future.slug, systemActor, all, dayBefore)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_NOT_SCHEDULED" });
         await expect(countService.start(mine.slug, actorOf(outsider), all)).rejects.toMatchObject({ statusCode: 403 });
         await expect(countService.start(mine.slug, systemActor, { all: false, slugs: [SBY] })).rejects.toMatchObject({ statusCode: 404 });
         expect(await prisma.stockOpnameItem.count({ where: { stock_opname_id: { in: [future.id, mine.id] } } })).toBe(0);
