@@ -47,9 +47,22 @@ Modules: [purchase/draft-po-management](../modules/purchase/draft-po-management/
 |---|---|---|---|---|---|---|
 | repro | T1 | claude:claude-opus-5-6 | `a18225ca55` (scratch) | `vitest run --config vitest.ui.config.ts` on the new test | 1 | Empty term date: 0 requests, 0 toasts, no message, focus not on the date. Empty charge label: no label message |
 | repro | T2 | claude:claude-opus-5-6 | `a18225ca55` (scratch) | same | 1 | A chosen ETA keeps 2 requirements; the terms action focuses "Persentase termin 1" while only the date is empty |
+| build | T1 | claude:claude-opus-5-6 | `2bc04d8b48` → `c7377bc068` | `vitest run --config vitest.ui.config.ts` on the new test | 0 | RED 6 fail; GREEN 6 pass |
+| build | T2 | claude:claude-opus-5-6 | `c7377bc068` → `97b1d49ce3` | logic test of `liveBlockers`, UI test of the editor | 0 | GREEN 11 and 8 pass |
+| regression | T1, T2 | claude:claude-opus-5-6 | `97b1d49ce3` | `test:ui` 17 PO files and 15 QC files; `test:logic` `purchase/po` | 0 | 264, 618, and 1,419 pass (6 skipped) |
+| browser | T1, T2 | claude:claude-opus-5-6 | `97b1d49ce3` → `bd13609d94` | Playwright on Chrome 159 at 1440x717 and 390x844, WebKit 27.2, Chromium 156; a cloned database | 0 | Every step focuses the right field inside the view; a refused save sends 0 requests, a valid save 1 PUT. Found and fixed: misaligned percent, and term rows without a size in Chromium 156 (L698) |
 
 ## Record
 
+Bug: "Simpan Draf" gave no reply when a term date was empty, and the requirement alert kept rows that the buyer already filled.
+Root cause: `po-payment-terms-editor.tsx` and `po-charges-editor.tsx` did not show their field errors, and react-hook-form had no ref of the date picker and focused while the `fieldset` was disabled. The alert read only the `blockers` of the last save.
+Fix: field messages, `useRefusedSave` on the shared `useFocusFirstError` (T1); `liveBlockers` and the term target of `po-field-focus.ts` (T2).
+Test: `po-editor.required-fields.test.tsx` and `po-live-blockers.test.ts`; the symptoms failed before and pass after.
+Verification: PENDING
+Security: none — checked: client trust, request body, authorization, idempotency, rendering, errors (`docs/reviews/2026-12-31-po-draft-required-fields-fe-security.md`).
+Review: PENDING
+Related risks: `PoFinancialsSheet` shows the new messages too, but no screen opens it today; it keeps the old focus behavior.
+
 QA report: n/a — Bug tier (`docs/qa/README.md` → When a report is required)
 
-Lessons: PENDING
+Lessons: L698. Fold due: 137 active lessons
