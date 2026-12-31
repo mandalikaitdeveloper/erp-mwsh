@@ -30,7 +30,7 @@ Hand-off order: SA → ARC → BE → FE → ARC (records) → QA. One session o
 | Position | Holder | Tasks | Done when | Hand-off to |
 |---|---|---|---|---|
 | SA | Kujangga | T1 | Ready 2026-12-31; SA hand-off note in the README | ARC |
-| ARC | Kujangga | T2–T5, T12, T13 | Start bundle approved; contract commit with `packages/shared` gate green; records committed | BE, FE; after T13 QA |
+| ARC | Kujangga | T2–T5, T18, T12, T13 | Start bundle approved; contract commit with `packages/shared` gate green; records committed | BE, FE; after T13 QA |
 | BE | Kujangga | T6–T8 | Affected tests and API type check green; security evidence | FE |
 | FE | Kujangga | T9–T11 | Affected tests and web type check green; security evidence | ARC (records) |
 | QA | Kujangga | T14–T17 | CODE branch review `APPROVED`, QA report PASS | User (end stop) |
@@ -40,14 +40,15 @@ Hand-off order: SA → ARC → BE → FE → ARC (records) → QA. One session o
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T1 | docs | SA | docs | `docs/modules/purchase/payment/{README,ui}.md` | `feature-discovery`, `feature-design` | – | Ready line and SA hand-off note exist | – |
-| T2 | docs | ARC | docs | `docs/modules/purchase/payment/api.md`, `docs/plans/2026-12-31-purchase-payment-month-filter.md`, `docs/prd/README.md` | `feature-design`, `feature-plan` | H06 | DESIGN and PLAN reviews `APPROVED`; start bundle approved; approval commit | T1 |
-| T3 | contract | ARC | shared contract | `packages/shared/src/purchase/payment/payment.schema.ts`, `payment.schema.test.ts` | `backend-endpoint`, `backend-testing` | H02, H06 | `bun test packages/shared/src/purchase/payment` (fails first: `due_month`, `paid_month`, bad month, year out of range, strict on the other reads); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T2 |
-| T4 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` | T3 |
-| T5 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in Execution Context | T4 |
-| T6 | be | BE | endpoint | `apps/api/src/modules/application/purchase/payment/payment.service.ts`, `apps/api/src/test/purchase/payment/{payment.service,payment.routes}.test.ts` | `backend-endpoint`, `backend-testing` | S05, S10, D04, D09, D10, T01 | `bun run --cwd apps/api test src/test/purchase/payment` (AC37–AC41, AC43 fail first; see N1, N2); `bun run --cwd apps/api typecheck` | T5 |
+| T2 | docs | ARC | docs | `docs/modules/purchase/payment/api.md`, `docs/plans/2026-12-31-purchase-payment-month-filter.md`, `docs/prd/README.md` | `feature-design`, `feature-plan` | H06 | DESIGN and PLAN reviews `APPROVED` | T1 |
+| T4 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` (the plan checklist, before the start bundle) | T2 |
+| T18 | docs | ARC | docs | `docs/plans/2026-12-31-purchase-payment-month-filter.md`, `docs/prd/README.md`, `docs/modules/purchase/payment/README.md` | `feature-plan` | – | Start bundle approved; approval commit: mode recorded, PRD row `planned`, `Next: ARC` | T4 |
+| T3 | contract | ARC | shared contract | `packages/shared/src/purchase/payment/payment.schema.ts`, `payment.schema.test.ts` | `backend-endpoint`, `backend-testing` | H02, H06 | `bun test packages/shared/src/purchase/payment` (fails first: `due_month`, `paid_month`, bad month, year out of range, strict on the other reads); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T18 |
+| T5 | docs | ARC | hand-off | `docs/prd/README.md`, `docs/plans/2026-12-31-purchase-payment-month-filter.md` | none (hand-off) | – | PRD row `contract-locked`, `Next: BE, FE`; Contract SHA in Execution Context | T3 |
+| T6 | be | BE | endpoint | `apps/api/src/modules/application/purchase/payment/payment.service.ts`, `apps/api/src/test/purchase/payment/{payment.service,payment.routes}.test.ts` | `backend-endpoint`, `backend-testing` | S05, S10, D04, D09, D10, T01 | `bun run --cwd apps/api test src/test/purchase/payment` (AC37–AC41, AC43 fail first, and the BR26 cases of N5; see N1, N2); `bun run --cwd apps/api typecheck` | T5 |
 | T7 | be | BE | self-review | – | `backend-security-review` | – | `docs/reviews/2026-12-31-purchase-payment-month-filter-be-security.md`; ledger row `self-review BE` | T6 |
 | T8 | be | BE | hand-off | – | none (hand-off) | – | CODE be review `APPROVED`; commit named in the ledger | T7 |
-| T9 | fe | FE | route, ui | `apps/web/src/features/purchase/payment/payment-search.ts`, `components/payment-filters.tsx`, `components/payment-page.tsx`, `apps/web/src/test/purchase/payment/{payment-search.test.ts,payment-filters.test.tsx,payment-page.test.tsx}` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-testing` | FD04, FT02, DS-G01, DS-W01 | `bun run --cwd apps/web test:logic src/test/purchase/payment` and `test:ui src/test/purchase/payment` (AC39–AC42, AC44, AC45 fail first; see N3, N4); `bun run --cwd apps/web typecheck`; visual: the page at 390 and 1440 px | T8 |
+| T9 | fe | FE | route, ui | `apps/web/src/features/purchase/payment/payment-search.ts`, `components/payment-filters.tsx`, `components/payment-page.tsx`, `apps/web/src/test/purchase/payment/{payment-search.test.ts,payment-filters.test.tsx,payment-page.test.tsx}` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-testing` | FD04, FT02, DS-G01, DS-W01 | `bun run --cwd apps/web test:logic src/test/purchase/payment` and `test:ui src/test/purchase/payment` (AC37–AC42, AC44, AC45 fail first; see N3, N4, N6); `bun run --cwd apps/web typecheck`; visual: the page at 390 and 1440 px | T8 |
 | T10 | fe | FE | self-review | – | `frontend-security-review` | – | `docs/reviews/2026-12-31-purchase-payment-month-filter-fe-security.md`; every new `Elements` row checked; ledger row `self-review FE` | T9 |
 | T11 | fe | FE | hand-off | – | none (hand-off) | – | CODE fe review `APPROVED`; commit named in the ledger | T10 |
 | T12 | docs | ARC | docs | `docs/modules/purchase/payment/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Items `implemented`; `bun run --cwd apps/api postman:validate`; PRD row `qa` | T8, T11 |
@@ -66,6 +67,10 @@ Notes:
   range. A month choice patches `due_from` and `due_to` to `undefined` (BR29).
 - N4: The month is not part of the filter draft or the `Filter (n)` count. It has its own chip. It joins the `applied` key of
   `payment-filters.tsx`, so a month choice discards an open draft (AC44).
+- N5: The BR26 service cases use November and December terms in IDR and USD at a locked rate. They check `due_today`, `upcoming`,
+  and `overdue` with `term_count`, `lines`, and `amount_idr`. One case reads a month without terms: `lines` is `[]`, sums are 0.
+- N6: `payment-page.test.tsx` renders the page with mocked hooks. It asserts the query of `usePaymentSummary` and of the active
+  feed on each tab (AC37, AC41), and the rendered card amounts after a month choice (AC38).
 
 ## Ownership
 
@@ -74,10 +79,10 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | contract | ARC (Kujangga) | `<branch>` | `packages/shared/src/purchase/payment/` | `apps/` |
-| be | BE (Kujangga) | `<branch>` | `apps/api/src/modules/application/purchase/payment/`, `apps/api/src/test/purchase/payment/` | `apps/web/`, `packages/` |
-| fe | FE (Kujangga) | `<branch>` | `apps/web/src/features/purchase/payment/`, `apps/web/src/test/purchase/payment/` | `apps/api/`, `packages/` |
+| be | BE (Kujangga) | `<branch>` | `apps/api/src/modules/application/purchase/payment/`, `apps/api/src/test/purchase/payment/`, `docs/reviews/2026-12-31-purchase-payment-month-filter-be-security.md` | `apps/web/`, `packages/` |
+| fe | FE (Kujangga) | `<branch>` | `apps/web/src/features/purchase/payment/`, `apps/web/src/test/purchase/payment/`, `docs/reviews/2026-12-31-purchase-payment-month-filter-fe-security.md` | `apps/api/`, `packages/` |
 | docs | ARC (Kujangga) | `<branch>` | `docs/modules/purchase/payment/`, `docs/prd/README.md`, the Postman collection, this plan | `apps/*/src/`, `packages/` |
-| qa | QA (Kujangga) | `<branch>` | `docs/qa/2026-12-31-purchase-payment-month-filter.md`, `docs/reviews/`, the ledger | `apps/`, `packages/`, `docs/modules/` |
+| qa | QA (Kujangga) | `<branch>` | `docs/qa/2026-12-31-purchase-payment-month-filter.md`, `docs/reviews/2026-12-31-purchase-payment-month-filter-{code,qa-final}-*.md`, the ledger | `apps/`, `packages/`, `docs/modules/` |
 
 ## Execution Context
 
@@ -107,3 +112,6 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-6 | a18225ca5 → 42243c806 | `feature-design` step 6 part A | 0 | README → Ready, SA hand-off note |
 | review-DESIGN | 1 | codex:gpt-6.1-sol | 42243c806 | `codex exec -s read-only` | REVISE, 0 high, 2 medium | [r1](../reviews/2026-12-31-purchase-payment-month-filter-design-r1.md) |
+| review-DESIGN | 2 | codex:gpt-6.1-sol | 967abef32 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r2](../reviews/2026-12-31-purchase-payment-month-filter-design-r2.md) |
+| review-PLAN | 1 | codex:gpt-6.1-sol | 967abef32 | `codex exec -s read-only` | REVISE, 0 high, 2 medium | [r1](../reviews/2026-12-31-purchase-payment-month-filter-plan-r1.md) |
+| self-review ARC | T4 | claude:claude-opus-5-6 | 967abef32 | `feature-plan` checklist | 0 | Every AC37–AC45 and BR25–BR29 maps to T6 or T9; one owner per path |
