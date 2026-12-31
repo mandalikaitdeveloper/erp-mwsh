@@ -55,6 +55,7 @@ type PurchaseOrderInfiniteDocumentListProps = {
 export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, expandItems = false, renderToolbar, renderCount }: PurchaseOrderInfiniteDocumentListProps) {
     // The tab Ordered shows the estimate. The old `scope=open` query form shows it too (BR14).
     const showEstimate = query.tab === "ordered" || query.scope === "open";
+    const showDeadline = query.tab === "draft" || query.tab === "waiting_approval" || query.tab === "revision";
 
     const {
         data,
@@ -103,6 +104,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                     selection={selection}
                     onSelectionChange={setSelection}
                     showEstimate={showEstimate}
+                    showDeadline={showDeadline}
                     total={rows.length}
                     page={1}
                     pageSize={rows.length || 25}
@@ -128,6 +130,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                         key={po.slug}
                         po={po}
                         showEstimate={showEstimate}
+                        showDeadline={showDeadline}
                         selected={selection[po.slug] === true}
                         onSelectedChange={selectable ? (checked) => setSelection((current) => checked
                             ? { ...current, [po.slug]: true }

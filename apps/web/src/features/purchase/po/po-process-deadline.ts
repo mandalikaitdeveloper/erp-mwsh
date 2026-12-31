@@ -32,6 +32,6 @@ export function poProcessDeadline(
 export function poProcessDeadlineText({ day, daysLeft, tone }: PoProcessDeadlineResult) {
     const suffix = tone === "normal" ? null
         : daysLeft < 0 ? `Lewat ${-daysLeft} hari`
-            : daysLeft === 0 ? "Batas hari ini" : `Sisa ${daysLeft} hari`;
+            : daysLeft === 0 ? "Hari ini" : `Sisa ${daysLeft} hari`;
     return { label: "Batas Ordered", date: formatCalendarDate(new Date(utcMidnight(day))), suffix };
 }

@@ -6,20 +6,39 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoSourceBadge } from "./po-source-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
 import { PurchaseOrderRowState } from "./po-list-states";
-import { PoProcessDeadline } from "./po-process-deadline";
+import { PoProcessDeadlineStatus } from "./po-process-deadline";
+import { poProcessDeadline, poProcessDeadlineText } from "../po-process-deadline";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
+/** One line: the label and date at the start, the object status at the end. */
+function DeadlineRow({ po }: { po: ResponsePurchaseOrderDTO }) {
+    const result = poProcessDeadline(po, new Date());
+    if (result === null) return null;
+    const { label, date } = poProcessDeadlineText(result);
+    return (
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+            <span className="flex min-w-0 gap-1 whitespace-nowrap">
+                <span className="truncate text-muted-foreground">{label}</span>
+                <span className="shrink-0 text-foreground">{date}</span>
+            </span>
+            <PoProcessDeadlineStatus result={result} className="shrink-0 whitespace-nowrap" />
+        </div>
+    );
+}
+
 /**
- * `showEstimate`: tab `Ordered` only (BR14). `onSelectedChange`: tabs Draft and Revision only (BR12); it adds the selection
- * checkbox of the card, like the selection column of the table.
+ * `showEstimate`: tab `Ordered` only (BR14). `showDeadline`: tabs Draft, Waiting Approval, and Revision.
+ * `onSelectedChange`: tabs Draft and Revision only (BR12); it adds the selection checkbox of the card, like the
+ * selection column of the table.
  */
-export function PurchaseOrderListCard({ po, showEstimate = false, selected = false, onSelectedChange }: {
+export function PurchaseOrderListCard({ po, showEstimate = false, showDeadline = false, selected = false, onSelectedChange }: {
     po: ResponsePurchaseOrderDTO;
     showEstimate?: boolean;
+    showDeadline?: boolean;
     selected?: boolean;
     onSelectedChange?: (checked: boolean) => void;
 }) {
@@ -63,7 +82,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
                 </div>
             </div>
             <div className="mt-2 empty:hidden"><PurchaseOrderRowState po={po} /></div>
-            <PoProcessDeadline po={po} className="mt-2" />
+            {showDeadline && <DeadlineRow po={po} />}
             <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-3 max-sm:[&_[data-slot=badge]]:text-[11px]">
                     <span className="w-full text-xs text-muted-foreground sm:w-auto">{formatCalendarDate(new Date(po.po_date))}</span>

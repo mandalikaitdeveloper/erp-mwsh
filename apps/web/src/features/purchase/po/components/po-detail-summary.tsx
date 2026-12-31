@@ -4,7 +4,7 @@ import { cn, CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr, formatQuantity } 
 import { PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS, PURCHASE_ORDER_SOURCE_LABELS } from "../po.labels";
 import { poDetailDate } from "../po-detail-date";
 import { poProcessDeadline, poProcessDeadlineText } from "../po-process-deadline";
-import { PoProcessDeadline } from "./po-process-deadline";
+import { PoProcessDeadlineValue } from "./po-process-deadline";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 
 function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -29,7 +29,7 @@ export function PurchaseOrderDetailSummary({ po, more, draftPreview }: { po: Res
                     {deadline && (
                         // A deadline that is near or past stays visible on mobile without the toggle.
                         <Fact label={poProcessDeadlineText(deadline).label} className={more || deadline.tone !== "normal" ? undefined : "hidden md:block"}>
-                            <PoProcessDeadline po={po} variant="value" />
+                            <PoProcessDeadlineValue result={deadline} />
                         </Fact>
                     )}
                 </dl>
