@@ -34,9 +34,10 @@ describe("start values (U5)", () => {
         expect(full).toEqual([row("l-botol", true, 7000), row("l-tutup", true, 2000), row("l-label", true, 1000.5)]);
     });
 
-    test("from an item row only that line is checked; an unknown line checks every line", () => {
+    test("from an item row only that line is checked; a line that left the draft checks no other line", () => {
         expect(startMoveRows(LINES, ["l-tutup"]).map((entry) => entry.checked)).toEqual([false, true, false]);
-        expect(startMoveRows(LINES, ["l-gone"]).every((entry) => entry.checked)).toBe(true);
+        expect(startMoveRows(LINES, ["l-gone"]).some((entry) => entry.checked)).toBe(false);
+        expect(startMoveRows(LINES, []).some((entry) => entry.checked)).toBe(false);
     });
 
     test("a reloaded draft keeps the input of each line, follows a full quantity, and adds a new line unchecked", () => {

@@ -70,10 +70,9 @@ export const supplierChangeFormSchema = (scope: RuleScope) =>
     });
 export type SupplierChangeFormValues = z.input<ReturnType<typeof supplierChangeFormSchema>>;
 
-/** U5: every line with its full quantity; from an item row only the lines that the caller names. */
+/** U5: every line with its full quantity; from an item row only the lines that the caller names. A named line that left the draft checks nothing in its place. */
 export function startMoveRows(lines: readonly MoveSourceLine[], checkedSlugs: readonly string[] | undefined): MoveRow[] {
-    const named = new Set((checkedSlugs ?? []).filter((slug) => lines.some((line) => line.slug === slug)));
-    return lines.map((line) => ({ line_slug: line.slug, checked: named.size === 0 || named.has(line.slug), quantity: line.ordered_qty }));
+    return lines.map((line) => ({ line_slug: line.slug, checked: checkedSlugs === undefined || checkedSlugs.includes(line.slug), quantity: line.ordered_qty }));
 }
 
 /** The rows after the draft was read again: an input stays, a full quantity follows the new quantity, and a new line starts unchecked. */

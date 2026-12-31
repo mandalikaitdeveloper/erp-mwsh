@@ -15,7 +15,7 @@ The base screens are PU2 ([draft-flexibility ui.md](../draft-flexibility/ui.md))
 | U2 | Container of both forms | A side panel (`Sheet`, right, `sm:max-w-3xl`, full width on a phone), as the sheet "Ubah PO" | The PU2 pages | user 2026-12-31. Deviation from DS-F04, see Known deviations |
 | U3 | Row actions | One `DropdownMenu` with the tooltip "Pilih aksi" on a `DRAFT` row that the user may write. Every other row keeps the direct detail arrow | Three buttons per row | DS-G04, BR1, BR2 |
 | U4 | Panel state | React state of the screen that opens the panel. The URL does not change, so the list keeps its search and tab (AC3) | A URL param | BR3 |
-| U5 | Start values | From a menu: every line checked with its full quantity, no supplier. From an item row: only that line | No line checked | PU2 page behavior; ASSUMPTION-3 |
+| U5 | Start values | From a menu: every line checked with its full quantity, no supplier. From an item row: only that line, or no line when it left the draft | No line checked | PU2 page behavior; ASSUMPTION-3 |
 | U6 | Supplier picker | One combobox. The first option is the current supplier with the text "Supplier saat ini". The linked suppliers follow (PU2 BR3) | A switch "Ganti supplier" | BR5 |
 | U7 | Destination | Radio group: "Draft baru" and "Draft yang ada". The second one shows a combobox of the drafts. A blocked draft is disabled with its cause | A radio per draft (PU2): up to 50 rows | DS-O02, BR6 |
 | U8 | Destination of a whole-draft change | The section "Tujuan" is hidden, because the draft keeps its slug (BR8) | A disabled section | DS-O03 |
