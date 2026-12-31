@@ -59,7 +59,7 @@ change is frontend only.
 | launch | T1–T2 | claude:opus | 1378a02c67 | orca worker-start ctx_24a582dfc9dc (run_f670d244849e) | 0 | spec /tmp/po-draft-deadline/specs/t1t2.md |
 | task | T1 | claude:sonnet | 1378a02c67 → 473d51d6cd | `bun run --cwd apps/web test:logic src/test/purchase/po/po-process-deadline.test.ts` | 0 | RED missing module; GREEN 15 passed; orchestrator rerun 15 passed; no lesson |
 | task | T2 | claude:sonnet | 473d51d6cd → 28e45307bb | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-process-deadline.test.tsx` | 0 | RED unresolved import; GREEN 9 passed; PO UI suite 1586 passed after the `created_at` fixture fix in po-card-selection.test.tsx (7 RangeError fails first; no lesson: a fixture gap of a new required read); web gate 0 |
-| security | T1–T2 | claude:sonnet | 28e45307bb → 98c63cadb0 | `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` | 0 | docs/reviews/2026-12-31-po-draft-process-deadline-security.md, PASS; first run 1 = evidence file missing (expected) |
+| security | T1–T2 | claude:sonnet | 28e45307bb → 98c63cadb0 | `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` | 0 | docs/reviews/2026-12-31-po-draft-process-deadline-fe-security.md (renamed from -security.md, review c1-ui-F1), PASS; first run 1 = evidence file missing (expected) |
 
 ## Record
 
