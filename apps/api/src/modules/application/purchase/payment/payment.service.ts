@@ -184,6 +184,9 @@ const termFacts = (pos: readonly ListedPo[], today: string): TermFact[] => pos.f
     });
 });
 
+/** BR25, BR27: true without a month filter; a fact without a due date is never in a month. */
+const isDueIn = (fact: TermFact, month: string | undefined): boolean => month === undefined || fact.due_date?.slice(0, 7) === month;
+
 const remainingOf = (fact: TermFact): Prisma.Decimal => fact.amount.sub(fact.paid_amount);
 const remainingIdrOf = (fact: TermFact): Prisma.Decimal => fact.amount_idr.sub(fact.paid_amount_idr);
 
@@ -217,18 +220,37 @@ const termAmountOf = (facts: readonly TermFact[], currencies: readonly SupplierC
 
 // ─── Cards ───────────────────────────────────────────────────────────────────
 
-/** BR5, BR6, BR22: six cards over the listed PO of the filters, all rows, in one snapshot. */
+interface TotalRow {
+    currency: SupplierCurrencyDTO;
+    value: Prisma.Decimal;
+    value_idr: Prisma.Decimal;
+    paid: Prisma.Decimal;
+    paid_idr: Prisma.Decimal;
+}
+
+const poTotal = (po: ListedPo): TotalRow => ({
+    currency: po.currency, value: po.supplier_payable_amount, value_idr: po.supplier_payable_amount_idr, paid: po.paid, paid_idr: po.paid_idr,
+});
+const termTotal = (fact: TermFact): TotalRow => ({
+    currency: fact.po.currency, value: fact.amount, value_idr: fact.amount_idr, paid: fact.paid_amount, paid_idr: fact.paid_amount_idr,
+});
+
+/**
+ * BR5, BR6, BR22: six cards over the listed PO of the filters, all rows, in one snapshot. With `due_month` every card,
+ * the three totals included, counts only the terms due in that month (BR26).
+ */
 export const getSummary = async (query: SummaryQuery, actor: Actor, now: Date = new Date()): Promise<ResponsePurchasePaymentSummaryDTO> => {
     const categories = scopedCategories(actor, query.category);
     const today = dayText(jakartaDay(now));
     const pos = await readSnapshot((db) => loadListedPo(db, query, categories, query.set));
-    const currencies = [...new Set(pos.map((po) => po.currency))];
-    const facts = termFacts(pos, today);
+    const facts = termFacts(pos, today).filter((fact) => isDueIn(fact, query.due_month));
+    const totals = query.due_month === undefined ? pos.map(poTotal) : facts.map(termTotal);
+    const currencies = [...new Set(totals.map((row) => row.currency))];
     const byStatus = (status: PurchasePaymentTermStatusDTO): TermFact[] => facts.filter((fact) => fact.status === status);
     return {
-        total_value: amountOf(pos.map((po) => ({ currency: po.currency, amount: po.supplier_payable_amount, amount_idr: po.supplier_payable_amount_idr })), currencies),
-        total_paid: amountOf(pos.map((po) => ({ currency: po.currency, amount: po.paid, amount_idr: po.paid_idr })), currencies),
-        outstanding: amountOf(pos.map((po) => ({ currency: po.currency, amount: po.remaining, amount_idr: po.remaining_idr })), currencies),
+        total_value: amountOf(totals.map((row) => ({ currency: row.currency, amount: row.value, amount_idr: row.value_idr })), currencies),
+        total_paid: amountOf(totals.map((row) => ({ currency: row.currency, amount: row.paid, amount_idr: row.paid_idr })), currencies),
+        outstanding: amountOf(totals.map((row) => ({ currency: row.currency, amount: row.value.sub(row.paid), amount_idr: row.value_idr.sub(row.paid_idr) })), currencies),
         due_today: termAmountOf(byStatus("DUE_TODAY"), currencies),
         upcoming: termAmountOf(byStatus("UPCOMING"), currencies),
         overdue: termAmountOf(byStatus("OVERDUE"), currencies),
@@ -277,6 +299,7 @@ export const listTerms = async (query: TermQuery, actor: Actor, now: Date = new 
         const listed = await loadListedPo(db, query, categories, query.set);
         const facts = termFacts(listed, today).filter((fact) => {
             if (query.status && fact.status !== query.status) return false;
+            if (!isDueIn(fact, query.due_month)) return false;
             if (query.invoice !== undefined && fact.due_date === null) return false;
             if ((query.due_from || query.due_to) && fact.due_date === null) return false;
             if (query.due_from && fact.due_date !== null && fact.due_date < query.due_from) return false;
@@ -346,10 +369,18 @@ interface PaymentRow {
     po_id: string;
 }
 
-/** BR22, BR23: active and cancelled payments of the filtered PO, newest paid day first, one page. */
+/** BR28: the `paid_on` range of one month `YYYY-MM`; empty without a month. */
+const paidMonthSql = (month: string | undefined): Prisma.Sql => {
+    if (month === undefined) return Prisma.empty;
+    const firstDay = `${month}-01`;
+    return Prisma.sql`AND paid_on >= ${firstDay}::date AND paid_on < ${firstDay}::date + INTERVAL '1 month'`;
+};
+
+/** BR22, BR23, BR28: active and cancelled payments of the filtered PO and paid month, newest paid day first, one page. */
 export const listPayments = async (query: PaymentQuery, actor: Actor): Promise<ResponsePurchasePaymentPaymentListDTO> => {
     const categories = scopedCategories(actor, query.category);
     const { skip, take } = GetPagination(query.page, query.take);
+    const inPaidMonth = paidMonthSql(query.paid_month);
     return readSnapshot(async (db) => {
         // The listed PO bind as ONE array parameter, never one parameter per PO (bind limit, S22).
         const pos = await loadListedPo(db, query, categories, query.set, false);
@@ -357,11 +388,11 @@ export const listPayments = async (query: PaymentQuery, actor: Actor): Promise<R
         const rows = await db.$queryRaw<PaymentRow[]>`
             SELECT slug, paid_on, amount, amount_idr, status::text AS status, note, cancel_note, created_at, po_id
             FROM purchase_order_payments
-            WHERE po_id = ANY(${poIds}::text[])
+            WHERE po_id = ANY(${poIds}::text[]) ${inPaidMonth}
             ORDER BY paid_on DESC, created_at DESC, slug ASC
             LIMIT ${take} OFFSET ${skip}`;
         const [{ total }] = await db.$queryRaw<[{ total: number }]>`
-            SELECT COUNT(*)::int AS total FROM purchase_order_payments WHERE po_id = ANY(${poIds}::text[])`;
+            SELECT COUNT(*)::int AS total FROM purchase_order_payments WHERE po_id = ANY(${poIds}::text[]) ${inPaidMonth}`;
         const poById = new Map(pos.map((po) => [po.id, po]));
         return {
             items: rows.map((row) => {
