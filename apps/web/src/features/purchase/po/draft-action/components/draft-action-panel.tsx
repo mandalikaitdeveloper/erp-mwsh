@@ -30,6 +30,8 @@ interface DraftActionPanelProps {
     onClose: () => void;
     /** The control that opened the panel. It gets the focus back when it is still on the screen (DS-A02). */
     opener?: HTMLElement | null;
+    /** The line under the title. Default: the draft, its supplier, and its currency. */
+    describe?: (po: ResponsePurchaseOrderDTO) => string;
     /** The form, given the loaded draft. Shown only for a `DRAFT` that the user may write. */
     children: (po: ResponsePurchaseOrderDTO) => ReactNode;
 }
@@ -38,12 +40,14 @@ function PanelBody({ children }: { children: ReactNode }) {
     return <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">{children}</div>;
 }
 
+const describeDraft = (po: ResponsePurchaseOrderDTO): string => `${formatPoNumberLabel(po)} · ${po.supplier.name} · ${po.currency}`;
+
 /**
  * The side panel of a draft action (draft-move-panel ui.md U2, States): the header, and the loading, read error, no-permission,
  * and not-`DRAFT` states. The caller mounts it to open it, so a form and its guard end with the panel (L511). The `:write` check
  * is UX only (FS01).
  */
-export function DraftActionPanel({ slug, title, icon: Icon, onClose, opener, children }: DraftActionPanelProps) {
+export function DraftActionPanel({ slug, title, icon: Icon, onClose, opener, describe = describeDraft, children }: DraftActionPanelProps) {
     const { has } = usePermissions();
     const { data: po, isError, isFetching, refetch } = usePurchaseOrderDetail(slug);
     const requestClose = useRef<(() => void) | null>(null);
@@ -92,7 +96,7 @@ export function DraftActionPanel({ slug, title, icon: Icon, onClose, opener, chi
                     <div className="min-w-0">
                         <SheetTitle className="text-base font-bold text-foreground">{title}</SheetTitle>
                         <SheetDescription className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                            {po ? `${formatPoNumberLabel(po)} · ${po.supplier.name} · ${po.currency}` : "Draft PO"}
+                            {po ? describe(po) : "Draft PO"}
                         </SheetDescription>
                     </div>
                 </SheetHeader>

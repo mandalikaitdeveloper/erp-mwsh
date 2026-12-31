@@ -340,9 +340,8 @@ describe("purchase PO draft action routes (PU2)", () => {
 
     it.each([
         ["split", "/(application)/purchase/po/$slug/split"],
-        ["merge", "/(application)/purchase/po/merge/"],
     ] as const)("the %s route is in the route tree with a page component", (name, id) => {
-        const route = { split: SplitRoute, merge: MergeRoute }[name];
+        const route = { split: SplitRoute }[name];
         const router = createRouter({ routeTree, context: {} as never });
         expect(router.routesById).toHaveProperty([id]);
         expect(typeof route.options.component).toBe("function");
@@ -350,15 +349,9 @@ describe("purchase PO draft action routes (PU2)", () => {
 
     it.each([
         ["split", SplitRoute],
-        ["merge", MergeRoute],
     ] as const)("the %s route needs a PO category read key; the page checks write (UX only, FS01)", (_name, route) => {
         expect(route.options.beforeLoad?.(routeContext(READ_ONLY) as never)).toBe(true);
         expectPermissionDenied(() => route.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never));
-    });
-
-    it("the merge route keeps 1 to 10 slugs of `drafts` and a `main` slug; a bad `drafts` is dropped", () => {
-        expect(validate(MergeRoute, { drafts: "dpo-1,dpo-2", main: "dpo-2" })).toEqual({ drafts: "dpo-1,dpo-2", main: "dpo-2" });
-        expect(validate(MergeRoute, { drafts: Array.from({ length: 11 }, (_, index) => `dpo-${index}`).join(",") })).not.toHaveProperty("drafts");
     });
 
     it("the split route defaults `kind` to `lines` and keeps `priority`", () => {
@@ -389,6 +382,12 @@ describe("purchase PO addresses of the removed draft pages", () => {
     it.each([{}, { lines: "poi-a,poi-b" }])("/purchase/po/$slug/supplier with the search %j opens the detail without a search", (search) => {
         const options = redirectOf(() => SupplierChangeRoute.options.beforeLoad?.({ params: { slug: "dpo-7" }, search } as never));
         expect(options).toMatchObject({ to: "/purchase/po/$slug", params: { slug: "dpo-7" }, replace: true });
+        expect(options).not.toHaveProperty("search");
+    });
+
+    it.each([{}, { drafts: "dpo-1,dpo-2", main: "dpo-2" }])("/purchase/po/merge with the search %j opens the list without a search", (search) => {
+        const options = redirectOf(() => MergeRoute.options.beforeLoad?.({ search } as never));
+        expect(options).toMatchObject({ to: "/purchase/po", replace: true });
         expect(options).not.toHaveProperty("search");
     });
 });
