@@ -29,10 +29,10 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-31 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:claude-opus-5-6
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
