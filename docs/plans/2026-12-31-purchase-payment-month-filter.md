@@ -101,10 +101,10 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 - Team mode: `team`
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
 - QA report: `docs/qa/2026-12-31-purchase-payment-month-filter.md`
-- Contract SHA: `PENDING`
+- Contract SHA: `8e2abf872`
 - Fork SHA (track worktrees start here): `n/a — no track worktree`
 - Base commit: `a18225ca5`
-- Environment per track: `PENDING`
+- Environment per track: one worktree; development database `flamboyan_paymonth_dev`, test database `flamboyan_paymonth_test` (localhost:5432), test `REDIS_DB` 12, API port 3271, Vite port 3272
 
 ## Ledger
 
@@ -116,3 +116,6 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | review-PLAN | 1 | codex:gpt-6.1-sol | 967abef32 | `codex exec -s read-only` | REVISE, 0 high, 2 medium | [r1](../reviews/2026-12-31-purchase-payment-month-filter-plan-r1.md) |
 | self-review ARC | T4 | claude:claude-opus-5-6 | 967abef32 | `feature-plan` checklist | 0 | Every AC37–AC45 and BR25–BR29 maps to T6 or T9; one owner per path |
 | review-PLAN | 2 | codex:gpt-6.1-sol | b7437f8f5 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r2](../reviews/2026-12-31-purchase-payment-month-filter-plan-r2.md) |
+| task | T18 | claude:claude-opus-5-6 | 42fde57c6 → 5e782e49f | start bundle | 0 | User approved design, plan, and mode 1 on 2026-12-31 |
+| verify | baseline | claude:claude-opus-5-6 | 5e782e49f | payment tests of shared, API, web | 0 | 19 shared, 107 API, 33 logic, 74 UI |
+| task | T3 | claude:claude-opus-5-6 | 5e782e49f → 8e2abf872 | shared payment tests, shared gate, API and web typecheck | 0 | RED 1 failure; GREEN 21 tests; gate 3,637 tests |
