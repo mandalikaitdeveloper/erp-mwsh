@@ -1,6 +1,6 @@
 # Purchase — Draft PO move panel
 
-Status: planned (design 2026-12-31). Tier: Full. Files: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md). No `data.md`: no model changes ([flow.md](flow.md#data-effects)).
+Status: Implemented on `feature/po-change-supplier-sheet` ([plan](../../../plans/2026-12-31-draft-move-panel.md)), QA pending. Tier: Full. Files: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md). No `data.md`: no model changes ([flow.md](flow.md#data-effects)).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Source: user request 2026-12-31 with a screenshot of the page "Ganti Supplier".
@@ -57,8 +57,8 @@ Service paths are under `apps/api/src/modules/application/purchase/po/`. Web pat
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchase staff | Ubah Supplier, Gabung Draft | `purchase:po:<category>:write`; a supplier of another category needs its `:write` too (PU2 BR6) | PO category | planned |
-| Purchase staff | Detail | `purchase:po:<category>:read` | PO category | planned |
+| Purchase staff | Ubah Supplier, Gabung Draft | `purchase:po:<category>:write`; a supplier of another category needs its `:write` too (PU2 BR6) | PO category | implemented |
+| Purchase staff | Detail | `purchase:po:<category>:read` | PO category | implemented |
 
 ## Scope
 
@@ -75,21 +75,21 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The row menu "Pilih aksi" of a `DRAFT` PO holds "Detail", "Ubah Supplier", and "Gabung Draft", in this order. | user 2026-12-31 | UI | planned |
-| BR2 | A row menu shows only the actions the user can run on that PO. When only "Detail" remains, the row keeps the direct detail link. | DS-G04; S05 | UI | planned |
-| BR3 | "Ubah Supplier" and "Gabung Draft" open a side panel over the current screen, from the table and from the PO detail. | user 2026-12-31 | UI | planned |
-| BR4 | One save of "Ubah Supplier" moves one or more lines to one destination draft. Each line has a move quantity above 0 and at most its ordered quantity. The rest stays in the origin draft. | user 2026-12-31 | service + UI | planned |
-| BR5 | The supplier of the moved lines is the current supplier or another supplier that PU2 BR3 allows. | user 2026-12-31 | service + UI | planned |
-| BR6 | The destination is a new draft or an existing compatible draft of the chosen supplier (PU2 BR2, BR7, BR22). This also holds for the current supplier. | user 2026-12-31 | service + UI | planned |
-| BR7 | With the current supplier, a quantity must stay in the origin draft. A move of every full line is refused. | user 2026-12-31 (start bundle); a merge does the rest (PU2 BR7) | service + UI | planned |
-| BR8 | With another supplier, a move of every full line changes the supplier of the whole draft. The draft keeps its slug (PU2 BR1). | PU2 BR1 | service | planned |
-| BR9 | The panel warns when an item on the destination draft is under the MOQ of the chosen supplier. The warning shows the quantity and the MOQ in the item unit. It never refuses the save. | user 2026-12-31; recommendation BR10 | service + UI | planned |
-| BR10 | With the current supplier, a moved line keeps its price. With another supplier, the price follows PU2 BR3. A line that joins a line of the destination takes the price of that line (PU2 BR24). | PU2 BR3, BR10, BR24 | service | planned |
-| BR11 | The change note is required with another supplier (PU2 BR21) and optional with the current supplier (PU2 BR15). | PU2 BR15, BR21 | service + form | planned |
-| BR12 | The total per WO is the same before and after a move (PU2 BR12). A divided line keeps the WO, the sign-off, and the Priority on each part. | PU2 BR12, BR14 | service | planned |
-| BR13 | An item of an old Work Order line without a Recommendation allocation cannot be in two drafts that are not `MANUAL` (PU2 BR19). The refusal names the item. | PU2 BR19 | service | planned |
-| BR14 | "Gabung Draft" from a row or a detail uses that PO as the main draft. "Gabungkan (n)" of the selection toolbar opens the same panel with the selected drafts. The merge rules do not change (PU2 BR7–BR9). | user 2026-12-31 | UI | planned |
-| BR15 | The PO detail menu holds "Ubah Supplier" in place of "Ganti Supplier" and "Pisah Draft". | user 2026-12-31 | UI | planned |
+| BR1 | The row menu "Pilih aksi" of a `DRAFT` PO holds "Detail", "Ubah Supplier", and "Gabung Draft", in this order. | user 2026-12-31 | UI | implemented |
+| BR2 | A row menu shows only the actions the user can run on that PO. When only "Detail" remains, the row keeps the direct detail link. | DS-G04; S05 | UI | implemented |
+| BR3 | "Ubah Supplier" and "Gabung Draft" open a side panel over the current screen, from the table and from the PO detail. | user 2026-12-31 | UI | implemented |
+| BR4 | One save of "Ubah Supplier" moves one or more lines to one destination draft. Each line has a move quantity above 0 and at most its ordered quantity. The rest stays in the origin draft. | user 2026-12-31 | service + UI | implemented |
+| BR5 | The supplier of the moved lines is the current supplier or another supplier that PU2 BR3 allows. | user 2026-12-31 | service + UI | implemented |
+| BR6 | The destination is a new draft or an existing compatible draft of the chosen supplier (PU2 BR2, BR7, BR22). This also holds for the current supplier. | user 2026-12-31 | service + UI | implemented |
+| BR7 | With the current supplier, a quantity must stay in the origin draft. A move of every full line is refused. | user 2026-12-31 (start bundle); a merge does the rest (PU2 BR7) | service + UI | implemented |
+| BR8 | With another supplier, a move of every full line changes the supplier of the whole draft. The draft keeps its slug (PU2 BR1). | PU2 BR1 | service | implemented |
+| BR9 | The panel warns when an item on the destination draft is under the MOQ of the chosen supplier. The warning shows the quantity and the MOQ in the item unit. It never refuses the save. | user 2026-12-31; recommendation BR10 | service + UI | implemented |
+| BR10 | With the current supplier, a moved line keeps its price. With another supplier, the price follows PU2 BR3. A line that joins a line of the destination takes the price of that line (PU2 BR24). | PU2 BR3, BR10, BR24 | service | implemented |
+| BR11 | The change note is required with another supplier (PU2 BR21) and optional with the current supplier (PU2 BR15). | PU2 BR15, BR21 | service + form | implemented |
+| BR12 | The total per WO is the same before and after a move (PU2 BR12). A divided line keeps the WO, the sign-off, and the Priority on each part. | PU2 BR12, BR14 | service | implemented |
+| BR13 | An item of an old Work Order line without a Recommendation allocation cannot be in two drafts that are not `MANUAL` (PU2 BR19). The refusal names the item. | PU2 BR19 | service | implemented |
+| BR14 | "Gabung Draft" from a row or a detail uses that PO as the main draft. "Gabungkan (n)" of the selection toolbar opens the same panel with the selected drafts. The merge rules do not change (PU2 BR7–BR9). | user 2026-12-31 | UI | implemented |
+| BR15 | The PO detail menu holds "Ubah Supplier" in place of "Ganti Supplier" and "Pisah Draft". | user 2026-12-31 | UI | implemented |
 
 ## Acceptance criteria
 
@@ -124,13 +124,13 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR15.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Raise a WO total | A request moves more than the line quantity | 422; nothing changes; the WO total stays | BR4, BR12, S10 | service test | planned |
-| AB2 | Forged values | The client sends a price, a total, a sign-off id, or a Priority | 400 by the strict schema; the server computes the values | BR10, BR12, S10 | route test | planned |
-| AB3 | Cross-category move | A buyer with LOCAL keys moves a quantity to an IMPORT supplier | 403; nothing changes | PU2 BR6, S05 | route test | planned |
-| AB4 | Cross-scope destination | A request names a destination draft of a category without the key | 404; nothing changes | BR6, S05, S09 | route test | planned |
-| AB5 | Double submit | The same save twice, or in parallel | One move; the replay returns the first result | PU2 BR18, S11 | race test | planned |
-| AB6 | Parallel moves | Two buyers each move 5,000 of one 7,000 line at the same time | One success; the other gets 409 for the stale version | PU2 BR17, D12, D14 | race test | planned |
-| AB7 | Hidden supplier change | A request changes the supplier without a note | 400; with a note, the approver sees "Supplier diubah" for a divided line too | BR11, PU2 BR21 | service test | planned |
+| AB1 | Raise a WO total | A request moves more than the line quantity | 422; nothing changes; the WO total stays | BR4, BR12, S10 | service test | implemented |
+| AB2 | Forged values | The client sends a price, a total, a sign-off id, or a Priority | 400 by the strict schema; the server computes the values | BR10, BR12, S10 | route test | implemented |
+| AB3 | Cross-category move | A buyer with LOCAL keys moves a quantity to an IMPORT supplier | 403; nothing changes | PU2 BR6, S05 | route test | implemented |
+| AB4 | Cross-scope destination | A request names a destination draft of a category without the key | 404; nothing changes | BR6, S05, S09 | route test | implemented |
+| AB5 | Double submit | The same save twice, or in parallel | One move; the replay returns the first result | PU2 BR18, S11 | race test | implemented |
+| AB6 | Parallel moves | Two buyers each move 5,000 of one 7,000 line at the same time | One success; the other gets 409 for the stale version | PU2 BR17, D12, D14 | race test | implemented |
+| AB7 | Hidden supplier change | A request changes the supplier without a note | 400; with a note, the approver sees "Supplier diubah" for a divided line too | BR11, PU2 BR21 | service test | implemented |
 
 ## Coverage
 

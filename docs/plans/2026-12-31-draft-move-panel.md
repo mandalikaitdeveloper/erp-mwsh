@@ -175,6 +175,12 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | merge staging | – | claude:claude-opus-5-6 | `2b5bfb08f` → `7d702bcf1` | web tests of `purchase`; web typecheck; `lessons.ts check` | 0, 0, 0 | 4310 pass, 6 skipped. One conflict in `docs/lessons/README.md`: staging also has an L699, so the lesson of this branch is now L702 |
 | security fe | T20 | claude:claude-opus-5-6 | `4fbbdc674` | `frontend-security-review`; `check:security` on the merge base | 0 | 0 findings. `docs/reviews/2026-12-31-draft-move-panel-fe-security.md` |
 | self-review FE | T20 | claude:claude-opus-5-6 | `4fbbdc674` | web tests of `purchase`; web typecheck; `check:conventions`; `check:arch` | 0, 0, 0, 0 | 3 warnings that predate the change; arch 13 pass. Every Elements row and permission matrix cell of `ui.md` was checked on the running app with three accounts (write, read only, LOCAL write only) |
+| review fe r1 | T20 | codex:gpt-6-luna | `d401e3b76` | `codex exec -s read-only`, 6 slices | 0 | REVISE, 1 medium (F1, BR4). The first tries were BLOCKED because the reviewer did not finish its reads; L703. `docs/reviews/2026-12-31-draft-move-panel-fe-code-r1.md` |
+| fix F1 | T20 | claude:claude-opus-5-6 | `9af769c6e` | `supplier-change-form.schema.test.ts` RED then green; web tests of `purchase/po`; web typecheck | 0, 0, 0 | 3047 pass, 6 skipped. L704 |
+| review fe r2 | T20 | codex:gpt-6-luna | `9af769c6e` | `codex exec -s read-only`, fix-only | 0 | APPROVED, 0 findings. `docs/reviews/2026-12-31-draft-move-panel-fe-code-r2.md` |
+| hand-off FE | T20 | claude:claude-opus-5-6 | `9af769c6e` | – | – | Track fe closed; next ARC (Kujangga, same holder; Full execution approved) |
+| docs | T21 | claude:claude-opus-5-6 | this commit | `postman:validate`; `check:workflow` | 0, 0 | Module docs `implemented`, PRD row `qa` with Next QA, DS-F04 deviation row, vocabulary row "Ubah Supplier", Postman body with `lines[]` |
+| hand-off ARC | T22 | claude:claude-opus-5-6 | this commit | – | – | Records done; next QA (Kujangga, same holder) |
 
 Removed tests of T15 (`supplier-change-page.test.tsx` → `move-panel.test.tsx`):
 

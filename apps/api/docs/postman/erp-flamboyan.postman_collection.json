@@ -75,6 +75,11 @@
       "type": "string"
     },
     {
+      "key": "purchase_po_line_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "purchase_payment_term_slug",
       "value": "",
       "type": "string"
@@ -23960,10 +23965,10 @@
                         "preview"
                       ]
                     },
-                    "description": "BR1, BR2, BR3: the result of a supplier change without a write. line_slugs null = the whole draft; a part of the lines may add target { kind: NEW } or { kind: EXISTING, slug, expected_version }. Response 200: drafts[], lines[], targets[], blockers[], warnings[]. 400 strict body or the same supplier, 403 no :write of the PO category or of the new supplier category, 404 unknown draft, supplier, or target (a target of a category without :write counts as unknown), 409 stale version.",
+                    "description": "The result of a supplier change or a move without a write. lines[] = the lines with the quantity to move (1-100, draft-move-panel BR4); the current supplier is valid with lines. line_slugs = the older form without quantities, null = the whole draft; never both. A move may add target { kind: NEW } or { kind: EXISTING, slug, expected_version }. Response 200: drafts[], lines[], targets[], blockers[], warnings[]. 400 strict body, a quantity of 0 or less, or the same supplier with line_slugs (more than the line quantity is the blocker QUANTITY_MISMATCH in blockers[]), 403 no :write of the PO category or of the new supplier category, 404 unknown draft, supplier, or target (a target of a category without :write counts as unknown), 409 stale version.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"line_slugs\": null\n}",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"lines\": [{ \"line_slug\": \"{{purchase_po_line_slug}}\", \"quantity\": 1 }],\n  \"target\": { \"kind\": \"NEW\" }\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -24003,10 +24008,10 @@
                         "supplier-change"
                       ]
                     },
-                    "description": "BR1, BR2, BR21: change the supplier of the whole draft (line_slugs null) or move lines to a new or an existing draft of the new supplier. note (1-500 characters) is required and becomes the SUPPLIER_CHANGED history reason. Response 200: origin { slug, version, line_count }, target { slug, version, created } or null, replayed. Errors: 400, 403, 404, 409 (STALE_PURCHASE_ORDER_VERSION, IDEMPOTENCY_CONFLICT, RECOMMENDATION_ALLOCATION_LOCKED, STALE_RM_WORK_ORDER), 422 PO_ACTION_BLOCKED or the PO date field error.",
+                    "description": "Move lines with a quantity (lines[]) to a new or an existing draft of the same or another supplier, or change the supplier of the whole draft (every line in full with another supplier, or line_slugs null). note (1-500 characters) is required with another supplier and becomes the history reason; with the current supplier it may be empty. Response 200: origin { slug, version, line_count }, target { slug, version, created } or null, replayed. Errors: 400, 403, 404, 409 (STALE_PURCHASE_ORDER_VERSION, IDEMPOTENCY_CONFLICT, RECOMMENDATION_ALLOCATION_LOCKED, STALE_RM_WORK_ORDER), 422 PO_ACTION_BLOCKED or the PO date field error.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"line_slugs\": null,\n  \"note\": \"Harga lebih murah\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"lines\": [{ \"line_slug\": \"{{purchase_po_line_slug}}\", \"quantity\": 1 }],\n  \"target\": { \"kind\": \"NEW\" },\n  \"note\": \"Harga lebih murah\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                       "options": {
                         "raw": {
                           "language": "json"

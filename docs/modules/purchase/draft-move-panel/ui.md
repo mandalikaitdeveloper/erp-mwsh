@@ -3,7 +3,7 @@
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/`. Routes:
 `apps/web/src/app/(application)/purchase/po/`. QA report (black box per AC): `docs/qa/2026-12-31-purchase-draft-move-panel.md`.
 
-Status of every item in this file: `planned` ([plan](../../../plans/2026-12-31-draft-move-panel.md)), unless a row says another status.
+Status of every item in this file: `implemented` on `feature/po-change-supplier-sheet` ([plan](../../../plans/2026-12-31-draft-move-panel.md)), unless a row says another status.
 Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Flow: [flow.md](flow.md).
 The base screens are PU2 ([draft-flexibility ui.md](../draft-flexibility/ui.md)). This file lists only what changes.
 
@@ -57,11 +57,11 @@ opens the detail of the main draft.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` (existing) | Row menu "Pilih aksi"; both panels; "Gabungkan (n)" opens the panel | `purchase:po:<category>:read` | Ubah Supplier, Gabung Draft (`:write`) | planned |
-| `/purchase/po/$slug` (existing) | Menu "Lainnya" and the item row button open the panels | `purchase:po:<category>:read` | Ubah Supplier, Gabung Draft (`:write`) | planned |
-| `/purchase/po/$slug/split` (existing) | "Pisah Priority" only. Any other `kind` redirects to `/purchase/po/$slug` | `purchase:po:<category>:read` | Pisahkan (`:write`) | planned |
-| `/purchase/po/$slug/supplier` | Old address: redirects to `/purchase/po/$slug` | as the target | none | planned (page removed) |
-| `/purchase/po/merge` | Old address: redirects to `/purchase/po` | as the target | none | planned (page removed) |
+| `/purchase/po` (existing) | Row menu "Pilih aksi"; both panels; "Gabungkan (n)" opens the panel | `purchase:po:<category>:read` | Ubah Supplier, Gabung Draft (`:write`) | implemented |
+| `/purchase/po/$slug` (existing) | Menu "Lainnya" and the item row button open the panels | `purchase:po:<category>:read` | Ubah Supplier, Gabung Draft (`:write`) | implemented |
+| `/purchase/po/$slug/split` (existing) | "Pisah Priority" only. Any other `kind` redirects to `/purchase/po/$slug` | `purchase:po:<category>:read` | Pisahkan (`:write`) | implemented |
+| `/purchase/po/$slug/supplier` | Old address: redirects to `/purchase/po/$slug` | as the target | none | implemented (page removed) |
+| `/purchase/po/merge` | Old address: redirects to `/purchase/po` | as the target | none | implemented (page removed) |
 
 ## Elements
 
@@ -194,8 +194,8 @@ No new list screen. `/purchase/po` keeps mode infinite.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Ubah Supplier | `expected_version`, `supplier_slug`, `lines[]` (`line_slug`, `quantity`), `target`, `note`, `idempotency_key` | 400 → field; 403, 404, 409 → panel `Alert` (stale version with "Muat Ulang"); 422 `PO_ACTION_BLOCKED` → blocker strip; other 422 → panel `Alert` | planned |
-| Gabung Draft | as PU2 | as PU2 | planned (container only) |
+| Ubah Supplier | `expected_version`, `supplier_slug`, `lines[]` (`line_slug`, `quantity`), `target`, `note`, `idempotency_key` | 400 → field; 403, 404, 409 → panel `Alert` (stale version with "Muat Ulang"); 422 `PO_ACTION_BLOCKED` → blocker strip; other 422 → panel `Alert` | implemented |
+| Gabung Draft | as PU2 | as PU2 | implemented (container only) |
 
 ## States
 

@@ -1,6 +1,6 @@
 # Purchase — Draft PO move panel — Flows
 
-Status of every item: `planned` ([plan](../../../plans/2026-12-31-draft-move-panel.md)). Rules: [README](README.md). Endpoints: [api.md](api.md).
+Status of every item: `implemented` on `feature/po-change-supplier-sheet` ([plan](../../../plans/2026-12-31-draft-move-panel.md)). Rules: [README](README.md). Endpoints: [api.md](api.md).
 Screens: [ui.md](ui.md). The lock order, the idempotency, and the failure paths are PU2
 ([draft-flexibility flow.md](../draft-flexibility/flow.md)). No status and no transition is new: each action starts and ends on `DRAFT`.
 
@@ -116,4 +116,4 @@ A move with the current supplier sets no flag.
 
 | Name | Status |
 |---|---|
-| none; the read of `item_suppliers.min_buy` is a direct Prisma read of the purchase service, as the price read | planned |
+| none; the read of `item_suppliers.min_buy` is a direct Prisma read of the purchase service, as the price read | implemented |

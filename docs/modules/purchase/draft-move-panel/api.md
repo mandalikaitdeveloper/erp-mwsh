@@ -1,7 +1,7 @@
 # Purchase — Draft PO move panel — API
 
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/purchase/po/`) and the route files.
-Base path: `/api/app/purchase/po`. Status of every row: `planned` ([plan](../../../plans/2026-12-31-draft-move-panel.md)), unless a row says another status.
+Base path: `/api/app/purchase/po`. Status of every row: `implemented` on `feature/po-change-supplier-sheet` ([plan](../../../plans/2026-12-31-draft-move-panel.md)), unless a row says another status.
 The base contract is PU2 ([draft-flexibility api.md](../draft-flexibility/api.md)). This file lists only the delta.
 
 ## Endpoints
@@ -11,8 +11,8 @@ No route is added or removed. Permissions, status codes, and response shapes sta
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | GET | `/:slug/supplier-options?line_slugs` | none; the panel adds the current supplier from the PO detail | existing | 200 | existing | implemented |
-| POST | `/:slug/supplier-change/preview` | accepts `lines[]`, the current supplier, and a part of a quantity; new causes | existing | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/:slug/supplier-change` | the same, and an empty `note` with the current supplier | existing | 200 | 400, 401, 403, 404, 409, 422 | planned |
+| POST | `/:slug/supplier-change/preview` | accepts `lines[]`, the current supplier, and a part of a quantity; new causes | existing | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| POST | `/:slug/supplier-change` | the same, and an empty `note` with the current supplier | existing | 200 | 400, 401, 403, 404, 409, 422 | implemented |
 | POST | `/merge/preview`, `/merge` | none; the consumer is the panel | existing | 200 | existing | implemented |
 | POST | `/:slug/split/preview`, `/:slug/split` | none; the web sends only `kind = PRIORITY` ([Compatibility](#compatibility-h06)) | existing | 200 | existing | implemented |
 
@@ -33,10 +33,10 @@ The request stays `.strict()`: a price, a total, a sign-off id, or a Priority an
 
 | Supplier | Lines | Target | Result | History | Status |
 |---|---|---|---|---|---|
-| another | every line, full quantity | – | whole-draft change, `target` = `null` in the answer (BR8) | `SUPPLIER_CHANGED` | planned |
-| another | any other set | new or existing | move (BR4) | `SUPPLIER_CHANGED` on both drafts | planned |
-| current | every line, full quantity | new or existing | 422 `PO_ACTION_BLOCKED` with `NOTHING_LEFT_IN_ORIGIN` (BR7) | – | planned |
-| current | any other set | new or existing | move (BR4) | `DRAFT_SPLIT` on both drafts | planned |
+| another | every line, full quantity | – | whole-draft change, `target` = `null` in the answer (BR8) | `SUPPLIER_CHANGED` | implemented |
+| another | any other set | new or existing | move (BR4) | `SUPPLIER_CHANGED` on both drafts | implemented |
+| current | every line, full quantity | new or existing | 422 `PO_ACTION_BLOCKED` with `NOTHING_LEFT_IN_ORIGIN` (BR7) | – | implemented |
+| current | any other set | new or existing | move (BR4) | `DRAFT_SPLIT` on both drafts | implemented |
 
 ## Response notes
 
