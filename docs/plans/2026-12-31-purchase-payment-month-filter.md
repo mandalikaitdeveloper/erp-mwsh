@@ -1,0 +1,109 @@
+# Plan: Purchase Payment month filter
+
+Date: 2026-12-31 · Branch: `feature/purchase-payment-month-filter` (flow §2.0) · Tier: Full
+Modules: [purchase/payment](../modules/purchase/payment/README.md) (BR25–BR29, AC37–AC45)
+
+## Change brief
+
+The cards and lists of `/purchase/payment` read every open PO, so the page always shows all transactions. This change adds one
+month filter ([ui.md](../modules/purchase/payment/ui.md), [api.md](../modules/purchase/payment/api.md)).
+The due month filters the cards and the tabs `Termin` and `Monitoring Invoice`. The paid month filters `Riwayat Pembayaran`.
+The default stays all months.
+
+- Tier Full: the `@erp/shared` query contract changes and both apps use it (flow §2).
+- No Prisma change. Inspected: `PurchaseOrderPaymentTerm.due_date` and `PurchaseOrderPayment.paid_on` are `@db.Date` columns.
+- No permission, response, route, or menu change. The category scope stays first (BR17).
+- Non-goals: a month on `/suppliers`, a change to the forecast month, a PO date filter, and the correction of one PO with an unusual value.
+
+Codebase findings for the plan:
+- The three query schemas have one backend reader (`payment.service.ts`) and one web caller chain
+  (`payment-search.ts` → `payment-page.tsx` → `use.payment.ts` → `payment.queries.ts` → `payment.service.ts`).
+  The new fields are optional, so no caller breaks at the lock.
+- `payment.queries.ts` derives its types and keys from the shared DTOs. A new filter enters the query key with no edit.
+- `MonthPicker` (`apps/web/src/components/ui/form/month-picker.tsx`) has no clear control. The chip clears the month, so the
+  shared component does not change.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → FE → ARC (records) → QA. One session of one holder runs every position (roster `Inline`).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Kujangga | T1 | Ready 2026-12-31; SA hand-off note in the README | ARC |
+| ARC | Kujangga | T2–T5, T12, T13 | Start bundle approved; contract commit with `packages/shared` gate green; records committed | BE, FE; after T13 QA |
+| BE | Kujangga | T6–T8 | Affected tests and API type check green; security evidence | FE |
+| FE | Kujangga | T9–T11 | Affected tests and web type check green; security evidence | ARC (records) |
+| QA | Kujangga | T14–T17 | CODE branch review `APPROVED`, QA report PASS | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | docs | `docs/modules/purchase/payment/{README,ui}.md` | `feature-discovery`, `feature-design` | – | Ready line and SA hand-off note exist | – |
+| T2 | docs | ARC | docs | `docs/modules/purchase/payment/api.md`, `docs/plans/2026-12-31-purchase-payment-month-filter.md`, `docs/prd/README.md` | `feature-design`, `feature-plan` | H06 | DESIGN and PLAN reviews `APPROVED`; start bundle approved; approval commit | T1 |
+| T3 | contract | ARC | shared contract | `packages/shared/src/purchase/payment/payment.schema.ts`, `payment.schema.test.ts` | `backend-endpoint`, `backend-testing` | H02, H06 | `bun test packages/shared/src/purchase/payment` (fails first: `due_month`, `paid_month`, bad month, year out of range, strict on the other reads); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T2 |
+| T4 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` | T3 |
+| T5 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in Execution Context | T4 |
+| T6 | be | BE | endpoint | `apps/api/src/modules/application/purchase/payment/payment.service.ts`, `apps/api/src/test/purchase/payment/{payment.service,payment.routes}.test.ts` | `backend-endpoint`, `backend-testing` | S05, S10, D04, D09, D10, T01 | `bun run --cwd apps/api test src/test/purchase/payment` (AC37–AC41, AC43 fail first; see N1, N2); `bun run --cwd apps/api typecheck` | T5 |
+| T7 | be | BE | self-review | – | `backend-security-review` | – | `docs/reviews/2026-12-31-purchase-payment-month-filter-be-security.md`; ledger row `self-review BE` | T6 |
+| T8 | be | BE | hand-off | – | none (hand-off) | – | CODE be review `APPROVED`; commit named in the ledger | T7 |
+| T9 | fe | FE | route, ui | `apps/web/src/features/purchase/payment/payment-search.ts`, `components/payment-filters.tsx`, `components/payment-page.tsx`, `apps/web/src/test/purchase/payment/{payment-search.test.ts,payment-filters.test.tsx,payment-page.test.tsx}` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-testing` | FD04, FT02, DS-G01, DS-W01 | `bun run --cwd apps/web test:logic src/test/purchase/payment` and `test:ui src/test/purchase/payment` (AC39–AC42, AC44, AC45 fail first; see N3, N4); `bun run --cwd apps/web typecheck`; visual: the page at 390 and 1440 px | T8 |
+| T10 | fe | FE | self-review | – | `frontend-security-review` | – | `docs/reviews/2026-12-31-purchase-payment-month-filter-fe-security.md`; every new `Elements` row checked; ledger row `self-review FE` | T9 |
+| T11 | fe | FE | hand-off | – | none (hand-off) | – | CODE fe review `APPROVED`; commit named in the ledger | T10 |
+| T12 | docs | ARC | docs | `docs/modules/purchase/payment/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Items `implemented`; `bun run --cwd apps/api postman:validate`; PRD row `qa` | T8, T11 |
+| T13 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit named in the ledger | T12 |
+| T14 | qa | QA | black box | `docs/qa/2026-12-31-purchase-payment-month-filter.md` | `backend-testing`, `frontend-testing` | – | One case per AC37–AC45 on the local production copy; every row PASS | T13 |
+| T15 | qa | QA | white box | `docs/qa/2026-12-31-purchase-payment-month-filter.md` | `backend-code-review`, `frontend-code-review` | – | One row per BR25–BR29; CODE branch review `APPROVED` | T13 |
+| T16 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | `backend-verify`, `frontend-verify`; ledger row `self-review QA`; QA final review `APPROVED` | T14, T15 |
+| T17 | qa | QA | hand-off | – | none (hand-off) | – | QA sign-off, `branch-finish`, draft PR into `staging`, end stop | T16 |
+
+Notes:
+- N1: `getSummary` sums PO columns today (`payment.service.ts` → `getSummary`). T6 sums the term facts of the month only when
+  `due_month` is set. Without it, the PO sums stay, because a PO without terms has PO amounts only (BR5, BR27).
+- N2: `listPayments` runs two raw statements. T6 adds the same `paid_on` range to both through one `Prisma.sql` fragment (D04),
+  so `total` and the rows agree. The range uses the first and last day of the month.
+- N3: `due_month` stays between `Termin` and `Monitoring Invoice` and drops on the other tabs. A month in the URL wins over a due
+  range. A month choice patches `due_from` and `due_to` to `undefined` (BR29).
+- N4: The month is not part of the filter draft or the `Filter (n)` count. It has its own chip. It joins the `applied` key of
+  `payment-filters.tsx`, so a month choice discards an open draft (AC44).
+
+## Ownership
+
+One session writes one track at a time on `feature/purchase-payment-month-filter`. No track runs in parallel.
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (Kujangga) | `<branch>` | `packages/shared/src/purchase/payment/` | `apps/` |
+| be | BE (Kujangga) | `<branch>` | `apps/api/src/modules/application/purchase/payment/`, `apps/api/src/test/purchase/payment/` | `apps/web/`, `packages/` |
+| fe | FE (Kujangga) | `<branch>` | `apps/web/src/features/purchase/payment/`, `apps/web/src/test/purchase/payment/` | `apps/api/`, `packages/` |
+| docs | ARC (Kujangga) | `<branch>` | `docs/modules/purchase/payment/`, `docs/prd/README.md`, the Postman collection, this plan | `apps/*/src/`, `packages/` |
+| qa | QA (Kujangga) | `<branch>` | `docs/qa/2026-12-31-purchase-payment-month-filter.md`, `docs/reviews/`, the ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:claude-opus-5-6`
+- Doc reviewer: `codex:gpt-6.1-sol` (effort high)
+- Main executor (contract): `claude:claude-opus-5-6` (this session; user 2026-12-31)
+- Parallel executors: `be = claude:claude-opus-5-6; fe = claude:claude-opus-5-6` (this session, one after the other; user 2026-12-31)
+- Per-position fields: `SA executor = this session; Contract executor = this session; be run shape = inline; fe run shape = inline; Code reviewer (branch) = codex:gpt-6.1-sol; QA final reviewer = codex:gpt-6.1-sol`
+- Code reviewer: `codex:gpt-6.1-sol` (effort high)
+- Review cap: `5`
+- Finish: `push + draft PR + CI check`
+- GitHub tracking: `no`
+- Team mode: `team`
+- Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
+- QA report: `docs/qa/2026-12-31-purchase-payment-month-filter.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `n/a — no track worktree`
+- Base commit: `a18225ca5`
+- Environment per track: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-6 | a18225ca5 → 42243c806 | `feature-design` step 6 part A | 0 | README → Ready, SA hand-off note |
+| review-DESIGN | 1 | codex:gpt-6.1-sol | 42243c806 | `codex exec -s read-only` | REVISE, 0 high, 2 medium | [r1](../reviews/2026-12-31-purchase-payment-month-filter-design-r1.md) |
