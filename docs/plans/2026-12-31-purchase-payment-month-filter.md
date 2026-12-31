@@ -86,7 +86,7 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user, 2026-12-31)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-6`
