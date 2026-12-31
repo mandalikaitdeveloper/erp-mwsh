@@ -140,3 +140,4 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | history rewrite | - | claude:claude-opus-5-6 | - | rewrite of the branch commits, user approval 2026-12-31 | 0 | real figures removed from two records; no change under `apps/`, `packages/`, or `scripts/`; commit ids in the records follow the new history |
 | hand-off QA | T17 | Kujangga | - | end stop | 0 | QA sign-off given in the QA report |
 | merge | staging | claude:claude-opus-5-6 | 778055883 | `git merge origin/staging` (252141ed2) | 0 | one conflict, `docs/lessons/README.md`: both sides added L698; the MonthPicker lesson is now L701 |
+| review-CODE branch | 2 | codex:gpt-6.1-sol | 537763254 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium, 1 low | [r2](../reviews/2026-12-31-purchase-payment-month-filter-code-branch-r2.md); delta after the merges of `staging` and the stock opname fix; F1 accepted: L698 in the record of the stock opname plan is now L701 |
