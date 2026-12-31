@@ -208,6 +208,36 @@ export const planDivide = (line: PlanLine, ratio: LineRatio | null, partQtys: re
     return parts;
 };
 
+export type PartMovePlan = {
+    /** What stays on the origin line. */
+    keep: DividePartPlan;
+    /** What leaves it. */
+    moved: DividePartPlan;
+    /** The join into the destination line with the same item and unit; null when the part becomes a new line. */
+    twin: { lineId: string; join: JoinPlan; newPieces: DividePiece[] } | null;
+};
+
+/**
+ * draft-move-panel flow.md → Writes of one line: a part of a line leaves for another draft. The origin keeps the allocated quantity
+ * first (BR14). With a twin the part joins it by the rules of `planJoin` (BR24). The allocation row of the origin stays on the
+ * origin line, so the twin takes the piece as a quantity on its own row, or as a new row (`newPieces`).
+ */
+export const planPartMove = (line: PlanLine, ratio: LineRatio | null, movedQty: Prisma.Decimal, twin: PlanLine | null): PartMovePlan => {
+    const [keep, moved] = planDivide(line, ratio, [line.ordered_qty.minus(movedQty), movedQty]) as [DividePartPlan, DividePartPlan];
+    if (twin === null) return { keep, moved, twin: null };
+    const pieceQty = new Map(moved.allocations.map((piece) => [piece.source_id, piece.allocated_qty] as const));
+    const part: PlanLine = {
+        ...line, ordered_qty: moved.ordered_qty, manual_qty: moved.manual_qty, manual_reason: moved.manual_reason,
+        allocations: line.allocations.flatMap((allocation) => {
+            const allocated = pieceQty.get(allocation.id);
+            return allocated === undefined ? [] : [{ ...allocation, allocated_qty: allocated }];
+        }),
+    };
+    const join = planJoin(twin, part);
+    const comesIn = new Set(join.allocationWrites.filter((write) => write.moveToWinner).map((write) => write.id));
+    return { keep, moved, twin: { lineId: twin.id, join, newPieces: moved.allocations.filter((piece) => comesIn.has(piece.source_id)) } };
+};
+
 /* ---------------------------------- writers ---------------------------------- */
 
 const lineWithAllocations = { allocations: true } as const;
@@ -249,6 +279,22 @@ const updateAllocations = async (
     `));
 };
 
+type LineQuantities = Pick<JoinPlan, "ordered_qty" | "cancelled_qty" | "manual_qty" | "manual_reason" | "manual_priority">;
+
+/** One statement for the changed quantities of the lines (D09). The totals follow in `recomputeDraft`. */
+const updateLineQuantities = async (tx: Prisma.TransactionClient, rows: ReadonlyArray<LineQuantities & { id: string }>): Promise<void> => {
+    if (rows.length === 0) return;
+    const values = rows.map((row) =>
+        Prisma.sql`(${row.id}::text, ${row.ordered_qty.toFixed()}::numeric, ${row.cancelled_qty.toFixed()}::numeric, ${row.manual_qty.toFixed()}::numeric, ${row.manual_reason}::text, ${row.manual_priority}::"RMWorkOrderPriority")`);
+    await tx.$executeRaw(Prisma.sql`
+        UPDATE purchase_order_items AS i
+        SET ordered_qty = v.ordered_qty, cancelled_qty = v.cancelled_qty, manual_qty = v.manual_qty, manual_reason = v.manual_reason,
+            manual_priority = v.manual_priority, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(values)}) AS v(id, ordered_qty, cancelled_qty, manual_qty, manual_reason, manual_priority)
+        WHERE i.id = v.id
+    `);
+};
+
 /** N5: moves a line, with its allocations, to another draft. The line keeps its slug and every value. Totals follow in `recomputeDraft`. */
 export const moveLine = async (tx: Prisma.TransactionClient, input: { lineId: string; toPoId: string }): Promise<void> => {
     await loadLine(tx, input.lineId);
@@ -280,15 +326,29 @@ export const writeLineJoins = async (
     if (deleteAllocationIds.length > 0) await tx.pOWorkOrderAllocation.deleteMany({ where: { id: { in: deleteAllocationIds } } });
     await updateAllocations(tx, joins.flatMap(({ winnerId, plan }) => plan.allocationWrites.map((write) => ({ ...write, poItemId: write.moveToWinner ? winnerId : null }))), actorEmail);
     await tx.purchaseOrderItem.deleteMany({ where: { id: { in: joins.map(({ otherId }) => otherId) } } });
-    const lineValues = joins.map(({ winnerId, plan }) =>
-        Prisma.sql`(${winnerId}::text, ${plan.ordered_qty.toFixed()}::numeric, ${plan.cancelled_qty.toFixed()}::numeric, ${plan.manual_qty.toFixed()}::numeric, ${plan.manual_reason}::text, ${plan.manual_priority}::"RMWorkOrderPriority")`);
-    await tx.$executeRaw(Prisma.sql`
-        UPDATE purchase_order_items AS i
-        SET ordered_qty = v.ordered_qty, cancelled_qty = v.cancelled_qty, manual_qty = v.manual_qty, manual_reason = v.manual_reason,
-            manual_priority = v.manual_priority, updated_at = NOW() AT TIME ZONE 'UTC'
-        FROM (VALUES ${Prisma.join(lineValues)}) AS v(id, ordered_qty, cancelled_qty, manual_qty, manual_reason, manual_priority)
-        WHERE i.id = v.id
-    `);
+    await updateLineQuantities(tx, joins.map(({ winnerId, plan }) => ({ id: winnerId, ...plan })));
+};
+
+type LineRow = Prisma.PurchaseOrderItemGetPayload<{ include: typeof lineWithAllocations }>;
+
+/** The new line of a part: the item, unit, price, note, and Priority of the origin line, with the quantities of the part. */
+const partLineRow = (origin: LineRow, target: { id: string; slug: string; poId: string }, plan: DividePartPlan, rate: Prisma.Decimal): Prisma.PurchaseOrderItemCreateManyInput => ({
+    id: target.id, slug: target.slug, po_id: target.poId, item_id: origin.item_id, item_type: origin.item_type, unit_id: origin.unit_id,
+    item_unit_ratio_n: origin.item_unit_ratio_n, item_unit_ratio_d: origin.item_unit_ratio_d,
+    rm_code_snapshot: origin.rm_code_snapshot, rm_name_snapshot: origin.rm_name_snapshot, rm_uom_snapshot: origin.rm_uom_snapshot,
+    ordered_qty: plan.ordered_qty, cancelled_qty: ZERO, manual_qty: plan.manual_qty, manual_reason: plan.manual_reason, manual_priority: origin.manual_priority,
+    unit_price: origin.unit_price, expected_delivery_date: origin.expected_delivery_date, notes: origin.notes, override_reason: origin.override_reason,
+    ...lineSnapshot(plan.ordered_qty, origin.unit_price, rate),
+});
+
+/** The allocation rows of the pieces of `origin` on another line. Each piece keeps its sign-off, Priority, and creator. */
+const pieceRows = (origin: LineRow, lineId: string, pieces: readonly DividePiece[], actorEmail: string): Prisma.POWorkOrderAllocationCreateManyInput[] => {
+    const creators = new Map(origin.allocations.map((allocation) => [allocation.id, allocation.created_by] as const));
+    return pieces.map((piece) => ({
+        work_order_id: piece.work_order_id, po_item_id: lineId, allocated_qty: piece.allocated_qty, cancelled_qty: ZERO, cancelled_line_qty: ZERO,
+        created_by: creators.get(piece.source_id) ?? actorEmail, updated_by: actorEmail,
+        recommendation_sign_off_id: piece.recommendation_sign_off_id, work_order_priority: piece.work_order_priority,
+    }));
 };
 
 export type DividePartInput = { qty: Prisma.Decimal; poId: string; slug: string };
@@ -332,24 +392,51 @@ export const divideLine = async (
     const createdLines = input.parts.slice(1).map((part, index) => ({ part, plan: parts[index + 1] as DividePartPlan, id: crypto.randomUUID() }));
     if (createdLines.length > 0) {
         await tx.purchaseOrderItem.createMany({
-            data: createdLines.map(({ part, plan, id }) => ({
-                id, slug: part.slug, po_id: part.poId, item_id: origin.item_id, item_type: origin.item_type, unit_id: origin.unit_id,
-                item_unit_ratio_n: origin.item_unit_ratio_n, item_unit_ratio_d: origin.item_unit_ratio_d,
-                rm_code_snapshot: origin.rm_code_snapshot, rm_name_snapshot: origin.rm_name_snapshot, rm_uom_snapshot: origin.rm_uom_snapshot,
-                ordered_qty: plan.ordered_qty, cancelled_qty: ZERO, manual_qty: plan.manual_qty, manual_reason: plan.manual_reason, manual_priority: origin.manual_priority,
-                unit_price: origin.unit_price, expected_delivery_date: origin.expected_delivery_date, notes: origin.notes, override_reason: origin.override_reason,
-                ...lineSnapshot(plan.ordered_qty, origin.unit_price, rateOf(part.poId)),
-            })),
+            data: createdLines.map(({ part, plan, id }) => partLineRow(origin, { id, slug: part.slug, poId: part.poId }, plan, rateOf(part.poId))),
         });
-        const sources = new Map(origin.allocations.map((allocation) => [allocation.id, allocation] as const));
-        const pieces = createdLines.flatMap(({ plan, id }) => plan.allocations.map((piece) => ({
-            work_order_id: piece.work_order_id, po_item_id: id, allocated_qty: piece.allocated_qty, cancelled_qty: ZERO, cancelled_line_qty: ZERO,
-            created_by: (sources.get(piece.source_id) as PlanAllocation).created_by, updated_by: input.actorEmail,
-            recommendation_sign_off_id: piece.recommendation_sign_off_id, work_order_priority: piece.work_order_priority,
-        })));
+        const pieces = createdLines.flatMap(({ plan, id }) => pieceRows(origin, id, plan.allocations, input.actorEmail));
         if (pieces.length > 0) await withAllocationKeyMapping(() => tx.pOWorkOrderAllocation.createMany({ data: pieces }));
     }
     return { newLineIds: createdLines.map((created) => created.id) };
+};
+
+/**
+ * draft-move-panel flow.md → Writes of one line: writes the part moves of `planPartMove` into one draft, in one batch per kind (D09).
+ * A part with a twin goes straight into it: a new line beside the twin would break the unique key on PO, item, and unit. `newSlug` is
+ * the slug of the new line of a part without a twin. The caller holds the locks and recomputes both drafts.
+ */
+export const writePartMoves = async (
+    tx: Prisma.TransactionClient,
+    input: { toPoId: string; moves: ReadonlyArray<{ lineId: string; newSlug: string; plan: PartMovePlan }>; actorEmail: string },
+): Promise<void> => {
+    if (input.moves.length === 0) return;
+    const origins = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: input.moves.map((move) => move.lineId) } }, include: lineWithAllocations })).map((row) => [row.id, row] as const));
+    const { exchange_rate: rate } = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: input.toPoId }, select: { exchange_rate: true } });
+    const moves = input.moves.map((move) => {
+        const origin = origins.get(move.lineId);
+        if (!origin) throw new NotFoundError("Baris Purchase Order tidak ditemukan");
+        return { ...move, origin, newId: crypto.randomUUID() };
+    });
+
+    const dropIds = moves.flatMap(({ origin, plan }) => {
+        const kept = new Set(plan.keep.allocations.map((piece) => piece.source_id));
+        return origin.allocations.filter((allocation) => !kept.has(allocation.id)).map((allocation) => allocation.id);
+    });
+    if (dropIds.length > 0) await tx.pOWorkOrderAllocation.deleteMany({ where: { id: { in: dropIds } } });
+    await updateAllocations(tx, moves.flatMap(({ plan }) => [
+        ...plan.keep.allocations.map((piece) => ({ id: piece.source_id, poItemId: null, allocated_qty: piece.allocated_qty, cancelled_qty: ZERO, cancelled_line_qty: ZERO })),
+        ...(plan.twin?.join.allocationWrites ?? []).filter((write) => !write.moveToWinner).map((write) => ({ ...write, poItemId: null })),
+    ]), input.actorEmail);
+    await updateLineQuantities(tx, moves.flatMap(({ origin, plan }) => [
+        { id: origin.id, ordered_qty: plan.keep.ordered_qty, cancelled_qty: ZERO, manual_qty: plan.keep.manual_qty, manual_reason: plan.keep.manual_reason, manual_priority: origin.manual_priority },
+        ...(plan.twin === null ? [] : [{ id: plan.twin.lineId, ...plan.twin.join }]),
+    ]));
+    const newLines = moves.filter(({ plan }) => plan.twin === null);
+    if (newLines.length > 0) await tx.purchaseOrderItem.createMany({ data: newLines.map(({ origin, plan, newId, newSlug }) => partLineRow(origin, { id: newId, slug: newSlug, poId: input.toPoId }, plan.moved, rate)) });
+    const pieces = moves.flatMap(({ origin, plan, newId }) => (plan.twin === null
+        ? pieceRows(origin, newId, plan.moved.allocations, input.actorEmail)
+        : pieceRows(origin, plan.twin.lineId, plan.twin.newPieces, input.actorEmail)));
+    if (pieces.length > 0) await withAllocationKeyMapping(() => tx.pOWorkOrderAllocation.createMany({ data: pieces }));
 };
 
 export type RecomputedDraft = { version: number; source: "MANUAL" | "FORECAST_WORK_ORDER" | "MIXED"; totals: ReturnType<typeof calculatePurchaseOrderTotals> };

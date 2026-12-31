@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type RMWorkOrderPriority } from "@prisma/client";
 import type { z } from "zod";
-import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import { prisma } from "../../../../../config/prisma.js";
-import { itemUnitQuantity } from "../../../../../lib/item-unit-quantity.js";
 import { NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { assertPurchaseOrderDateAllowed, derivePurchaseOrderSource, makeSlug, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderDateAllowed, makeSlug, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { linePriority, prioritySummary } from "../../internal/purchase-order-priority.shared.js";
 import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable, assertNoActivePoLineForItem } from "../po.service.js";
 import { poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
+import { assertUnitPrecision, dividedItemRefusal, plannedSource, type DivideLine, type Refusal } from "../draft-action/draft-action.divide.shared.js";
 import { draftSplitNote, signOffIdsByPo, writeDraftSplitHistory, writeUnitEvents } from "../draft-action/draft-action.history.shared.js";
 import { assertWorkOrderSumsUnchanged, lockDraftActionResources } from "../draft-action/draft-action.locks.shared.js";
 import { divideLine, moveLine, planDivide, recomputeDraft, type LineRatio, type PlanLine } from "../draft-action/draft-action.lines.shared.js";
@@ -29,15 +28,7 @@ const ZERO = new Prisma.Decimal(0);
 /** Index of the origin draft in a plan. A new draft is the index of its part in the request. */
 const ORIGIN = -1;
 
-type LoadedLine = PlanLine & {
-    po_id: string;
-    item_id: string | null;
-    itemName: string;
-    itemType: "FG" | "RM" | null;
-    itemUnitName: string | null;
-    lineUnitName: string | null;
-    ratio: { n: string; d: string } | null;
-};
+type LoadedLine = PlanLine & DivideLine & { po_id: string };
 
 /** One piece of a line: a quantity (line unit) that lands in one draft, with the allocation pieces and manual quantity it carries. */
 type Segment = {
@@ -48,7 +39,6 @@ type Segment = {
     manual_qty: Prisma.Decimal;
 };
 
-type Refusal = { blocker: PoActionBlockerDTO; message: string };
 type SplitPlan = { segments: Segment[]; draftCount: number; refusals: Refusal[] };
 
 /* --------------------------------- reading --------------------------------- */
@@ -78,18 +68,6 @@ const formatQuantity = (value: Prisma.Decimal): string => {
     return fraction === "00" ? grouped : `${grouped},${fraction}`;
 };
 
-/** BR11: a quantity in the item unit is whole for an FG item and has at most 2 decimals for an RM item. Nothing is rounded. */
-const assertUnitPrecision = (line: LoadedLine, quantity: Prisma.Decimal, cell: Array<string | number>): void => {
-    if (line.itemType === null || line.itemUnitName === null || line.ratio === null) return;
-    try {
-        itemUnitQuantity({ type: line.itemType, unit: { name: line.itemUnitName } }, quantity.toFixed(), line.ratio, line.lineUnitName ?? line.itemUnitName, cell);
-    } catch (error) {
-        // AC18: a precision refusal answers 400 on its own cell, the same shape as the request validator. Nothing is written.
-        if (error instanceof ValidationError) throw new ValidationError(error.message, [{ path: cell, message: error.message }], 400);
-        throw error;
-    }
-};
-
 /* --------------------------------- planning --------------------------------- */
 
 const wholeSegment = (line: LoadedLine, draft: number): Segment => ({
@@ -101,7 +79,7 @@ const planByPriority = (lines: readonly LoadedLine[]): SplitPlan => {
     const priorities = lines.map((line) => linePriority({ manual_priority: line.manual_priority, allocations: line.allocations }));
     if (prioritySummary(priorities) !== "MIXED") {
         const blocker = poActionBlocker("NOT_MIXED_PRIORITY");
-        return { segments: lines.map((line) => wholeSegment(line, ORIGIN)), draftCount: 0, refusals: [{ blocker, message: "Draft bukan Mixed Priority. Gunakan Pisah Draft" }] };
+        return { segments: lines.map((line) => wholeSegment(line, ORIGIN)), draftCount: 0, refusals: [{ blocker, message: "Draft bukan Mixed Priority. Gunakan Ubah Supplier" }] };
     }
     return { segments: lines.map((line, index) => wholeSegment(line, priorities[index] === "NON_PRIORITY" ? 0 : ORIGIN)), draftCount: 1, refusals: [] };
 };
@@ -191,38 +169,6 @@ const planByLines = (lines: readonly LoadedLine[], body: SplitPreviewBody): Spli
         if (planned.refusal) refusals.push(planned.refusal);
     }
     return { segments, draftCount: parts.length, refusals };
-};
-
-const itemUnitQtyOf = (line: LoadedLine, qty: Prisma.Decimal): Prisma.Decimal =>
-    line.ratio === null ? qty : qty.mul(line.ratio.n).div(line.ratio.d);
-
-/** The source of a resulting draft, with the rounding of `recomputeDraft`: the plan and the write agree. */
-const sourceOf = (segments: readonly Segment[]) => derivePurchaseOrderSource(segments.map((segment) => ({
-    ordered: itemUnitQtyOf(segment.line, segment.qty).toDecimalPlaces(2), allocated: segment.pieces.reduce((sum, piece) => sum.plus(piece.allocated_qty), ZERO),
-})));
-
-/**
- * BR19 (S4-1 BR11) between the result drafts: an item without a Recommendation allocation lands in two drafts that are not
- * `MANUAL`. The plan refuses it before any write. The rule query would name the new draft, and the rollback removes that draft.
- */
-const dividedItemRefusal = (segments: readonly Segment[]): Refusal | null => {
-    const held = new Map<string, { name: string; drafts: Set<number>; slugs: Set<string> }>();
-    for (const draft of new Set(segments.map((segment) => segment.draft))) {
-        const group = segments.filter((segment) => segment.draft === draft);
-        if (sourceOf(group) === "MANUAL") continue;
-        for (const { line, pieces } of group) {
-            if (line.item_id === null || pieces.some((piece) => piece.recommendation_sign_off_id !== null)) continue;
-            const entry = held.get(line.item_id) ?? { name: line.itemName, drafts: new Set<number>(), slugs: new Set<string>() };
-            entry.drafts.add(draft);
-            entry.slugs.add(line.slug);
-            held.set(line.item_id, entry);
-        }
-    }
-    const divided = [...held.values()].filter((entry) => entry.drafts.size > 1).sort((a, b) => a.name.localeCompare(b.name, "id"));
-    if (divided.length === 0) return null;
-    const names = divided.map((entry) => entry.name).join(", ");
-    const message = `${names} tidak bisa dibagi ke beberapa draft: satu item hanya boleh ada di satu PO aktif per bulan. Pindahkan seluruh jumlahnya ke satu draft.`;
-    return { blocker: poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { itemSlugs: divided.flatMap((entry) => [...entry.slugs]), details: { message } }), message };
 };
 
 const planSplit = (lines: readonly LoadedLine[], body: SplitPreviewBody): SplitPlan => {
@@ -427,7 +373,7 @@ const summarize = (segments: readonly Segment[]) => ({
     item_count: segments.length,
     total_amount: segments.reduce((sum, segment) => sum.plus(segment.qty.mul(segment.line.unit_price)), ZERO).toDecimalPlaces(2).toNumber(),
     priority_summary: prioritySummary(segments.map((segment) => linePriority({ manual_priority: segment.line.manual_priority, allocations: segment.pieces }))),
-    source: sourceOf(segments),
+    source: plannedSource(segments),
 });
 
 /** POST /:slug/split/preview: the resulting drafts and every blocker, without locks and without a write (D8). The write repeats every check. */
