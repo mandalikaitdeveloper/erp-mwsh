@@ -55,6 +55,8 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 | review r1 | T1 | codex:gpt-6-luna high | c8126399d | read-only CODE review (`codex exec -s read-only`) | 0 | APPROVED with 1 low: r1-F1 "BR11" names a QC rule about Total Reject. Accepted: the lesson and the plan cite `acknowledge` (`use-command-outcome.ts:397-410`). No lesson: a citation fix. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` |
 | review r2 | T1 | codex:gpt-6-luna high | b2d58bc05 | read-only delta review c8126399d..b2d58bc05 | 0 | APPROVED, no findings. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r2.md` |
 | ledger fix | – | claude:opus | 03dfac9ef → this commit | python move of table rows | 0 | The ledger rows of this plan and of `2026-12-31-po-ordered-tab-item-only.md` sat in the Tasks table (a perl edit anchored on the first separator). Rows moved to the Ledger, text unchanged. Lesson L708 |
+| red | T2 | claude:opus | 131fe9952 | `bun run --cwd apps/web test:ui src/test/forecast/settings/components/percentage-grid.test.tsx` on 2027-01-01 | 1 | 9 failed, 10 passed: "Unable to find an element with the display value: 0" |
+| green | T2 | claude:opus | 131fe9952 → this commit | the same command 3 times; `test:ui src/test/forecast` | 0 each | 19 passed each run; forecast UI 83 files / 1389 passed. Lesson L709 + `frontend-testing/references/patterns.md` line |
 
 ## Record
 
@@ -69,4 +71,4 @@ Related risks: none found — a scan of 85 refusal messages in `apps/web/src/tes
 
 QA report: n/a — Bug tier, test-only change
 
-Lessons: L707, L708
+Lessons: L707, L708, L709
