@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { PoProcessDeadline } from "@/features/purchase/po/components/po-process-deadline";
 import { PurchaseOrderDetailSummary } from "@/features/purchase/po/components/po-detail-summary";
 import { PurchaseOrderListCard } from "@/features/purchase/po/components/po-list-card";
 import { PurchaseOrderListTable } from "@/features/purchase/po/components/po-list-table";
@@ -13,72 +12,111 @@ vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: 
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
 
 // Created 2026-12-31 (WIB); the deadline is 2027-01-07.
-const po = (status: ResponsePurchaseOrderDTO["status"]): ResponsePurchaseOrderDTO => ({
+const po = (status: ResponsePurchaseOrderDTO["status"], createdAt = "2026-12-31T03:00:00.000Z"): ResponsePurchaseOrderDTO => ({
     ...buildPurchaseOrder({ status }),
-    created_at: new Date("2026-12-31T03:00:00.000Z"),
+    created_at: new Date(createdAt),
 });
+// Created 2026-12-21 (WIB); the deadline is 2026-12-28.
+const overdue = () => po("DRAFT", "2026-12-21T03:00:00.000Z");
 const setToday = (day: string) => vi.setSystemTime(new Date(`${day}T12:00:00+07:00`));
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    setToday("2027-01-10");
+    setToday("2026-12-31");
 });
 afterEach(() => {
     vi.useRealTimers();
 });
 
-describe("PoProcessDeadline", () => {
-    test("an overdue draft shows the days past the deadline in the destructive color", () => {
-        render(<PoProcessDeadline po={po("DRAFT")} />);
-        const line = screen.getByText(/Lewat 3 hari/);
-        expect(line.textContent).toBe("Batas Ordered: 07/01/2027 · Lewat 3 hari");
-        expect(line.className).toContain("text-destructive");
+const renderTable = (row: ResponsePurchaseOrderDTO, showDeadline?: boolean) =>
+    render(<PurchaseOrderListTable rows={[row]} total={1} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} showDeadline={showDeadline} />);
+const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
+const bodyCells = () => screen.getAllByRole("row")[1]!.querySelectorAll("td");
+const deadlineCell = () => bodyCells()[headers().indexOf("Batas Ordered")]!;
+
+describe("list table column Batas Ordered", () => {
+    test("it follows Tanggal PO and shows the date with an overdue object status", () => {
+        renderTable(overdue(), true);
+        expect(headers().indexOf("Batas Ordered")).toBe(headers().indexOf("Tanggal PO") + 1);
+        expect(deadlineCell().textContent).toBe("28/12/2026Lewat 3 hari");
+        const status = screen.getByText("Lewat 3 hari");
+        expect(status.className).toContain("text-destructive");
+        expect(status.className).not.toMatch(/font-(semibold|bold)/);
+        expect(status.querySelector("svg")).toBeNull();
+        expect(deadlineCell().querySelector("svg")).toBeNull();
+        expect(screen.getByText("28/12/2026").className).not.toMatch(/text-(destructive|warning)/);
     });
 
-    test("a waiting approval PO with two days left shows the warning color", () => {
-        setToday("2027-01-05");
-        render(<PoProcessDeadline po={po("PENDING_APPROVAL")} />);
-        expect(screen.getByText(/Sisa 2 hari/).className).toContain("text-warning");
+    test("the identifier cell has no deadline text", () => {
+        renderTable(overdue(), true);
+        expect(bodyCells()[0]!.textContent).not.toMatch(/Batas Ordered|Lewat/);
     });
 
-    test("an early draft shows only the date in the muted color", () => {
-        setToday("2027-01-01");
-        render(<PoProcessDeadline po={po("DRAFT")} />);
-        const line = screen.getByText("Batas Ordered: 07/01/2027");
-        expect(line.className).toContain("text-muted-foreground");
+    test("a tab without showDeadline has no column", () => {
+        renderTable(overdue());
+        expect(headers()).not.toContain("Batas Ordered");
+        expect(screen.queryByText("Lewat 3 hari")).toBeNull();
     });
 
-    test("an ordered PO renders nothing", () => {
-        const view = render(<PoProcessDeadline po={po("ORDERED")} />);
-        expect(view.container.innerHTML).toBe("");
+    test("a deadline with more than two days left shows only the date", () => {
+        renderTable(po("DRAFT"), true);
+        expect(deadlineCell().textContent).toBe("07/01/2027");
+    });
+
+    test.each([
+        ["2027-01-05", "Sisa 2 hari"],
+        ["2027-01-07", "Hari ini"],
+    ])("on %s the status is %s in the warning color", (today, text) => {
+        setToday(today);
+        renderTable(po("PENDING_APPROVAL"), true);
+        expect(screen.getByText(text).className).toContain("text-warning");
+        expect(deadlineCell().textContent).toBe(`07/01/2027${text}`);
+    });
+
+    test("an ordered PO leaves the cell empty", () => {
+        renderTable(po("ORDERED"), true);
+        expect(deadlineCell().textContent).toBe("");
     });
 });
 
-describe("placements", () => {
-    test("the list table row shows the deadline", () => {
-        render(<PurchaseOrderListTable rows={[po("DRAFT")]} total={1} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />);
-        expect(screen.getByText("Batas Ordered: 07/01/2027 · Lewat 3 hari").closest("tbody")).not.toBeNull();
+describe("mobile card", () => {
+    test("one row holds the label, the date, and the status", () => {
+        render(<PurchaseOrderListCard po={overdue()} showDeadline />);
+        const row = screen.getByText("Lewat 3 hari").parentElement!;
+        expect(row.textContent).toBe("Batas Ordered28/12/2026Lewat 3 hari");
+        expect(row.querySelector("svg")).toBeNull();
     });
 
-    test("the mobile card shows the deadline", () => {
-        render(<PurchaseOrderListCard po={po("DRAFT")} />);
-        expect(screen.getByRole("article").textContent).toContain("Batas Ordered: 07/01/2027 · Lewat 3 hari");
+    test("a normal deadline has the label and the date only", () => {
+        render(<PurchaseOrderListCard po={po("DRAFT")} showDeadline />);
+        expect(screen.getByText("Batas Ordered").closest("div")!.textContent).toBe("Batas Ordered07/01/2027");
     });
 
-    test("the detail summary shows the fact, also on mobile when it is overdue", () => {
+    test("without showDeadline the card shows nothing", () => {
+        render(<PurchaseOrderListCard po={overdue()} />);
+        expect(screen.getByRole("article").textContent).not.toMatch(/Batas Ordered|Lewat/);
+    });
+});
+
+describe("detail summary", () => {
+    test("the fact shows the date with the status below, also on mobile when overdue", () => {
+        render(<PurchaseOrderDetailSummary po={overdue()} more={false} />);
+        const fact = screen.getByText("Batas Ordered").parentElement!;
+        expect(fact.textContent).toBe("Batas Ordered28/12/2026Lewat 3 hari");
+        expect(fact.className).not.toContain("hidden");
+        const status = screen.getByText("Lewat 3 hari");
+        expect(status.className).toContain("block");
+        expect(status.className).toContain("text-destructive");
+    });
+
+    test("a normal deadline stays behind the mobile toggle", () => {
         render(<PurchaseOrderDetailSummary po={po("DRAFT")} more={false} />);
-        const fact = screen.getByText("Batas Ordered").parentElement;
-        expect(fact?.textContent).toBe("Batas Ordered07/01/2027 · Lewat 3 hari");
-        expect(fact?.className).not.toContain("hidden");
+        const fact = screen.getByText("Batas Ordered").parentElement!;
+        expect(fact.textContent).toBe("Batas Ordered07/01/2027");
+        expect(fact.className).toContain("hidden md:block");
     });
 
-    test("the detail summary keeps a normal deadline behind the mobile toggle", () => {
-        setToday("2027-01-01");
-        render(<PurchaseOrderDetailSummary po={po("DRAFT")} more={false} />);
-        expect(screen.getByText("Batas Ordered").parentElement?.className).toContain("hidden md:block");
-    });
-
-    test("the detail summary of an ordered PO has no deadline fact", () => {
+    test("an ordered PO has no deadline fact", () => {
         render(<PurchaseOrderDetailSummary po={po("ORDERED")} more />);
         expect(screen.queryByText("Batas Ordered")).toBeNull();
     });
