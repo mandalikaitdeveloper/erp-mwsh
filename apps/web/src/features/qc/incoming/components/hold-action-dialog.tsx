@@ -13,7 +13,7 @@ import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { qty } from "@/features/qc/qc-format";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { cn, formatNumber } from "@/lib/utils";
 import { HOLD_ACTION_LABEL, HoldActionFormSchema, holdActionValues, isHoldActionUnchanged, toHoldActionTexts, type HoldActionFormValues } from "../incoming-hold-action-form.schema";

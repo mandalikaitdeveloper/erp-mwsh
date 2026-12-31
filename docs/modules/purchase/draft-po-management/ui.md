@@ -199,7 +199,8 @@ Batal | Pratinjau PO | Buat Draf @primary | Ajukan Persetujuan
 | Simpan Draf (edit mode) | the whole form | `PUT /api/app/purchase/po/:slug` (`expected_version`, `change_reason`) | `purchase:po:<category>:write` | AC6, AC16, AC31 |
 | Ajukan Persetujuan (primary when ready) | – | the save of "Buat Draf" or "Simpan Draf" (by mode), then `POST /api/app/purchase/po/:slug/submit` (`expected_version` of the save answer, `idempotency_key`); 422 shows the blockers and keeps the page in edit mode; success → `/purchase/po/$slug` with the toast "PO diajukan" | `purchase:po:<category>:order`; hidden under act-as | AC11, AC27, AC28, AC37 |
 
-Messages. A refused save keeps every typed value (BR8). 400 maps to the field (`supplier_slug`, `items.<n>.item_id`). 409
+Messages. A refused save keeps every typed value (BR8). It shows each message at its field and focuses the first field with an
+error (DS-O04). An error of the form check without a visible field shows as an error toast. 400 maps to the field (`supplier_slug`, `items.<n>.item_id`). 409
 `PO_LINE_PRIORITY_LOCKED` maps to the Priority cell of its line with "Priority baris Work Order tidak dapat diubah". 409
 `STALE_PURCHASE_ORDER_VERSION` shows the page `Alert` "Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru." with "Muat Ulang".
 
