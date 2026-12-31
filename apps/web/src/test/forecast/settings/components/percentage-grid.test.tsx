@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, test, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -66,6 +66,15 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("PercentageGrid", () => {
+    // The grid opens the current year, and the mock answers 2026. Only Date is faked, so the timers of the UI stay real.
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-06-15T00:00:00.000Z"));
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);

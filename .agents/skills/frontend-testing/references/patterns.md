@@ -244,6 +244,8 @@ A user fixture for a denial has `is_system` unset or `false` and a role outside
 ## Component (UI suite, risk-based)
 
 With a long option list, wait on the option count before a role query by name (L027).
+Wait for a server refusal inside its alert; a refusal text that is also a label on screen ends the wait early (L707).
+Pin the clock in a test whose screen opens the current year: `vi.useFakeTimers({ toFake: ["Date"] })` (L709).
 
 Source: `src/test/master-unit/components/unit-form-dialog.test.tsx`. Mock the feature hook
 module, render the real dialog and shadcn parts.
