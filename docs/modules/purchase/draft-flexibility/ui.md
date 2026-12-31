@@ -1,5 +1,8 @@
 # Purchase — Draft PO flexibility — UI
 
+Planned change: [draft-move-panel](../draft-move-panel/README.md) replaces the pages "Ganti Supplier", "Gabung Draft", and
+"Pisah Draft" with side panels, and lets a supplier change move a part of a quantity.
+
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/` (PO list, detail, approval inbox, the three
 action pages) and `apps/web/src/features/forecast/rm/` (the RM Recommendation row mark). Routes:
 `apps/web/src/app/(application)/purchase/po/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-flexibility.md`.

@@ -1,6 +1,6 @@
 # Purchase — Draft PO move panel
 
-Status: discovery. Tier: Full.
+Status: planned (design 2026-12-31). Tier: Full. Files: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md). No `data.md`: no model changes ([flow.md](flow.md#data-effects)).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Source: user request 2026-12-31 with a screenshot of the page "Ganti Supplier".
@@ -38,6 +38,7 @@ Service paths are under `apps/api/src/modules/application/purchase/po/`. Web pat
 - Reuse: `planDivide` and `planJoin` divide and join a line with its WO allocations and manual quantity (`draft-action/draft-action.lines.shared.ts`).
 - Reuse: the action transaction, locks, idempotency key, history, and WO sum guard in `draft-action/`.
 - Reuse: `usePanelGuard` (`apps/web/src/hooks/use-panel-guard.ts`) and the menu "Pilih aksi" pattern (`apps/web/src/features/warehouse/components/table/row-actions.tsx`).
+- Constraint: a PO holds one line per item and unit (`apps/api/prisma/schema.prisma:2502`). A divided part cannot sit beside its twin.
 - Affected: the link "Ganti Supplier" of the blocker strip, the item row button, the detail menu, and the toolbar action "Gabungkan (n)".
 - Affected: `feature/po-draft-wa-item-list` (another open branch) also changes `components/po-list-table.tsx`. A merge conflict is possible.
 - Not found: an action that divides a quantity and changes the supplier in one request.
@@ -163,9 +164,27 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR15.
 - ASSUMPTION-3: the button on an item row of the PO detail stays. It opens the panel with that item selected.
 - ASSUMPTION-4: an old address of a removed page opens the PO detail or the PO list, not an error page.
 
+## SOP decisions
+
+| Rule | Decision |
+|---|---|
+| H06 | Additive request. The supplier change route takes `lines[]`; the PU2 request stays valid. No new endpoint |
+| H06 | The split keeps `kind = LINES` for this release without a screen. The removal is a follow-up |
+| S01, S05 | Existing keys. `:write` of the PO category and of the supplier category; a destination outside the scope answers 404 |
+| S10 | The client sends slugs, quantities, and a note. The server computes prices, totals, and allocations |
+| S11 | The PU2 scope `supplier-change` and its key row. A replay returns the first result |
+| D12, D14 | `expected_version` per draft and the PU2 lock order. No check runs outside the locks in a write |
+| D11 | No delete strategy changes. A joined whole line is deleted as in PU2 |
+| D09 | The moved lines load and write in batches. The divided lines are at most 100 |
+| J02 | Direct call, no job. At most 100 lines and 2 drafts |
+| FD04 | The panel state is React state, not list state. The list URL does not change |
+
 ## Ready
 
 Ready: 2026-12-31, Kujangga
+
+SA hand-off note (2026-12-31). Self-review part A: every BR has an AC, every AC names its screen or `-`, every matrix cell is
+filled. Open questions for `ARC`: none. SA executor: claude:claude-opus-5-6 (inline). The same holder holds `ARC`.
 
 ## Open questions
 

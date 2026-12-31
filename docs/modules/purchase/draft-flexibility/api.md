@@ -1,5 +1,8 @@
 # Purchase — Draft PO flexibility — API
 
+Planned change: [draft-move-panel](../draft-move-panel/README.md) replaces the pages "Ganti Supplier", "Gabung Draft", and
+"Pisah Draft" with side panels, and lets a supplier change move a part of a quantity.
+
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/purchase/po/`,
 `packages/shared/src/forecast/rm/`) and the route files in `apps/api/src/modules/application/purchase/po/` and
 `apps/api/src/modules/application/forecast/rm/`. This file lists endpoints, permissions, and error cases. It does not copy Zod
