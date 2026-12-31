@@ -769,5 +769,5 @@ Lesson ids on staging differ from main for these lessons:
 | L705 | 2026-12-31 | frontend | To prove that an element stays, query it again from screen; within() on a removed element still answers. | within, detached, screen, testing-library, vitest, unmount, panel, dialog, mutation | active |
 | L706 | 2026-12-31 | frontend | Check the remaining scroll range before a sticky header collapses. | sticky, header, scroll, compact | active |
 | L707 | 2027-01-01 | frontend | Wait for a server refusal inside its alert; a label with the same text ends the wait early. | findByText, refusal, alert, label, flaky, waitFor, idempotency, vitest | active |
-| L708 | 2026-12-31 | process | Insert ledger rows below the Ledger header; never anchor a script edit on the first table separator. | ledger, plan, perl, regex, table, separator, tasks | active |
-| L709 | 2026-12-31 | frontend | Pin the clock in a test whose screen opens the current year; fake only Date. | setSystemTime, useFakeTimers, year, getFullYear, date, mock, vitest, flaky | active |
+| L708 | 2027-01-01 | process | Insert ledger rows below the Ledger header; never anchor a script edit on the first table separator. | ledger, plan, perl, regex, table, separator, tasks | active |
+| L709 | 2027-01-01 | frontend | Pin the clock in a test whose screen opens the current year; fake only Date. | setSystemTime, useFakeTimers, year, getFullYear, date, mock, vitest, flaky | active |

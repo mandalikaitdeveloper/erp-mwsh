@@ -57,6 +57,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 | ledger fix | – | claude:opus | 03dfac9ef → this commit | python move of table rows | 0 | The ledger rows of this plan and of `2026-12-31-po-ordered-tab-item-only.md` sat in the Tasks table (a perl edit anchored on the first separator). Rows moved to the Ledger, text unchanged. Lesson L708 |
 | red | T2 | claude:opus | 131fe9952 | `bun run --cwd apps/web test:ui src/test/forecast/settings/components/percentage-grid.test.tsx` on 2027-01-01 | 1 | 9 failed, 10 passed: "Unable to find an element with the display value: 0" |
 | green | T2 | claude:opus | 131fe9952 → this commit | the same command 3 times; `test:ui src/test/forecast` | 0 each | 19 passed each run; forecast UI 83 files / 1389 passed. Lesson L709 + `frontend-testing/references/patterns.md` line |
+| review r3 | T1, T2 | codex:gpt-6-luna high | 88ecc0b53 | read-only delta review b2d58bc05..88ecc0b53 | 0 | CHANGES_REQUESTED, 1 low: r3-F1 index dates of L708, L709. Accepted, fixed. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r3.md` |
 
 ## Record
 
