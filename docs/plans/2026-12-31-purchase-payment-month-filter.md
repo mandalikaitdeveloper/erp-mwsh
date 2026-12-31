@@ -125,3 +125,10 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | task | T9 | claude:claude-opus-5-6 | 0512237d5 → abc0176f6 | web payment tests, typecheck, conventions, arch | 0 | RED 4 logic and 9 UI failures; GREEN 38 logic, 85 UI |
 | self-review FE | T10 | claude:claude-opus-5-6 | abc0176f6 | `frontend-security-review`, `check:security` | 0 | [evidence](../reviews/2026-12-31-purchase-payment-month-filter-fe-security.md); each new `Elements` row checked |
 | review-CODE fe | 1 | codex:gpt-6.1-sol | 0b4f9dcfd | `codex exec -s read-only` | REVISE, 0 high, 1 medium, 1 low | [r1](../reviews/2026-12-31-purchase-payment-month-filter-code-fe-r1.md); fixed in d1bf187a2 (3 RED tests, then 88 UI and 38 logic GREEN) |
+| review-CODE fe | 2 | codex:gpt-6.1-sol | 3d25d6474 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r2](../reviews/2026-12-31-purchase-payment-month-filter-code-fe-r2.md); closes T11 |
+| task | T12 | claude:claude-opus-5-6 | 3d25d6474 → c91688589 | `postman:validate` | 0 | Items `implemented`; PRD row `qa`; closes T13 |
+| lesson | L698 | claude:claude-opus-5-6 | e7da85714 | `lessons.ts check` | 0 | From review r1 (fe) F1. F2: no lesson, one missed branch of N4 |
+| review-CODE branch | 1 | codex:gpt-6.1-sol | e7da85714 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium, 1 low | [r1](../reviews/2026-12-31-purchase-payment-month-filter-code-branch-r1.md); F1 fixed in ccfa74855; no lesson, one stale word |
+| verify | backend | claude:claude-opus-5-6 | e7da85714 | `backend-verify` steps; `bun run --cwd apps/api test` | 1 | Static steps, shared, and parity pass. API suite: 15,464 pass, 1 fail outside this branch (stock opname test with the fixed day 2026-12-31; equal to staging) |
+| verify | frontend | claude:claude-opus-5-6 | e7da85714 | `frontend-verify` steps | 0 | `check`, `test:logic`, `test:ui`, `build`, greps, `check:security` pass |
+| task | T14, T15 | claude:claude-opus-5-6 | ccfa74855 | API and browser black box, white box rows | 0 | [QA report](../qa/2026-12-31-purchase-payment-month-filter.md): 24 BB and 16 WB rows PASS |
