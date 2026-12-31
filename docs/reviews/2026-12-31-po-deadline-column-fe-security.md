@@ -6,7 +6,7 @@ Scope: apps/web
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` before this file: `security-quality: FAIL (0 finding(s), 1 evidence error(s))`; the only error was the missing evidence file.
+Re-review: `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` on head `d7974bc623`: `security-quality: PASS (11 changed files, 1 security scope(s))`. The run before this file failed only because the evidence file was missing.
 Status: PASS
 
 Entry points reviewed: 3 (PO list table, PO list card, PO detail summary). No new service, hook, route, or API call.
