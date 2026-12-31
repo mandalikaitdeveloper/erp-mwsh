@@ -37,7 +37,7 @@ Coverage: view rule, loader, toggle visibility, and stored preference by tests; 
 - Main executor: claude:claude-opus-5-6
 - Code reviewer: none
 - Review cap: 5
-- Finish: stop before push
+- Finish: push + draft PR (user, 2026-12-31)
 - Team mode: team
 - Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=Kujangga
 
@@ -50,12 +50,12 @@ Coverage: view rule, loader, toggle visibility, and stored preference by tests; 
 | self-review FE | T1 | claude:claude-opus-5-6 | `a40ee58cc` | `check:security` | 0 | PASS; `docs/reviews/2026-12-31-po-open-tab-item-only-fe-security.md` |
 | self-review ARC | T2 | claude:claude-opus-5-6 | `17a0ab18e` | – | – | BR3, BR14, AC16, AC17 and the screen rows match T1 |
 | verify | T3 | claude:claude-opus-5-6 | `a40ee58cc` | `check:conventions`, `verify-greps.ts`, `typecheck`, `check:arch`, `build` | 0 | 0 error, 3 F003 warnings; no grep hit; 11 arch tests pass; build green |
-| skipped | T3 | – | – | full `test:logic`, full `test:ui`, browser | – | Low memory on this machine; CI runs the full suites. Browser needs the user's yes |
+| skipped | T3 | – | – | full `test:logic`, full `test:ui`, browser | – | Low memory on this machine; CI runs the full suites. The user skipped the browser check (2026-12-31) |
 
 ## Record
 
 Tests removed with `showEstimate`: `po-list-table.test.tsx`, `po-infinite-lists.card.test.tsx`, and the BR14 cases in two other files.
 
-QA report: PENDING (black box not run)
+QA report: n/a — the user skipped the browser check (2026-12-31); no QA sign-off exists
 
 Lessons: none — no mistake or incident
