@@ -134,6 +134,21 @@ describe("Purchase Payment month filter wiring", () => {
         expect(url.get()).toEqual({ tab: "terms", set: "open", currency: "USD", due_month: "2026-11" });
     });
 
+    test("AC44: a category changed in the draft is not applied by the month choice", () => {
+        open({ due_from: "2027-01-01", due_to: "2027-01-07" });
+        fireEvent.click(button(/^Filter/));
+        const panel = within(screen.getByRole("region", { name: "Filter pembayaran" }));
+        fireEvent.keyDown(panel.getByRole("combobox", { name: "Kategori" }), { key: "ArrowDown" });
+        fireEvent.click(screen.getByRole("option", { name: "Lokal" }));
+        expect(panel.getByRole("combobox", { name: "Kategori" }).textContent).toBe("Lokal");
+
+        pickMonth("Bulan jatuh tempo", "Nov");
+
+        expect(screen.queryByRole("region", { name: "Filter pembayaran" })).toBeNull();
+        expect(url.get()).toEqual({ tab: "terms", set: "open", due_month: "2026-11" });
+        expect(termsHook).toHaveBeenLastCalledWith({ set: "open", due_month: "2026-11" });
+    });
+
     test("AC44: the panel closes too when no due range was active", () => {
         open({ currency: "USD" });
         fireEvent.click(button(/^Filter/));
