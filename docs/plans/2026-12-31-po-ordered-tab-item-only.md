@@ -31,6 +31,9 @@ Copy the #1247 approach to the `staging` code (`git show 1941b144a8` is the refe
 | docs | T2 | claude:opus | 15ebea51b → this commit | `git diff --stat` | 0 | draft-po-management README BR2, AC20 and ui.md rows; simplify BR3 and ui.md rows; termin-tracking BR14, AC16, AC17, api.md |
 | review r1 | T1, T2 | codex:gpt-6-luna high | b8735f11f | 2 read-only slices (code, tests), `codex exec -s read-only` | 0, 0 | code APPROVED (1 low); tests CHANGES_REQUESTED (1 low, no high or medium) |
 | disposition r1 | – | claude:opus | b8735f11f → this commit | – | – | r1-code-F1 (low, `simplify/ui.md:146` still names "Per PO" for Ordered): accepted, row reworded. r1-tests-F1 (low, "no test keeps Batas Ordered or Estimasi Tiba"): rejected with evidence: `po-process-deadline.test.tsx:92-107` asserts the column on Draft, Waiting Approval, Revision and its absence on Ordered and Cancelled; `po-item-view-table.test.tsx:108` asserts the item ETA value. No lesson: a reviewer claim refuted by existing tests |
+| review r2 | T1, T2 | codex:gpt-6-luna high | 0c85fa728 | read-only delta review of b8735f11f..0c85fa728 and the r1 dispositions | 0 | APPROVED: r1-code-F1 fixed; the r1-tests-F1 rejection holds |
+| live QA | T1 | claude:haiku | 0c85fa728 | Orca browser split pane, clone `flamboyan_pdd_qa` (item lines set on 10 PO in the clone only), 368 px viewport | – | BB-1 Ordered with stored "Per PO": "Item PO (7)", no toggle, "Dipesan"; BB-2 "Sebagian Diterima" 10, "Diterima" 6, no "Semua"; BB-3 Cancelled keeps "Per PO" / "Per Item"; BB-4 `scope=open` opens Ordered items; BB-5 "Tidak ada item PO yang cocok" + "Reset filter" restores 7; BB-6 Draft not checked (no draft in the clone; unchanged tab, covered by `po-process-deadline.test.tsx:92`). Screenshots checked by the orchestrator. The desktop item table is the unchanged `PurchaseOrderItemViewTable` of the Cancelled item view |
+| verify | – | claude:opus | 0c85fa728 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run check:bun`; `bun scripts/check-parity.ts --strict` | 0 each | logic 655 files / 8301 passed, 6 skipped; UI 536 files / 8120 passed; parity 0 error |
 | T1 | fe | FE | ui | `apps/web/src/features/purchase/po/po-view-mode.ts`, `components/{index,po-infinite-lists,po-list-table,po-list-card}.tsx`, `apps/web/src/app/(application)/purchase/po/index.tsx`, tests under `apps/web/src/test/purchase/po/` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:logic src/test/purchase/po` and `test:ui src/test/purchase/po` (fail first) | – |
 | T2 | docs | FE (orchestrator) | docs | `docs/modules/purchase/` rows of the Ordered tab | `module-documentation` | `git diff --stat` | T1 |
 
@@ -53,6 +56,6 @@ Copy the #1247 approach to the `staging` code (`git show 1941b144a8` is the refe
 
 ## Record
 
-QA report: PENDING
+QA report: n/a — Fast tier (`docs/qa/README.md` → When a report is required); live browser QA in the ledger.
 
-Lessons: PENDING
+Lessons: no lesson. The worker raised the empty state and the unused component itself; the rejected review finding had test evidence.
