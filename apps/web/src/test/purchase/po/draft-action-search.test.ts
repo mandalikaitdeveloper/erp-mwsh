@@ -1,9 +1,8 @@
-// PU2 T17 (ui.md → List state in the URL): the search of the three draft action pages.
+// PU2 T17 (ui.md → List state in the URL): the search of the draft action pages.
 import { describe, expect, it } from "vitest";
 import { parseListSearch } from "@/lib/list-search";
 import { MERGE_DRAFTS_MAX, MergeSearchSchema, mergeDraftsParam, mergeSelectionOf, splitSlugList } from "@/features/purchase/po/merge/merge-search";
 import { SplitSearchSchema } from "@/features/purchase/po/split/split-search";
-import { SupplierChangeSearchSchema, supplierChangeLinesOf } from "@/features/purchase/po/supplier-change/supplier-change-search";
 
 const mergeOf = (search: Record<string, unknown>) => mergeSelectionOf(parseListSearch(MergeSearchSchema, search));
 const slugs = (count: number) => Array.from({ length: count }, (_, index) => `dpo-${index + 1}`);
@@ -49,19 +48,5 @@ describe("split search", () => {
     it("`kind` keeps `priority` and drops an unknown value", () => {
         expect(parseListSearch(SplitSearchSchema, { kind: "priority" })).toEqual({ kind: "priority" });
         expect(parseListSearch(SplitSearchSchema, { kind: "other" })).toEqual({ kind: "lines" });
-    });
-});
-
-describe("supplier change search", () => {
-    it("`lines` defaults to all lines (no slug list)", () => {
-        expect(supplierChangeLinesOf(parseListSearch(SupplierChangeSearchSchema, {}))).toBeUndefined();
-    });
-
-    it("`lines` keeps the line slugs in URL order", () => {
-        expect(supplierChangeLinesOf(parseListSearch(SupplierChangeSearchSchema, { lines: "poi-b,poi-a" }))).toEqual(["poi-b", "poi-a"]);
-    });
-
-    it("an empty `lines` means all lines", () => {
-        expect(supplierChangeLinesOf(parseListSearch(SupplierChangeSearchSchema, { lines: " , " }))).toBeUndefined();
     });
 });

@@ -39,14 +39,19 @@ function quantityIssue(quantity: number | null, orderedQty: number): string | nu
 
 const orderedQtyOf = (lines: readonly MoveSourceLine[], slug: string): number => lines.find((line) => line.slug === slug)?.ordered_qty ?? 0;
 
+const MoveRowSchema = z.object({ line_slug: z.string(), checked: z.boolean(), quantity: z.number().nullable() });
+export type MoveRow = z.input<typeof MoveRowSchema>;
+type ScopeValues = { supplier_slug: string; lines: readonly MoveRow[]; target_choice: string };
+type RuleScope = Pick<SupplierChangeScope, "currentSupplierSlug" | "lines">;
+
 /**
  * The form of the panel "Ubah Supplier" (ui.md → Forms). `supplier_slug` keeps the rule of the shared request, and `note` keeps
  * its length rule. The line rows (one per draft line, with its check and quantity) and the target choice are form-only; the
  * converters build the wire body. The quantity bounds and the note rule (BR11) depend on the draft, so each scope has its schema.
  */
-export const supplierChangeFormSchema = (scope: Pick<SupplierChangeScope, "currentSupplierSlug" | "lines">) =>
+export const supplierChangeFormSchema = (scope: RuleScope) =>
     RequestSupplierChangeFieldsSchema.pick({ supplier_slug: true, note: true }).extend({
-        lines: z.array(z.object({ line_slug: z.string(), checked: z.boolean(), quantity: z.number().nullable() })).superRefine((rows, ctx) => {
+        lines: z.array(MoveRowSchema).superRefine((rows, ctx) => {
             if (!rows.some((row) => row.checked)) ctx.addIssue({ code: "custom", message: "Pilih minimal 1 item" });
             rows.forEach((row, index) => {
                 const message = row.checked ? quantityIssue(row.quantity, orderedQtyOf(scope.lines, row.line_slug)) : null;
@@ -58,16 +63,12 @@ export const supplierChangeFormSchema = (scope: Pick<SupplierChangeScope, "curre
         path: ["note"],
         message: "Catatan wajib diisi",
         // Beside the other field errors, once the supplier decides the rule and the note passed its own length rule.
-        when: ({ value, issues }) => (value as SupplierChangeFormValues).supplier_slug.trim() !== "" && !issues.some((issue) => issue.path?.[0] === "note"),
+        when: ({ value, issues }) => (value as Pick<ScopeValues, "supplier_slug">).supplier_slug.trim() !== "" && !issues.some((issue) => issue.path?.[0] === "note"),
     }).refine((values) => values.target_choice !== SUPPLIER_CHANGE_TARGET_EXISTING || isWholeDraftChange(values, scope), {
         path: ["target_choice"],
         message: "Pilih draft tujuan",
     });
 export type SupplierChangeFormValues = z.input<ReturnType<typeof supplierChangeFormSchema>>;
-export type MoveRow = SupplierChangeFormValues["lines"][number];
-
-type ScopeValues = Pick<SupplierChangeFormValues, "supplier_slug" | "lines" | "target_choice">;
-type RuleScope = Pick<SupplierChangeScope, "currentSupplierSlug" | "lines">;
 
 /** U5: every line with its full quantity; from an item row only the lines that the caller names. */
 export function startMoveRows(lines: readonly MoveSourceLine[], checkedSlugs: readonly string[] | undefined): MoveRow[] {
@@ -84,7 +85,7 @@ export function alignMoveRows(rows: readonly MoveRow[], before: readonly MoveSou
     });
 }
 
-export const keepsSupplier = (values: Pick<ScopeValues, "supplier_slug">, scope: Pick<SupplierChangeScope, "currentSupplierSlug">): boolean =>
+export const keepsSupplier = (values: Pick<ScopeValues, "supplier_slug">, scope: Pick<RuleScope, "currentSupplierSlug">): boolean =>
     values.supplier_slug.trim() === scope.currentSupplierSlug;
 
 /** BR8, U8: every line in full with another supplier. The draft itself changes its supplier, so there is no destination. */

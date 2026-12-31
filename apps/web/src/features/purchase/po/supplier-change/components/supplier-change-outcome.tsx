@@ -5,7 +5,7 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import type { DraftActionAlert } from "@/features/purchase/po/draft-action/draft-action-errors";
 
-export const SUPPLIER_CHANGE_UNCERTAIN_TITLE = "Status Ganti Supplier belum pasti";
+export const SUPPLIER_CHANGE_UNCERTAIN_TITLE = "Status Ubah Supplier belum pasti";
 
 interface SupplierChangeUncertainNoticeProps {
     reloadError: unknown;
@@ -22,7 +22,7 @@ export function SupplierChangeUncertainNotice({ reloadError, error, canResend, b
         <div className="flex flex-col gap-2">
             <MutationOutcomeNotice
                 title={SUPPLIER_CHANGE_UNCERTAIN_TITLE}
-                description={poOutcomeDescription(reloadError, error, "Supplier tidak akan diganti dua kali.")}
+                description={poOutcomeDescription(reloadError, error, "Item tidak akan dipindah dua kali.")}
                 actionLabel="Periksa Data"
                 onAction={onCheck}
                 disabled={busy}
