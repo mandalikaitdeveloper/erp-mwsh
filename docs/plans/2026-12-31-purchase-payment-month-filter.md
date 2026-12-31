@@ -124,3 +124,4 @@ One session writes one track at a time on `feature/purchase-payment-month-filter
 | review-CODE be | 1 | codex:gpt-6.1-sol | 0512237d5 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r1](../reviews/2026-12-31-purchase-payment-month-filter-code-be-r1.md); closes T8 |
 | task | T9 | claude:claude-opus-5-6 | 0512237d5 → abc0176f6 | web payment tests, typecheck, conventions, arch | 0 | RED 4 logic and 9 UI failures; GREEN 38 logic, 85 UI |
 | self-review FE | T10 | claude:claude-opus-5-6 | abc0176f6 | `frontend-security-review`, `check:security` | 0 | [evidence](../reviews/2026-12-31-purchase-payment-month-filter-fe-security.md); each new `Elements` row checked |
+| review-CODE fe | 1 | codex:gpt-6.1-sol | 0b4f9dcfd | `codex exec -s read-only` | REVISE, 0 high, 1 medium, 1 low | [r1](../reviews/2026-12-31-purchase-payment-month-filter-code-fe-r1.md); fixed in d1bf187a2 (3 RED tests, then 88 UI and 38 logic GREEN) |

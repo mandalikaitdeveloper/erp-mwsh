@@ -2,11 +2,11 @@
 
 Plan: `docs/plans/2026-12-31-purchase-payment-month-filter.md`. Self-review by the builder (FE). It never closes the CODE gate.
 
-Scope: apps/web/src/features/purchase/payment, apps/web/src/app/(application)/purchase/payment, range a18225ca5..abc0176f6
+Scope: apps/web/src/features/purchase/payment, apps/web/src/app/(application)/purchase/payment, range a18225ca5..d1bf187a2
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: no fixes were needed
+Re-review: the CODE review r1 fixes in `d1bf187a2` change only the picker state and the draft; no security scope changes
 Status: PASS
 
 ## Entry points reviewed: 3 reads (no route, service, or hook file changed)
