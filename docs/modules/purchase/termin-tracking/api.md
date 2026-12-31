@@ -82,7 +82,7 @@ Folder `Purchase / PO / Payments`: two new items. Remove the `pay` and `unpay` i
 
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/purchase/po` | PO list; each row gains `estimated_completion_date` (column `Estimasi Selesai`, tab `Terbuka`) | existing (category read) | 200 | existing | implemented (additive) |
+| GET | `/api/app/purchase/po` | PO list; each row gains `estimated_completion_date` (no screen shows it since 2026-12-31) | existing (category read) | 200 | existing | implemented (additive) |
 | POST | `/api/app/purchase/po/:slug/payments` | Record a payment; the first active payment of an active PO also starts production (BR15, BR16) in the same transaction | existing | 201 | existing; no new error: the auto-start never refuses a payment | implemented (behavior) |
 | GET | `/api/app/purchase/tracking/:poSlug` | Tracking detail; `production` gains `production_days`, `check_required` | existing | 200 | existing | implemented (additive) |
 | PUT | `/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` | Save production with start date and days (BR17) | existing | 200 | existing; 422 at `production_days` (not a whole number 1–999, or set without `planned_start_date`) | implemented (change) |
@@ -91,7 +91,7 @@ Folder `Purchase / PO / Payments`: two new items. Remove the `pay` and `unpay` i
 ### Contract changes (S2, H06)
 
 - `ResponsePurchaseOrderSchema` (list row, `packages/shared/src/purchase/po/po.schema.ts:584`): adds
-  `estimated_completion_date` (`zDate` string or null). Every list scope returns it; only the tab `Terbuka` shows it.
+  `estimated_completion_date` (`zDate` string or null). Every list scope returns it; no screen shows it since 2026-12-31 (BR14).
 - Production request (`tracking.schema.ts:146-156`): adds `production_days` (integer 1–999 or null). Removes
   `planned_finish_date`: the server computes it as `planned_start_date + production_days` (BR17). A body that still
   sends `planned_finish_date` gets 422 (strict schema). The only caller is the web app (production dialog).

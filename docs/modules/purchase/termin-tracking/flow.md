@@ -151,7 +151,7 @@ and the no-change equality check cover `production_days` and the computed `plann
 
 The PO list service (`list`, `po.service.ts:444`) reads, after the page query, one grouped query over the page rows:
 MIN(`supplier_materials.lead_time`) per PO, joined on the PO supplier and the item `rm_id`, where `lead_time >= 1`.
-`estimated_completion_date = po_date + min_lead_time` days (calendar date). No row → null → "LT belum diisi". The
+`estimated_completion_date = po_date + min_lead_time` days (calendar date). No row → null. No screen shows the value since 2026-12-31 (BR14). The
 staging back-merge reads `ItemSupplier.lead_time` instead (README → Codebase findings).
 
 ## Slice S3 — Timeline status (BR21) (implemented)

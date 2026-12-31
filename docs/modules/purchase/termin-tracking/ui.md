@@ -172,6 +172,9 @@ Entry point: Purchasing opens the tab `Terbuka`, or records a payment on the PO 
 
 ### PO list → tab `Terbuka`, column `Estimasi Selesai`
 
+Removed on 2026-12-31 (user decision, [plan](../../../plans/2026-12-31-po-open-tab-item-only.md)): the tab `Terbuka` lists items only.
+The text below records slice S2.
+
 Floorplan: list report (existing). The document view of the tab `Terbuka` gains one column after
 `Tanggal PO`. The item view keeps its `Estimasi Tiba` column. The other tabs do not show the column.
 

@@ -2,9 +2,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { writePurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
 import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 
@@ -71,6 +74,17 @@ const row = (slug: string, status: string) => ({
     item_count: 1, ordered_qty: 10, net_received_qty: 0, cancelled_qty: 0, open_qty: 10,
 });
 
+const bergamotLine = {
+    po: { slug: "po-a", po_number: "PO-A", category: "LOCAL", status: "ORDERED", currency: "IDR", po_date: new Date("2026-08-11T00:00:00.000Z"), supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" } },
+    line: {
+        slug: "line-a", rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG" },
+        ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
+        unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
+        expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+    },
+    continues_from_previous: false, continues_on_next: false,
+} as unknown as ResponsePurchaseOrderLineDTO;
+
 function renderList(search: Record<string, unknown> = {}) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
@@ -120,15 +134,21 @@ describe("Kebutuhan WO and Draf are separate tabs (bugfix 2026-12-02)", () => {
     });
 
     test("lifecycle view controls are in the filter bar", () => {
-        renderList({ scope: "open" });
+        lineRows = [bergamotLine];
+        renderList({ status: "RECEIVED" });
         const bar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
         expect(bar?.contains(screen.getByRole("group", { name: /tampilan daftar/i }))).toBe(true);
         expect(bar?.contains(screen.getByRole("button", { name: "Kolom" }))).toBe(true);
-        expect(screen.getByRole("tabpanel", { name: "Terbuka" }).contains(bar)).toBe(true);
+        expect(screen.getByRole("tabpanel", { name: "Selesai" }).contains(bar)).toBe(true);
+        cleanup();
+        renderList({ scope: "open" });
+        const openBar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
+        expect(openBar?.contains(screen.getByRole("radio", { name: "Dipesan" }))).toBe(true);
+        expect(openBar?.contains(screen.getByRole("button", { name: "Kolom" }))).toBe(true);
     });
 
     test("filter controls share compact and touch heights with a primary active view", () => {
-        renderList({ scope: "open" });
+        renderList({ status: "RECEIVED" });
         fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
         const bar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
         expect(bar).not.toBeNull();
@@ -140,6 +160,8 @@ describe("Kebutuhan WO and Draf are separate tabs (bugfix 2026-12-02)", () => {
         expect(active.className.split(/\s+/)).toContain("bg-primary");
         const group = screen.getByRole("group", { name: /tampilan daftar/i });
         expect(group.className).toContain("pointer-coarse:h-11");
+        cleanup();
+        renderList({ scope: "open" });
         const radio = screen.getByRole("radio", { name: "Dipesan" }).closest("label");
         expect(radio?.className).toContain("pointer-coarse:h-11");
     });
@@ -230,8 +252,11 @@ describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
 
     test("every document tab sends the category, also without one in the URL", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({ scope: "all" });
+        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ scope: "all", category: "IMPORT" });
+        cleanup();
         renderList({ scope: "open" });
-        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ scope: "open", category: "IMPORT" });
+        expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "ORDERED", category: "IMPORT" });
     });
 
     test("category tabs show only readable categories", () => {
@@ -280,18 +305,8 @@ describe("Buat PO needs every lookup the draft form reads (D)", () => {
 
 describe("per-item view rows and count (D)", () => {
     test("shows the loaded materials and the feed count", () => {
-        lineRows = [{
-            po: { slug: "po-a", po_number: "PO-A", category: "LOCAL", status: "ORDERED", currency: "IDR", po_date: new Date("2026-08-11T00:00:00.000Z"), supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" } },
-            line: {
-                slug: "line-a", rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG" },
-                ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
-                unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
-                expected_delivery_date: null, estimated_arrival_date: null, notes: null,
-            },
-            continues_from_previous: false, continues_on_next: false,
-        }] as unknown as ResponsePurchaseOrderLineDTO[];
+        lineRows = [bergamotLine];
         renderList({ scope: "open" });
-        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
         expect(screen.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
         const count = screen.getByText((_, element) => element?.textContent === "Menampilkan 1 dari 1", { selector: "p" });
         expect(count.getAttribute("aria-live")).toBe("polite");
@@ -321,11 +336,13 @@ describe("tabs and legacy links (AC25, AC26)", () => {
         expect(screen.getByRole("cell", { name: "PO-a" })).toBeDefined();
     });
 
-    test("legacy ORDERED and PARTIALLY_RECEIVED links open Terbuka with the open scope", () => {
-        renderList({ category: "LOCAL", status: "ORDERED" });
-        expect(screen.getByRole("tab", { name: "Terbuka" }).getAttribute("aria-selected")).toBe("true");
-        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ scope: "open", category: "LOCAL" });
-        expect(feedMock.mock.calls.at(-1)?.[0]).not.toHaveProperty("status");
+    test("legacy ORDERED and PARTIALLY_RECEIVED links open Terbuka on the items of that status", () => {
+        for (const status of ["ORDERED", "PARTIALLY_RECEIVED"]) {
+            renderList({ category: "LOCAL", status });
+            expect(screen.getByRole("tab", { name: "Terbuka" }).getAttribute("aria-selected")).toBe("true");
+            expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status, category: "LOCAL" });
+            cleanup();
+        }
     });
 
     test("Semua queries the all scope", () => {
@@ -367,19 +384,41 @@ describe("per-item empty state", () => {
         expect(screen.getByText("Belum ada item PO berstatus Diterima")).toBeDefined();
         cleanup();
         renderList({ status: "PARTIALLY_RECEIVED" });
-        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
         expect(screen.getByText("Belum ada item PO berstatus Sebagian Diterima")).toBeDefined();
     });
 });
 
 describe("per-item view", () => {
-    test("exists for Terbuka, Selesai and Dibatalkan only, and its feed carries no page or take", () => {
-        renderList({ scope: "open" });
-        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
+    test("Terbuka always lists items: no view choice and no document feed, also with a stored Per PO", () => {
+        const store = createStore();
+        store.set(currentUserAtom, {
+            id: "u-a", email: "u-a@test.local", status: "ACTIVE", role: "STAFF", permissions: [],
+            profile: { first_name: "A", last_name: null, photo: null },
+        });
+        writePurchaseOrderViewMode("u-a", "po");
+        render(
+            <Provider store={store}>
+                <PurchaseOrderListPage search={parsePurchaseOrderListSearch({ scope: "open" })} onPatchSearch={patchSearchMock} />
+            </Provider>,
+        );
+        expect(screen.queryByRole("group", { name: /tampilan daftar/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Per PO" })).toBeNull();
+        expect(feedMock).not.toHaveBeenCalled();
         const query = linesFeedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
         expect(query).toMatchObject({ status: "ORDERED" });
         expect(query).not.toHaveProperty("page");
-        cleanup();
+        expect(query).not.toHaveProperty("take");
+    });
+
+    test.each(["RECEIVED", "CANCELLED"])("%s keeps the choice Per PO and Per Item", (status) => {
+        renderList({ status });
+        expect(screen.getByRole("button", { name: "Per PO" }).getAttribute("aria-pressed")).toBe("true");
+        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status });
+        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
+        expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status });
+    });
+
+    test("the other tabs have no view choice", () => {
         renderList({ status: "PENDING_APPROVAL" });
         expect(screen.queryByRole("button", { name: /per item/i })).toBeNull();
         cleanup();
@@ -389,7 +428,6 @@ describe("per-item view", () => {
 
     test("Terbuka lets the buyer pick one of its two statuses for the per-item query", () => {
         renderList({ status: "PARTIALLY_RECEIVED" });
-        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
         expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "PARTIALLY_RECEIVED" });
         fireEvent.click(screen.getByRole("radio", { name: "Dipesan" }));
         expect(patchSearchMock).toHaveBeenCalledWith({ status: "ORDERED", scope: undefined });
