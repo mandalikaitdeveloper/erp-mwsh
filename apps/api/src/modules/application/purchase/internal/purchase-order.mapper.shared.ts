@@ -509,6 +509,8 @@ export type PurchaseOrderListRowPayload = {
     // draft-po-management BR4, BR10: only the PO list fills them.
     priority_summary?: ResponsePurchaseOrderDTO["priority_summary"];
     blocker_count?: number | null;
+    // Only the PO list fills it, for a PO with exactly one line.
+    single_item_name?: string;
 };
 
 export function mapPurchaseOrderListRow(
@@ -557,9 +559,10 @@ export function mapPurchaseOrderListRow(
         no_additional_charges: row.no_additional_charges,
         vat_exempt: row.vat_exempt,
         published_without_approval: row.published_without_approval,
-        // Other callers (inbox rows) leave the two keys out of the response.
+        // Other callers (inbox rows) leave the three keys out of the response.
         ...(row.priority_summary !== undefined && { priority_summary: row.priority_summary }),
         ...(row.blocker_count !== undefined && { blocker_count: row.blocker_count }),
+        ...(row.single_item_name !== undefined && { single_item_name: row.single_item_name }),
         // Detail-only fields (api.md): null on list and inbox rows.
         completeness_missing: null,
         item_extras: null,
