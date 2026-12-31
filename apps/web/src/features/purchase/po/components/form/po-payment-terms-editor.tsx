@@ -4,7 +4,7 @@ import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
-import { formatCurrencyAmount, formatPercent } from "@/lib/utils";
+import { cn, formatCurrencyAmount, formatPercent } from "@/lib/utils";
 import { defaultPaymentTerm } from "./po-editor-defaults";
 import type { PoFinancialsFormValues } from "./po.form.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
@@ -35,8 +35,11 @@ export function POPaymentTermsEditor({ payableTotal, currency }: { payableTotal:
             {!fields.length && <p className="text-xs text-muted-foreground">Belum ada termin. Total persentase harus 100%.</p>}
             {fields.map((field, index) => {
                 const percentError = errors?.[index]?.percent_of_total?.message;
+                const dateError = errors?.[index]?.due_date;
+                // The inputs align at the bottom, because a label can wrap. An error text below an input needs the top instead.
+                const invalid = Boolean(percentError || dateError);
                 const percentErrorId = `${id}-percent-${index}`;
-                return <div key={field.id} className="grid min-w-0 grid-cols-1 items-end gap-3 @xs/terms:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] @lg/terms:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]">
+                return <div key={field.id} className={cn("grid min-w-0 grid-cols-1 items-end gap-3 @xs/terms:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] @lg/terms:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]", invalid && "items-start")}>
                     <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
                         Persentase termin {index + 1} (%)
                         <Input inputMode="decimal" placeholder="0" aria-label={`Persentase termin ${index + 1}`}
@@ -46,8 +49,8 @@ export function POPaymentTermsEditor({ payableTotal, currency }: { payableTotal:
                         {percentError && <span id={percentErrorId} role="alert" className="block text-destructive">{percentError}</span>}
                     </label>
                     <DatePickerForm name={`payment_terms.${index}.due_date`} control={control} label={`Jatuh tempo termin ${index + 1}`} placeholder="Pilih tanggal"
-                        error={errors?.[index]?.due_date} />
-                    <div className="flex items-center justify-end gap-2 @xs/terms:col-span-2 @lg/terms:col-span-1">
+                        error={dateError} />
+                    <div className={cn("flex items-center justify-end gap-2 @xs/terms:col-span-2 @lg/terms:col-span-1", invalid && "@lg/terms:mt-5.5")}>
                         <span className="text-right text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">
                             {formatCurrencyAmount(payableTotal * numeric(terms[index]?.percent_of_total) / 100, currency)}
                         </span>
