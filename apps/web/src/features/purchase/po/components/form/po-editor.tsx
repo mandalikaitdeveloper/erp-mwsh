@@ -46,6 +46,7 @@ import { useRefusedSave } from "./use-refused-save";
 import { PoFormFooter } from "./po-form-footer";
 import { PoDraftBlockers } from "../po-draft-requirements";
 import { PoDraftRecords } from "../po-detail-records";
+import { liveBlockers } from "@/features/purchase/po/po-live-blockers";
 import { submitBlockerCount } from "@/features/purchase/po/po-blocker-text";
 import type { PoPreviewContext } from "../po-print";
 import { poPermission, type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
@@ -119,7 +120,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
 
     // A blocker action moves focus to the field itself. The same call serves the strip button and the opening focus.
     const focusField = (action: PurchaseOrderBlockerActionDTO, line: string | undefined): boolean =>
-        focusPoField(action, line, form.getValues("items").map((item) => item.item_slug));
+        focusPoField(action, line, form.getValues("items").map((item) => item.item_slug), form.getValues("payment_terms"));
     // The page opened with `focus`: focus the field once after the form has mounted, then tell the page to clear the param.
     const focusDone = useRef(false);
     useEffect(() => {
@@ -149,6 +150,8 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const chargeCategories = useChargeCategorySelector();
+    const [expected_delivery_date, payment_terms, currency, exchange_rate] = useWatch({ control: form.control, name: ["expected_delivery_date", "payment_terms", "currency", "exchange_rate"] });
+    const openBlockers = liveBlockers(blockers, { expected_delivery_date, payment_terms, currency, exchange_rate, items }, form.formState.defaultValues ?? {});
     const saving = create.isPending || replace.isPending || command.isSaving;
     const submitUncertain = command.status === "uncertain" || command.resending;
     const { running, run } = useDraftAction(form.handleSubmit, saving || submitUncertain || conflict, onBusyChange);
@@ -333,7 +336,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
                 <fieldset ref={within} disabled={pending || submitUncertain} aria-busy={pending} className="contents">
                 <div id="po-form-requirements" tabIndex={-1} className="scroll-mb-24 empty:hidden">
-                    <PoDraftBlockers blockers={blockers} mode={{ kind: "editor", onFocus: focusField }} />
+                    <PoDraftBlockers blockers={openBlockers} mode={{ kind: "editor", onFocus: focusField }} />
                 </div>
                 <PoCorrectionPanel />
                 <PoEditorSections onDraftPreview={onDraftPreview} savedPo={savedPo} initial={initial} supplier={supplier} supplierOptions={supplierOptions}
@@ -372,7 +375,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
                     canSubmit={canOrder && (approvalEnabled || canPublish)}
                     publishing={!approvalEnabled}
                     policyPending={approvalPolicy && (!approvalPolicy.isReady || approvalPolicy.isError)}
-                    blockerCount={submitBlockerCount(blockers)}
+                    blockerCount={submitBlockerCount(openBlockers)}
                     onCancel={onCancel ?? (() => undefined)}
                     onPreview={onPreview ? () => onPreview(form.getValues(), {
                         supplier: selectedSupplier ? { code: selectedSupplier.code, name: selectedSupplier.name } : savedPo?.supplier,

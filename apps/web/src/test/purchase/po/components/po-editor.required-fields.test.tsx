@@ -103,3 +103,39 @@ describe("a refused save leads to the field", () => {
         expect(replaceMock).not.toHaveBeenCalled();
     });
 });
+
+const pickDate = async (trigger: HTMLElement) => {
+    fireEvent.click(trigger);
+    const day = (await screen.findAllByRole("gridcell")).map((cell) => cell.querySelector<HTMLButtonElement>("button:not([disabled])")).find((button) => button !== null && button !== undefined);
+    fireEvent.click(day!);
+};
+const etaButton = () => screen.getByRole("button", { name: "Perkiraan Pengiriman" });
+const submitButton = () => screen.getByRole("button", { name: "Ajukan Persetujuan" });
+
+describe("the requirement alert follows the form", () => {
+    test("each filled requirement leaves at once; the submit opens with the last one; an emptied field returns its row", async () => {
+        render(<PurchaseOrderEditor initial={draft} />, { wrapper });
+        expect(screen.getByText("2 persyaratan belum terpenuhi")).toBeDefined();
+        await pickDate(etaButton());
+        expect(await screen.findByText("1 persyaratan belum terpenuhi")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Isi ETA" })).toBeNull();
+        expect(submitButton()).toHaveProperty("disabled", true);
+        addTerm("100");
+        await pickDate(dueDate(1));
+        await waitFor(() => expect(screen.queryByText(/persyaratan belum terpenuhi/)).toBeNull());
+        expect(submitButton()).toHaveProperty("disabled", false);
+        fireEvent.click(screen.getByRole("button", { name: "Hapus tanggal" }));
+        expect(await screen.findByText("1 persyaratan belum terpenuhi")).toBeDefined();
+        expect(submitButton()).toHaveProperty("disabled", true);
+    });
+
+    test("the terms action goes to the empty date, and the ETA action to the ETA", async () => {
+        render(<PurchaseOrderEditor initial={draft} />, { wrapper });
+        addTerm("100");
+        fireEvent.click(screen.getByRole("button", { name: /Rincian persyaratan/ }));
+        fireEvent.click(await screen.findByRole("button", { name: "Isi ETA" }));
+        expect(document.activeElement).toBe(etaButton());
+        fireEvent.click(screen.getByRole("button", { name: "Atur termin pembayaran" }));
+        expect(document.activeElement).toBe(dueDate(1));
+    });
+});
