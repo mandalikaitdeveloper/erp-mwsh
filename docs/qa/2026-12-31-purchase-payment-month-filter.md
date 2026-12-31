@@ -2,7 +2,7 @@
 
 Date: 2026-12-31 · Branch: `feature/purchase-payment-month-filter` · Plan: [2026-12-31-purchase-payment-month-filter](../plans/2026-12-31-purchase-payment-month-filter.md)
 Modules: [purchase/payment](../modules/purchase/payment/README.md)
-Head commit: `d1bf187a2` · Team mode: team · QA holder: Kujangga
+Head commit: `58746f819` · Team mode: team · QA holder: Kujangga
 Result: PENDING (QA final review) · Sign-off: pending
 
 ## Environment
@@ -32,7 +32,7 @@ Result: PENDING (QA final review) · Sign-off: pending
 | BB24 | AC41 | main | read the paid days of that list | every day is in October 2026 | 19 rows, all October | PASS | `ui-result.json` |
 | BB15 | AC39, AC41 | main | remove the chip | no month | as expected | PASS | `ui-result.json` |
 | BB16 | AC42 | main | month November 2026, then the forecast period 1–7 | tab `Termin`, that range, no month | 2026-12-01 to 2026-12-07, picker "Semua bulan" | PASS | `ui-result.json` |
-| BB17 | AC44 | main | that range, open the panel, change a draft choice, pick November 2026 | the panel closes; range and draft are gone | as expected; the draft choice was `Mata Uang` (the category case is a UI test) | PASS | `ui-result.json` |
+| BB17 | AC44 | main | that range, open the panel, change `Kategori` to Impor in the draft, pick November 2026 | the panel closes; the range is gone; the category is not applied; only the month applies | as expected; draft "Impor", URL with `due_month` only | PASS | `ui-result.json` |
 | BB23 | AC37 | main | pick November 2027, press Back, open the picker | month and shown year are 2026; the focus stays on the control after a pick | as expected | PASS | `ui-result.json` |
 | BB18 | AC45 | negative | open the URL with `due_month=1999-12` | picker "Semua bulan"; no read has the month | as expected | PASS | `ui-result.json` |
 | BB19 | AC38 | boundary | empty state: January 2099 | "Tidak ada termin yang cocok dengan filter." and Rp0 in the cards | as expected | PASS | `1440-empty.png` |
@@ -59,6 +59,7 @@ The exact amounts of AC38 and AC41 (PO-M) are service tests, because the product
 | WB10 | BR28 | `payment-page.tsx:64` | the paid month never reaches the cards | `payment-page.test.tsx` → "AC41: the paid month reaches the payment list only" | PASS |  |
 | WB11 | BR29 | `payment-search.ts:105` | month and range in one link | `payment-search.test.ts` → "a due month wins over a due range in one link (BR29)" | PASS |  |
 | WB12 | BR29 | `payment-filters.tsx:153` | a month clears the range and the draft | `payment-page.test.tsx` → "AC44: a month choice closes the open filter panel, clears the range, and drops the draft" | PASS |  |
+| WB17 | BR29 | `payment-filters.tsx:257` | a changed category draft; the active month again | `payment-page.test.tsx` → "AC44: a category changed in the draft is not applied by the month choice" | PASS | also "AC44: picking the active month again also closes the panel and drops the draft" |
 | WB13 | BR29 | `payment-page.tsx:49` | a range clears the month | `payment-page.test.tsx` → "AC42: a forecast period opens the terms with that range and no month" | PASS |  |
 | WB14 | BR25, AC45 | `payment-search.ts:93` | a bad month is dropped | `payment-search.test.ts` → "AC45: drops a month outside 2000-2100 or malformed, so no read sends it" | PASS |  |
 | WB15 | BR25 | `payment.service.ts:302` | category scope (S05) | `payment.service.test.ts` → "a month never widens the category scope (S05, BR17)" | PASS |  |
@@ -79,6 +80,7 @@ CODE review (another model family): `codex:gpt-6.1-sol`, branch round 1, verdict
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | CODE branch review F1 | The Postman text of the payment list named only active payments | ARC | fixed in `ccfa74855` |
+| Q2 | medium | QA final review r1, F1 | BB17 claimed a UI test for the category draft of AC44 that did not exist | FE, QA | fixed in `58746f819`: a UI test and a browser case |
 
 ## Outside this branch
 
