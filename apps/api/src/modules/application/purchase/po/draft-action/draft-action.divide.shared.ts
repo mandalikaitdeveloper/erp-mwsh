@@ -74,3 +74,21 @@ export const dividedItemRefusal = (segments: readonly PlannedSegment[]): Refusal
     const message = `${names} tidak bisa dibagi ke beberapa draft: satu item hanya boleh ada di satu PO aktif per bulan. Pindahkan seluruh jumlahnya ke satu draft.`;
     return { blocker: poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { itemSlugs: divided.flatMap((entry) => [...entry.slugs]), details: { message } }), message };
 };
+
+/** Indonesian grouping, 2 decimals only when they are not 0 (the text of api.md → Blockers). */
+export const formatQuantity = (value: Prisma.Decimal): string => {
+    const [whole = "0", fraction = "00"] = value.toFixed(2).split(".");
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return fraction === "00" ? grouped : `${grouped},${fraction}`;
+};
+
+/** BR11, BR4: the requested quantity is more than the line holds. */
+export const quantityMismatchRefusal = (line: DivideLine, quantity: Prisma.Decimal, original: Prisma.Decimal): Refusal => {
+    const unit = line.lineUnitName ?? line.itemUnitName ?? "";
+    return {
+        blocker: poActionBlocker("QUANTITY_MISMATCH", {
+            itemSlugs: [line.slug], details: { item_name: line.itemName, quantity: quantity.toNumber(), original_quantity: original.toNumber(), unit },
+        }),
+        message: `Quantity Mismatch: ${formatQuantity(quantity)} dari ${formatQuantity(original)} ${unit} (${line.itemName})`,
+    };
+};

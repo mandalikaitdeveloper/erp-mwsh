@@ -8,7 +8,7 @@ import { assertPurchaseOrderDateAllowed, makeSlug, workOrderMonthKey } from "../
 import { linePriority, prioritySummary } from "../../internal/purchase-order-priority.shared.js";
 import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable, assertNoActivePoLineForItem } from "../po.service.js";
 import { poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
-import { assertUnitPrecision, dividedItemRefusal, plannedSource, type DivideLine, type Refusal } from "../draft-action/draft-action.divide.shared.js";
+import { assertUnitPrecision, dividedItemRefusal, formatQuantity, plannedSource, quantityMismatchRefusal, type DivideLine, type Refusal } from "../draft-action/draft-action.divide.shared.js";
 import { draftSplitNote, signOffIdsByPo, writeDraftSplitHistory, writeUnitEvents } from "../draft-action/draft-action.history.shared.js";
 import { assertWorkOrderSumsUnchanged, lockDraftActionResources } from "../draft-action/draft-action.locks.shared.js";
 import { divideLine, moveLine, planDivide, recomputeDraft, type LineRatio, type PlanLine } from "../draft-action/draft-action.lines.shared.js";
@@ -60,13 +60,6 @@ const loadLines = async (db: Prisma.TransactionClient, poId: string): Promise<Lo
 const ratioOf = (line: LoadedLine): LineRatio | null => (line.ratio === null ? null : { n: Number(line.ratio.n), d: Number(line.ratio.d) });
 /** An old manual line without allocation holds its whole quantity as manual (PU1 BR6). */
 const manualOf = (line: LoadedLine): Prisma.Decimal => (line.allocations.length === 0 ? line.ordered_qty : line.manual_qty);
-
-/** Indonesian grouping, 2 decimals only when they are not 0 (the text of api.md → Blockers). */
-const formatQuantity = (value: Prisma.Decimal): string => {
-    const [whole = "0", fraction = "00"] = value.toFixed(2).split(".");
-    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return fraction === "00" ? grouped : `${grouped},${fraction}`;
-};
 
 /* --------------------------------- planning --------------------------------- */
 
@@ -130,15 +123,7 @@ const planDividedLine = (line: LoadedLine, entry: NamedLine & { keep: Prisma.Dec
         };
     }
     if (total.greaterThan(line.ordered_qty)) {
-        return {
-            segments: [wholeSegment(line, ORIGIN)],
-            refusal: {
-                blocker: poActionBlocker("QUANTITY_MISMATCH", {
-                    itemSlugs: [line.slug], details: { item_name: line.itemName, quantity: total.toNumber(), original_quantity: line.ordered_qty.toNumber(), unit },
-                }),
-                message: `Quantity Mismatch: ${formatQuantity(total)} dari ${formatQuantity(line.ordered_qty)} ${unit} (${line.itemName})`,
-            },
-        };
+        return { segments: [wholeSegment(line, ORIGIN)], refusal: quantityMismatchRefusal(line, total, line.ordered_qty) };
     }
     const places = [...(entry.keep.greaterThan(0) ? [{ draft: ORIGIN, qty: entry.keep }] : []), ...entry.parts.map((part) => ({ draft: part.part, qty: part.qty }))];
     if (places.length === 1) return { segments: [{ ...wholeSegment(line, places[0]!.draft) }] };

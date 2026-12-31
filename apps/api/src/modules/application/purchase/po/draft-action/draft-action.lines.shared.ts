@@ -208,6 +208,16 @@ export const planDivide = (line: PlanLine, ratio: LineRatio | null, partQtys: re
     return parts;
 };
 
+/** The line as it is after a division: the quantities of the part, and only its allocation pieces. */
+export const linePart = <T extends PlanLine>(line: T, part: DividePartPlan): T => {
+    const pieceQty = new Map(part.allocations.map((piece) => [piece.source_id, piece.allocated_qty] as const));
+    const allocations = line.allocations.flatMap((allocation) => {
+        const allocated = pieceQty.get(allocation.id);
+        return allocated === undefined ? [] : [{ ...allocation, allocated_qty: allocated }];
+    });
+    return { ...line, ordered_qty: part.ordered_qty, manual_qty: part.manual_qty, manual_reason: part.manual_reason, allocations };
+};
+
 export type PartMovePlan = {
     /** What stays on the origin line. */
     keep: DividePartPlan;
@@ -225,15 +235,7 @@ export type PartMovePlan = {
 export const planPartMove = (line: PlanLine, ratio: LineRatio | null, movedQty: Prisma.Decimal, twin: PlanLine | null): PartMovePlan => {
     const [keep, moved] = planDivide(line, ratio, [line.ordered_qty.minus(movedQty), movedQty]) as [DividePartPlan, DividePartPlan];
     if (twin === null) return { keep, moved, twin: null };
-    const pieceQty = new Map(moved.allocations.map((piece) => [piece.source_id, piece.allocated_qty] as const));
-    const part: PlanLine = {
-        ...line, ordered_qty: moved.ordered_qty, manual_qty: moved.manual_qty, manual_reason: moved.manual_reason,
-        allocations: line.allocations.flatMap((allocation) => {
-            const allocated = pieceQty.get(allocation.id);
-            return allocated === undefined ? [] : [{ ...allocation, allocated_qty: allocated }];
-        }),
-    };
-    const join = planJoin(twin, part);
+    const join = planJoin(twin, linePart(line, moved));
     const comesIn = new Set(join.allocationWrites.filter((write) => write.moveToWinner).map((write) => write.id));
     return { keep, moved, twin: { lineId: twin.id, join, newPieces: moved.allocations.filter((piece) => comesIn.has(piece.source_id)) } };
 };

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type SupplierCurrency } from "@prisma/client";
 import type { z } from "zod";
-import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import { prisma } from "../../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
@@ -40,6 +39,23 @@ import {
     type ResponseSupplierChangePreviewDTO,
     type ResponseSupplierOptionsDTO,
 } from "./supplier-change.schema.js";
+import {
+    assertNoAllocationMix,
+    isRecommendation,
+    moveCurrency,
+    namedLines,
+    originLinesAfter,
+    planChange,
+    planLineSelect,
+    planTarget,
+    resolveMoves,
+    targetResultInputs,
+    twinOf,
+    type DraftLine,
+    type LinkRow,
+    type SupplierFacts,
+    type TargetFacts,
+} from "./supplier-change.plan.shared.js";
 
 // Supplier change of a draft PO: the supplier options, the preview, and the whole-draft write (README BR1, BR3–BR6, BR15–BR18,
 // BR21; plan N5, N6; docs/modules/purchase/draft-flexibility/flow.md → Supplier change). The write runs the shared draft action
@@ -58,15 +74,12 @@ const NOT_DRAFT_MESSAGE = "Hanya draft yang dapat diganti";
 const SAME_SUPPLIER_MESSAGE = "Pilih supplier lain";
 const INACTIVE_MESSAGE = "Supplier tidak aktif";
 const NOTE_MESSAGE = "Catatan perubahan supplier wajib diisi (1–500 karakter)";
-const LINE_SLUGS_MESSAGE = "Baris tidak ditemukan pada draft";
 const SAME_DRAFT_MESSAGE = "Draft tujuan harus berbeda dari draft asal";
 const NEW_DRAFT_LABEL = "Draft baru";
 /** S22: at most 5 links per item (`item-supplier.schema.ts:8`) × 100 lines. */
 const OPTION_LINKS_MAX = 500;
 /** S22: the preview offers at most this many drafts of the new supplier. */
 const TARGETS_MAX = 50;
-/** BR7: a draft holds at most this many lines (`po-draft.schema.ts:50`). */
-const RESULT_LINES_MAX = 100;
 const ZERO = new Prisma.Decimal(0);
 
 const fieldError = (path: string, message: string, statusCode = 400): ValidationError =>
@@ -77,16 +90,6 @@ const staleVersion = (slug: string): ConflictError =>
     new ConflictError("Versi Purchase Order sudah berubah; muat ulang data", "STALE_PURCHASE_ORDER_VERSION", { slugs: [slug] });
 
 /* ----------------------------------- reads ----------------------------------- */
-
-type SupplierFacts = {
-    id: number;
-    slug: string;
-    name: string;
-    currency: SupplierCurrency;
-    source: "LOCAL" | "IMPORT";
-    is_fragrance: boolean;
-    deleted_at: Date | null;
-};
 
 const supplierSelect = { id: true, slug: true, name: true, currency: true, source: true, is_fragrance: true, deleted_at: true } as const;
 
@@ -99,6 +102,7 @@ type DraftState = {
     currency: SupplierCurrency;
     exchange_rate: Prisma.Decimal;
     exchange_rate_date: Date | null;
+    po_date: Date;
     supplier_id: number;
     subtotal_amount: Prisma.Decimal;
     total_amount: Prisma.Decimal;
@@ -106,20 +110,14 @@ type DraftState = {
 };
 
 const draftSelect = {
-    id: true, slug: true, po_number: true, version: true, status: true, currency: true, exchange_rate: true, exchange_rate_date: true, supplier_id: true,
+    id: true, slug: true, po_number: true, version: true, status: true, currency: true, exchange_rate: true, exchange_rate_date: true, po_date: true, supplier_id: true,
     subtotal_amount: true, total_amount: true, supplier_payable_amount: true,
     supplier: { select: supplierSelect },
 } as const;
 
-const lineSelect = {
-    id: true, slug: true, po_id: true, item_id: true, unit_id: true, rm_name_snapshot: true, ordered_qty: true, unit_price: true, manual_priority: true,
-    allocations: { select: { work_order_id: true, work_order_priority: true, recommendation_sign_off_id: true, work_order: { select: { month: true, year: true } } } },
-} as const;
-type DraftLine = Prisma.PurchaseOrderItemGetPayload<{ select: typeof lineSelect }>;
-
 /** The lines of several drafts in one statement (D09), grouped by draft id, each group in slug order. */
 const loadLinesOf = async (db: Db, poIds: readonly string[]): Promise<Map<string, DraftLine[]>> => {
-    const rows = await db.purchaseOrderItem.findMany({ where: { po_id: { in: [...poIds] } }, orderBy: { slug: "asc" }, select: lineSelect });
+    const rows = await db.purchaseOrderItem.findMany({ where: { po_id: { in: [...poIds] } }, orderBy: { slug: "asc" }, select: planLineSelect });
     const byPo = new Map<string, DraftLine[]>();
     for (const row of rows) {
         const group = byPo.get(row.po_id) ?? [];
@@ -131,74 +129,12 @@ const loadLinesOf = async (db: Db, poIds: readonly string[]): Promise<Map<string
 
 const loadLines = async (db: Db, poId: string): Promise<DraftLine[]> => (await loadLinesOf(db, [poId])).get(poId) ?? [];
 
-type LinkRow = { item_id: string; unit_price: Prisma.Decimal; currency: SupplierCurrency };
-
 /** The links of one supplier to the items of the lines, by item id. */
 const loadLinks = async (db: Db, supplierId: number, lines: readonly DraftLine[]): Promise<Map<string, LinkRow>> => {
     const itemIds = [...new Set(lines.flatMap((line) => (line.item_id === null ? [] : [line.item_id])))];
     if (itemIds.length === 0) return new Map();
-    const rows = await db.itemSupplier.findMany({ where: { supplier_id: supplierId, item_id: { in: itemIds } }, select: { item_id: true, unit_price: true, currency: true } });
+    const rows = await db.itemSupplier.findMany({ where: { supplier_id: supplierId, item_id: { in: itemIds } }, select: { item_id: true, unit_price: true, currency: true, min_buy: true } });
     return new Map(rows.map((row) => [row.item_id, row] as const));
-};
-
-/** The lines that a request names. Missing or `null` is every line. An unknown slug answers 400 on `line_slugs`. */
-const namedLines = (requested: readonly string[] | null | undefined, lines: readonly DraftLine[]): DraftLine[] => {
-    if (requested === null || requested === undefined) return [...lines];
-    const bySlug = new Map(lines.map((line) => [line.slug, line] as const));
-    if (requested.some((slug) => !bySlug.has(slug))) throw fieldError("line_slugs", LINE_SLUGS_MESSAGE);
-    return requested.map((slug) => bySlug.get(slug) as DraftLine);
-};
-
-/**
- * BR1: the whole draft. A part of the lines belongs to the line move (BR2). The write chooses its path before the locks; a draft
- * whose lines changed in between is stale.
- */
-const wholeDraftLines = (slug: string, requested: readonly string[] | null | undefined, lines: readonly DraftLine[]): DraftLine[] => {
-    const named = namedLines(requested, lines);
-    if (named.length !== lines.length) throw staleVersion(slug);
-    return named;
-};
-
-/* ----------------------------------- planning ----------------------------------- */
-
-type PricePlan = { prices: Map<string, Prisma.Decimal>; rows: PoActionBlockerDTO[] };
-
-/**
- * BR3, BR5: the price of each line under the new supplier and every cause. A line takes the link price when the link currency
- * equals the new draft currency and the price is above 0. Else the price is 0 (the old price never carries over): a link in
- * another currency warns CURRENCY_ADJUSTMENT_NEEDED, a link at 0 warns SUPPLIER_PRICE_MISSING, a missing link refuses.
- */
-const planPrices = (
-    draft: { slug: string; label: string },
-    lines: readonly DraftLine[],
-    supplier: SupplierFacts,
-    links: ReadonlyMap<string, LinkRow>,
-): PricePlan => {
-    const rows: PoActionBlockerDTO[] = [];
-    const prices = new Map<string, Prisma.Decimal>();
-    if (supplier.deleted_at !== null) rows.push(poActionBlocker("SUPPLIER_INACTIVE"));
-    // ARC keys (arc-keys.md): LEGACY_LINE is a draft cause, one row per draft with `draft_slug` and `draft_label`.
-    const legacy: PoActionBlockerDTO[] = [];
-    for (const line of lines) {
-        prices.set(line.slug, ZERO);
-        if (line.item_id === null) {
-            if (legacy.length === 0) legacy.push(poActionBlocker("LEGACY_LINE", { details: { draft_slug: draft.slug, draft_label: draft.label } }));
-            continue;
-        }
-        const link = links.get(line.item_id);
-        if (!link) {
-            rows.push(poActionBlocker("SUPPLIER_NOT_LINKED", { itemSlugs: [line.slug], details: { item_name: line.rm_name_snapshot } }));
-        } else if (link.currency !== supplier.currency) {
-            rows.push(poActionBlocker("CURRENCY_ADJUSTMENT_NEEDED", {
-                itemSlugs: [line.slug], details: { item_name: line.rm_name_snapshot, link_currency: link.currency, draft_currency: supplier.currency },
-            }));
-        } else if (link.unit_price.greaterThan(0)) {
-            prices.set(line.slug, link.unit_price);
-        } else {
-            rows.push(poActionBlocker("SUPPLIER_PRICE_MISSING", { itemSlugs: [line.slug], details: { item_name: line.rm_name_snapshot } }));
-        }
-    }
-    return { prices, rows: [...rows, ...legacy] };
 };
 
 const detailText = (row: PoActionBlockerDTO, key: string): string => {
@@ -223,30 +159,11 @@ const resolveRate = async (db: Db, draft: DraftState, currency: SupplierCurrency
     return { rate: master.rate, date: master.fetchedAt };
 };
 
-/* ------------------------------- target planning ------------------------------- */
-
-/** A draft of the new supplier that can take moved lines (BR2). */
-type TargetFacts = {
-    id: string;
-    slug: string;
-    label: string;
-    version: number;
-    status: string;
-    supplier_id: number;
-    /** S05: the category of the target's supplier, for the scope check of the preview. */
-    supplier_category: { source: "LOCAL" | "IMPORT"; is_fragrance: boolean };
-    currency: string;
-    exchange_rate: Prisma.Decimal;
-    total_amount: Prisma.Decimal;
-    hasPaidTerm: boolean;
-    lines: readonly DraftLine[];
-};
-
 const loadTargets = async (db: Db, where: Prisma.PurchaseOrderWhereInput, take: number): Promise<TargetFacts[]> => {
     const rows = await db.purchaseOrder.findMany({
         where, orderBy: [{ created_at: "desc" }, { id: "asc" }], take,
         select: {
-            id: true, slug: true, po_number: true, version: true, status: true, supplier_id: true, currency: true, exchange_rate: true, total_amount: true,
+            id: true, slug: true, po_number: true, version: true, status: true, supplier_id: true, currency: true, exchange_rate: true, po_date: true, total_amount: true,
             payment_terms: { where: { status: "PAID" }, select: { id: true }, take: 1 },
             supplier: { select: { source: true, is_fragrance: true } },
         },
@@ -255,76 +172,8 @@ const loadTargets = async (db: Db, where: Prisma.PurchaseOrderWhereInput, take: 
     return rows.map((row) => ({
         supplier_category: row.supplier,
         id: row.id, slug: row.slug, label: row.po_number ?? row.slug, version: row.version, status: row.status, supplier_id: row.supplier_id, currency: row.currency,
-        exchange_rate: row.exchange_rate, total_amount: row.total_amount, hasPaidTerm: row.payment_terms.length > 0, lines: lines.get(row.id) ?? [],
+        po_date: row.po_date, exchange_rate: row.exchange_rate, total_amount: row.total_amount, hasPaidTerm: row.payment_terms.length > 0, lines: lines.get(row.id) ?? [],
     }));
-};
-
-const monthKey = (row: { month: number; year: number }): string => `${row.year}-${String(row.month).padStart(2, "0")}`;
-/** BR22: the same RM and unit. */
-const sameItemAndUnit = (left: DraftLine, right: DraftLine): boolean => left.item_id !== null && left.item_id === right.item_id && left.unit_id === right.unit_id;
-const isRecommendation = (allocation: { recommendation_sign_off_id: string | null }): boolean => allocation.recommendation_sign_off_id !== null;
-const workOrderIdsOf = (line: DraftLine): Set<number> => new Set(line.allocations.map((allocation) => allocation.work_order_id));
-
-/** The twin of a moved line on the target: the line with the same item and unit. */
-const twinOf = (line: DraftLine, targetLines: readonly DraftLine[]): DraftLine | undefined => targetLines.find((candidate) => sameItemAndUnit(candidate, line));
-
-/** BR7, BR22: every cause that makes `target` refuse the moved lines. The list is empty when the target can take them. */
-const planTarget = (moved: readonly DraftLine[], supplier: SupplierFacts, target: TargetFacts): PoActionBlockerDTO[] => {
-    const rows: PoActionBlockerDTO[] = [];
-    const draft = { draft_slug: target.slug, draft_label: target.label };
-    if (target.supplier_id !== supplier.id) rows.push(poActionBlocker("INCOMPATIBLE_SUPPLIER", { details: draft }));
-    if (target.currency !== supplier.currency) rows.push(poActionBlocker("CURRENCY_MISMATCH", { details: { ...draft, currency: target.currency } }));
-    if (target.hasPaidTerm) rows.push(poActionBlocker("PAID_TERM", { details: draft }));
-    if (target.lines.some((line) => line.item_id === null)) rows.push(poActionBlocker("LEGACY_LINE", { details: draft }));
-    const joined = moved.filter((line) => twinOf(line, target.lines) !== undefined).length;
-    const count = target.lines.length + moved.length - joined;
-    if (count > RESULT_LINES_MAX) rows.push(poActionBlocker("RESULT_OVER_LIMIT", { details: { ...draft, count } }));
-    for (const line of moved) {
-        const twin = twinOf(line, target.lines);
-        // BR24: a manual line (no allocation) joins; BR22 applies when both lines hold allocations.
-        if (!twin || twin.allocations.length === 0 || line.allocations.length === 0) continue;
-        const left = workOrderIdsOf(line);
-        const right = workOrderIdsOf(twin);
-        const sameWorkOrders = left.size === right.size && [...left].every((id) => right.has(id));
-        const sameAllocations = line.allocations.every((allocation) => twin.allocations.some((other) => other.work_order_id === allocation.work_order_id
-            && other.recommendation_sign_off_id === allocation.recommendation_sign_off_id && other.work_order_priority === allocation.work_order_priority));
-        if (sameWorkOrders && sameAllocations) continue;
-        const months = [...new Set([...line.allocations, ...twin.allocations].map((allocation) => monthKey(allocation.work_order)))].sort();
-        rows.push(poActionBlocker(!sameWorkOrders && months.length > 1 ? "SAME_ITEM_OTHER_MONTH_WO" : "SAME_ITEM_OTHER_WO", {
-            itemSlugs: [line.slug], details: { item_name: line.rm_name_snapshot, months },
-        }));
-    }
-    return rows;
-};
-
-/** BR12, AB8: a legacy WO allocation and a Recommendation allocation never meet in one draft. */
-const assertNoAllocationMix = (moved: readonly DraftLine[], targetLines: readonly DraftLine[]): void => {
-    const allocationsOf = (lines: readonly DraftLine[]) => lines.flatMap((line) => line.allocations);
-    const movedAll = allocationsOf(moved);
-    const targetAll = allocationsOf(targetLines);
-    const mixed = (movedAll.some(isRecommendation) && targetAll.some((allocation) => !isRecommendation(allocation)))
-        || (movedAll.some((allocation) => !isRecommendation(allocation)) && targetAll.some(isRecommendation));
-    if (mixed) {
-        throw new ConflictError("Alokasi Rekomendasi tidak dapat digabung dengan alokasi WO lama", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_ALLOCATION_LOCKED);
-    }
-};
-
-/** The line inputs of the target after the move: a moved line adds its quantity to its twin (BR24) or comes in at its new price. */
-const targetResultInputs = (
-    targetLines: readonly DraftLine[],
-    moved: readonly DraftLine[],
-    prices: ReadonlyMap<string, Prisma.Decimal>,
-): Array<{ orderedQty: Prisma.Decimal; unitPrice: Prisma.Decimal }> => {
-    type Input = { orderedQty: Prisma.Decimal; unitPrice: Prisma.Decimal };
-    const inputs = new Map<string, Input>(targetLines.map((line): [string, Input] => [line.id, { orderedQty: line.ordered_qty, unitPrice: line.unit_price }]));
-    const extra: Input[] = [];
-    for (const line of moved) {
-        const twin = twinOf(line, targetLines);
-        const entry = twin ? inputs.get(twin.id) : undefined;
-        if (entry) entry.orderedQty = entry.orderedQty.plus(line.ordered_qty);
-        else extra.push({ orderedQty: line.ordered_qty, unitPrice: prices.get(line.slug) ?? line.unit_price });
-    }
-    return [...inputs.values(), ...extra];
 };
 
 const assertNote = (note: string): string => {
@@ -388,28 +237,37 @@ export const previewSupplierChange = async (slug: string, body: RequestSupplierC
     if (po.status === "DRAFT" && po.version !== body.expected_version) throw staleVersion(po.slug);
     const supplier = await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: supplierSelect });
     if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
-    if (supplier.id === po.supplier_id) throw fieldError("supplier_slug", SAME_SUPPLIER_MESSAGE);
+    const keepsSupplier = supplier.id === po.supplier_id;
+    // draft-move-panel BR5: only a request with a quantity per line may keep the supplier.
+    if (keepsSupplier && body.lines === undefined) throw fieldError("supplier_slug", SAME_SUPPLIER_MESSAGE);
     // S05, BR6: the preview needs the same `:write` keys as the write; it must not show drafts of a category that the actor cannot change.
     assertPurchaseOrderPermission(actor, supplier, "write");
 
     const allLines = await loadLines(prisma, po.id);
-    const moved = namedLines(body.line_slugs, allLines);
-    const plan = planPrices({ slug: po.slug, label: po.po_number ?? po.slug }, moved, supplier, await loadLinks(prisma, supplier.id, moved));
-    const { rate } = await resolveRate(prisma, po, supplier.currency);
+    const resolved = resolveMoves(body, allLines, keepsSupplier);
+    const moved = resolved.moves.map((move) => move.part);
+    const links = await loadLinks(prisma, supplier.id, moved);
+    const label = po.po_number ?? po.slug;
+    const currency = moveCurrency(po.currency, supplier, keepsSupplier);
+    const planFor = (target: TargetFacts | null) => planChange({
+        draft: { slug: po.slug, label, currency: po.currency, po_date: po.po_date }, lines: allLines, resolved, supplier, keepsSupplier, links, target, byQuantity: body.lines !== undefined,
+    });
+    const { rate } = await resolveRate(prisma, po, currency);
     const chargeRows = await prisma.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
-    const movedLines = (targetRate: Prisma.Decimal) => moved.map((line) => {
-        const price = plan.prices.get(line.slug) ?? ZERO;
+    const movedLines = (prices: ReadonlyMap<string, Prisma.Decimal>, targetRate: Prisma.Decimal) => resolved.moves.map(({ line, part }) => {
+        const price = prices.get(line.slug) ?? ZERO;
         return {
-            line_slug: line.slug, item_name: line.rm_name_snapshot, ordered_qty: toNumber(line.ordered_qty), unit_price_before: toUnitPriceNumber(line.unit_price),
-            unit_price_after: price.greaterThan(0) ? toUnitPriceNumber(price) : null, line_total_after: toMoneyNumber(lineSnapshot(line.ordered_qty, price, targetRate).line_total),
-            work_order_ids: [...new Set(line.allocations.map((allocation) => allocation.work_order_id))].sort((left, right) => left - right),
-            priority: linePriority(line),
+            line_slug: line.slug, item_name: line.rm_name_snapshot, ordered_qty: toNumber(part.ordered_qty), unit_price_before: toUnitPriceNumber(line.unit_price),
+            unit_price_after: price.greaterThan(0) ? toUnitPriceNumber(price) : null, line_total_after: toMoneyNumber(lineSnapshot(part.ordered_qty, price, targetRate).line_total),
+            work_order_ids: [...new Set(part.allocations.map((allocation) => allocation.work_order_id))].sort((left, right) => left - right),
+            priority: linePriority(part),
         };
     });
     const withApproval = (rows: readonly PoActionBlockerDTO[]) => partitionBlockers(po.status === "PENDING_APPROVAL" ? [...rows, poActionBlocker("IN_APPROVAL")] : rows);
 
-    if (moved.length === allLines.length) {
+    if (resolved.kind === "WHOLE") {
         // BR1: the whole draft.
+        const plan = planFor(null);
         const totals = calculatePurchaseOrderTotals(
             moved.map((line) => ({ orderedQty: line.ordered_qty, unitPrice: plan.prices.get(line.slug) ?? line.unit_price })), rate, chargeInputsFromRows(chargeRows),
         );
@@ -417,10 +275,10 @@ export const previewSupplierChange = async (slug: string, body: RequestSupplierC
         const { blockers, warnings } = withApproval(plan.rows);
         return {
             drafts: [{
-                slug: po.slug, label: po.po_number ?? po.slug, version: po.version, total_before: toMoneyNumber(po.total_amount), total_after: toMoneyNumber(totals.totalAmount),
+                slug: po.slug, label, version: po.version, total_before: toMoneyNumber(po.total_amount), total_after: toMoneyNumber(totals.totalAmount),
                 category_before: derivePurchaseOrderCategory(po.supplier), category_after: derivePurchaseOrderCategory(supplier), currency_after: supplier.currency,
             }],
-            lines: movedLines(rate),
+            lines: movedLines(plan.prices, rate),
             targets: [],
             blockers,
             warnings,
@@ -428,12 +286,11 @@ export const previewSupplierChange = async (slug: string, body: RequestSupplierC
     }
 
     // BR2: a part of the lines. The origin keeps the rest; the target is a new draft or a draft that the user picked.
-    const movedIds = new Set(moved.map((line) => line.id));
     const originTotals = calculatePurchaseOrderTotals(
-        allLines.filter((line) => !movedIds.has(line.id)).map((line) => ({ orderedQty: line.ordered_qty, unitPrice: line.unit_price })), po.exchange_rate, chargeInputsFromRows(chargeRows),
+        originLinesAfter(allLines, resolved).map((line) => ({ orderedQty: line.ordered_qty, unitPrice: line.unit_price })), po.exchange_rate, chargeInputsFromRows(chargeRows),
     );
     assertPurchaseTotalsWithinBounds(originTotals);
-    const candidates = await loadTargets(prisma, { supplier_id: supplier.id, status: "DRAFT", currency: supplier.currency }, TARGETS_MAX);
+    const candidates = await loadTargets(prisma, { supplier_id: supplier.id, status: "DRAFT", currency, id: { not: po.id } }, TARGETS_MAX);
     const request = body.target ?? { kind: "NEW" as const };
     let chosen: TargetFacts | null = null;
     if (request.kind === "EXISTING") {
@@ -445,26 +302,29 @@ export const previewSupplierChange = async (slug: string, body: RequestSupplierC
         if (chosen.status !== "DRAFT") throw new ValidationError(NOT_DRAFT_MESSAGE);
         if (chosen.version !== request.expected_version) throw staleVersion(chosen.slug);
     }
+    const plan = planFor(chosen);
     const targetRate = chosen ? chosen.exchange_rate : rate;
-    const targetCharges = chosen ? chargeInputsFromRows(await prisma.purchaseOrderCharge.findMany({ where: { po_id: chosen.id }, orderBy: { sort_order: "asc" } })) : [];
+    // A new draft of the current supplier copies the charges of the origin, as a split does; a new draft of another supplier has none.
+    const newDraftCharges = keepsSupplier ? chargeInputsFromRows(chargeRows) : [];
+    const targetCharges = chosen ? chargeInputsFromRows(await prisma.purchaseOrderCharge.findMany({ where: { po_id: chosen.id }, orderBy: { sort_order: "asc" } })) : newDraftCharges;
     const targetTotals = calculatePurchaseOrderTotals(targetResultInputs(chosen?.lines ?? [], moved, plan.prices), targetRate, targetCharges);
     assertPurchaseTotalsWithinBounds(targetTotals);
-    const { blockers, warnings } = withApproval([...plan.rows, ...(chosen ? planTarget(moved, supplier, chosen) : [])]);
+    const { blockers, warnings } = withApproval(plan.rows);
     const category = derivePurchaseOrderCategory(supplier);
     return {
         drafts: [
             {
-                slug: po.slug, label: po.po_number ?? po.slug, version: po.version, total_before: toMoneyNumber(po.total_amount), total_after: toMoneyNumber(originTotals.totalAmount),
+                slug: po.slug, label, version: po.version, total_before: toMoneyNumber(po.total_amount), total_after: toMoneyNumber(originTotals.totalAmount),
                 category_before: derivePurchaseOrderCategory(po.supplier), category_after: derivePurchaseOrderCategory(po.supplier), currency_after: po.currency,
             },
             chosen
-                ? { slug: chosen.slug, label: chosen.label, version: chosen.version, total_before: toMoneyNumber(chosen.total_amount), total_after: toMoneyNumber(targetTotals.totalAmount), category_before: category, category_after: category, currency_after: supplier.currency }
-                : { slug: null, label: NEW_DRAFT_LABEL, version: null, total_before: null, total_after: toMoneyNumber(targetTotals.totalAmount), category_before: null, category_after: category, currency_after: supplier.currency },
+                ? { slug: chosen.slug, label: chosen.label, version: chosen.version, total_before: toMoneyNumber(chosen.total_amount), total_after: toMoneyNumber(targetTotals.totalAmount), category_before: category, category_after: category, currency_after: currency }
+                : { slug: null, label: NEW_DRAFT_LABEL, version: null, total_before: null, total_after: toMoneyNumber(targetTotals.totalAmount), category_before: null, category_after: category, currency_after: currency },
         ],
-        lines: movedLines(targetRate),
-        targets: candidates
-            .filter((row) => row.id !== po.id)
-            .map((row) => ({ slug: row.slug, label: row.label, version: row.version, blocked_cause: planTarget(moved, supplier, row)[0]?.cause ?? null })),
+        lines: movedLines(plan.prices, targetRate),
+        targets: candidates.map((row) => ({
+            slug: row.slug, label: row.label, version: row.version, blocked_cause: planTarget(moved, { supplierId: supplier.id, currency }, row)[0]?.cause ?? null,
+        })),
         blockers,
         warnings,
     };
@@ -505,8 +365,14 @@ const applyWholeDraftChange = async (
     const newSupplier: SupplierFacts = { ...newLocked, name: newName.name };
     facts.oldSupplierSlug = oldName.slug;
 
-    const lines = wholeDraftLines(po.slug, body.line_slugs, await loadLines(tx, po.id));
-    const plan = planPrices({ slug: po.slug, label: po.po_number ?? po.slug }, lines, newSupplier, await loadLinks(tx, newSupplier.id, lines));
+    const lines = await loadLines(tx, po.id);
+    const resolved = resolveMoves(body, lines, false);
+    // The write chooses its path before the locks; a draft whose lines changed in between is stale.
+    if (resolved.kind !== "WHOLE") throw staleVersion(po.slug);
+    const plan = planChange({
+        draft: { slug: po.slug, label: po.po_number ?? po.slug, currency: po.currency, po_date: po.po_date }, lines, resolved, supplier: newSupplier, keepsSupplier: false,
+        links: await loadLinks(tx, newSupplier.id, lines), target: null, byQuantity: false,
+    });
     // BR5, BR20: every refusing cause at once; a warning never refuses.
     const { blockers } = partitionBlockers(plan.rows);
     if (blockers.length > 0) assertNoRefusingBlockers(blockers, refusalMessage(blockers));
@@ -642,22 +508,26 @@ const applyLineMove = async (
     facts.oldSupplierSlug = oldName.slug;
 
     const allLines = await loadLines(tx, po.id);
-    const moved = namedLines(body.line_slugs, allLines);
-    if (moved.length === allLines.length) throw staleVersion(po.slug);
-    const plan = planPrices({ slug: po.slug, label: po.po_number ?? po.slug }, moved, newSupplier, await loadLinks(tx, newSupplier.id, moved));
+    const resolved = resolveMoves(body, allLines, false);
+    if (resolved.kind !== "MOVE") throw staleVersion(po.slug);
+    const moved = resolved.moves.map((move) => move.part);
     const target: TargetFacts | null = targetPo
         ? {
             id: targetPo.id, slug: targetPo.slug, label: targetPo.po_number ?? targetPo.slug, version: targetPo.version, status: targetPo.status, supplier_id: targetPo.supplier_id,
             supplier_category: locked.suppliers.find((row) => row.id === targetPo.supplier_id) ?? newLocked,
-            currency: targetPo.currency, exchange_rate: targetPo.exchange_rate, total_amount: targetPo.total_amount,
+            currency: targetPo.currency, po_date: targetPo.po_date, exchange_rate: targetPo.exchange_rate, total_amount: targetPo.total_amount,
             hasPaidTerm: (await tx.purchaseOrderPaymentTerm.findFirst({ where: { po_id: targetPo.id, status: "PAID" }, select: { id: true } })) !== null,
             lines: await loadLines(tx, targetPo.id),
         }
         : null;
     // AB8 answers 409 at once; every other cause of BR5, BR7, and BR22 refuses together (BR20).
     if (target) assertNoAllocationMix(moved, target.lines);
-    const { blockers } = partitionBlockers([...plan.rows, ...(target ? planTarget(moved, newSupplier, target) : [])]);
-    if (blockers.length > 0) assertNoRefusingBlockers(blockers, refusalMessage(blockers));
+    const plan = planChange({
+        draft: { slug: po.slug, label: po.po_number ?? po.slug, currency: po.currency, po_date: po.po_date }, lines: allLines, resolved, supplier: newSupplier, keepsSupplier: false,
+        links: await loadLinks(tx, newSupplier.id, moved), target, byQuantity: false,
+    });
+    const { blockers } = partitionBlockers(plan.rows);
+    if (blockers.length > 0) assertNoRefusingBlockers(blockers, refusalMessage(blockers) ?? plan.message);
 
     // The target: a new draft copies the origin header except supplier, currency, rate, and charges (flow.md → Supplier change).
     let targetId: string;
