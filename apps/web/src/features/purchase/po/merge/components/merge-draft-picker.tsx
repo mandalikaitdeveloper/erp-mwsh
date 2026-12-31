@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatPoNumberLabel } from "@/features/purchase/po/po-number-label";
-import { MERGE_DRAFTS_MAX } from "../merge-search";
+import { MERGE_DRAFTS_MAX } from "../merge-limits";
 import { useMergeDraftCandidates } from "./use-merge-drafts";
 
 interface MergeDraftPickerProps {

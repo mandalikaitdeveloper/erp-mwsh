@@ -18,9 +18,10 @@ import { draftActionAlertOf, type DraftActionAlert } from "@/features/purchase/p
 import { poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useActionMergeDrafts, useMergePreview, type MergeBody as MergeRequestBody, type MergeOptions } from "../use.merge";
+import { MERGE_DRAFTS_MIN } from "../merge-limits";
 import { MergeConfirmDialog } from "./merge-confirm-dialog";
 import { MergeDraftPicker } from "./merge-draft-picker";
-import { MERGE_DRAFTS_MIN, MergeDraftTable } from "./merge-draft-table";
+import { MergeDraftTable } from "./merge-draft-table";
 import { MergeDifferences, MergeResult } from "./merge-preview-sections";
 import { mergeBlockerItems } from "./merge-text";
 import { useMergeDrafts } from "./use-merge-drafts";
