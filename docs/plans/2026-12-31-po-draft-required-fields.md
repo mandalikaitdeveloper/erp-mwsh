@@ -51,6 +51,11 @@ Modules: [purchase/draft-po-management](../modules/purchase/draft-po-management/
 | build | T2 | claude:claude-opus-5-6 | `c7377bc068` → `97b1d49ce3` | logic test of `liveBlockers`, UI test of the editor | 0 | GREEN 11 and 8 pass |
 | regression | T1, T2 | claude:claude-opus-5-6 | `97b1d49ce3` | `test:ui` 17 PO files and 15 QC files; `test:logic` `purchase/po` | 0 | 264, 618, and 1,419 pass (6 skipped) |
 | browser | T1, T2 | claude:claude-opus-5-6 | `97b1d49ce3` → `bd13609d94` | Playwright on Chrome 159 at 1440x717 and 390x844, WebKit 27.2, Chromium 156; a cloned database | 0 | Every step focuses the right field inside the view; a refused save sends 0 requests, a valid save 1 PUT. Found and fixed: misaligned percent, and term rows without a size in Chromium 156 (L698) |
+| security | T1, T2 | claude:claude-opus-5-6 | `bd13609d94` → `d2d8808b49` | `check:security` | 0 | PASS, no finding (`docs/reviews/2026-12-31-po-draft-required-fields-fe-security.md`) |
+| review r1 | T1, T2 | codex:gpt-6-luna high | `d2d8808b49` | `codex exec -s read-only`, 2 slices | 0 | APPROVED, 1 low finding F1 (`docs/reviews/2026-12-31-po-draft-required-fields-code-branch-r1.md`) |
+| fix | T2 | claude:claude-opus-5-6 | `d2d8808b49` → `eb1c21f8b1` | logic test of `liveBlockers` | 0 | F1 fixed, and spaces around a number accepted: RED 3 and 1 fail, GREEN 15 pass. `use-blocker-focus.ts` split from `po-editor.tsx` (394 lines). No lesson |
+| review r2 | T2 | codex:gpt-6-luna high | `eb1c21f8b1` | same, delta | 0 | APPROVED, 0 findings (`docs/reviews/2026-12-31-po-draft-required-fields-code-branch-r2.md`) |
+| verify | T3 | claude:claude-opus-5-6 | `eb1c21f8b1` | `test:logic` (all), `test:ui` (17 PO files), `typecheck:heap`, `check:conventions`, `check:arch` | 0 | 8,280 pass (6 skipped); 264 pass; 0 type errors; 0 convention errors; arch pass. Not run: the full `test:ui` and the web build. The browser check ran before the fix row |
 
 ## Record
 
@@ -58,9 +63,9 @@ Bug: "Simpan Draf" gave no reply when a term date was empty, and the requirement
 Root cause: `po-payment-terms-editor.tsx` and `po-charges-editor.tsx` did not show their field errors, and react-hook-form had no ref of the date picker and focused while the `fieldset` was disabled. The alert read only the `blockers` of the last save.
 Fix: field messages, `useRefusedSave` on the shared `useFocusFirstError` (T1); `liveBlockers` and the term target of `po-field-focus.ts` (T2).
 Test: `po-editor.required-fields.test.tsx` and `po-live-blockers.test.ts`; the symptoms failed before and pass after.
-Verification: PENDING
+Verification: the ledger row `verify` on `eb1c21f8b1`. CI runs the full `test:ui`.
 Security: none — checked: client trust, request body, authorization, idempotency, rendering, errors (`docs/reviews/2026-12-31-po-draft-required-fields-fe-security.md`).
-Review: PENDING
+Review: APPROVED by codex:gpt-6-luna high, r1 and r2.
 Related risks: `PoFinancialsSheet` shows the new messages too, but no screen opens it today; it keeps the old focus behavior.
 
 QA report: n/a — Bug tier (`docs/qa/README.md` → When a report is required)

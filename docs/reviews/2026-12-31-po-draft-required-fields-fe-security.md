@@ -6,7 +6,7 @@ Scope: apps/web/src/features/purchase/po, apps/web/src/hooks/use-focus-first-err
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: no fixes were needed. `security-quality: PASS (28 changed files, 1 security scope(s))`
+Re-review: checked again after the CODE review fix (`eb1c21f8b1`); it only makes the alert stricter about number texts. `security-quality: PASS (28 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Checked, no issue
