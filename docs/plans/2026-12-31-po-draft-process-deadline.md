@@ -60,9 +60,19 @@ change is frontend only.
 | task | T1 | claude:sonnet | 1378a02c67 → 473d51d6cd | `bun run --cwd apps/web test:logic src/test/purchase/po/po-process-deadline.test.ts` | 0 | RED missing module; GREEN 15 passed; orchestrator rerun 15 passed; no lesson |
 | task | T2 | claude:sonnet | 473d51d6cd → 28e45307bb | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-process-deadline.test.tsx` | 0 | RED unresolved import; GREEN 9 passed; PO UI suite 1586 passed after the `created_at` fixture fix in po-card-selection.test.tsx (7 RangeError fails first; no lesson: a fixture gap of a new required read); web gate 0 |
 | security | T1–T2 | claude:sonnet | 28e45307bb → 98c63cadb0 | `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` | 0 | docs/reviews/2026-12-31-po-draft-process-deadline-fe-security.md (renamed from -security.md, review c1-ui-F1), PASS; first run 1 = evidence file missing (expected) |
+| task | T3 | claude:opus | 98c63cadb0 → 81fab54b8e | `git diff --stat` | 0 | draft-po-management/ui.md: design decision, list column note, detail element, wireframe |
+| review | CODE r1 | codex:gpt-6-luna high | 1378a02c67..81fab54b8e | slices c1-logic, c1-ui (/tmp/po-draft-deadline/review) | 0 | c1-logic APPROVED; c1-ui REVISE: F1 medium (evidence name must end -fe-security.md, frontend-security-review SKILL.md:191) accepted; rated low by impact (check:security passed); no lesson: the spec named the wrong file name, fixed in the spec template |
+| fix | c1-ui-F1 | claude:opus | 81fab54b8e → 3f3e6ca5fe | `git mv` to -fe-security.md; `bun run check:security -- --base <mb> --head HEAD` | 0 | PASS (11 files, 1 scope) |
+| review | CODE r2 | codex:gpt-6-luna high | 81fab54b8e..3f3e6ca5fe | slice c2-ui (delta) | 0 | APPROVED, no finding |
+| verify | – | claude:opus | 81fab54b8e | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui` | 0; 0 | logic 8295 passed, 6 skipped; UI 535 files, 8068 passed; later commits docs only |
+| finish | – | claude:opus | 3f3e6ca5fe | check-protected-branch, check:positions, check-commit-msg, check:plan-gate, check:golden, lessons check, check-parity --strict, check:bun | 0 (all) | /tmp/po-draft-deadline/scratch/bf1-8.log |
+| live QA | – | claude:haiku | 3f3e6ca5fe | Orca browser, QA clone flamboyan_pdd_qa (4 empty manual drafts, created_at shifted in the clone only) | 0 | list: 07/01/2027 grey, "Sisa 2 hari" and "Batas hari ini" amber, "Lewat 3 hari" red; Ordered tab without the line; detail desktop beside Tanggal PO; mobile overdue visible, normal behind "Informasi PO" as Tanggal PO (by design); console clean; /tmp/po-draft-deadline/qa/shots/ |
 
 ## Record
 
-QA report: PENDING
+Verify (final commit 3f3e6ca5fe; the commits after 81fab54b8e change only docs): web gate 0 (logic 8295 passed, 6 skipped),
+test:ui 0 (8068 passed), check:security PASS, check-parity --strict 0. No route, config, or dependency change, so no build.
 
-Lessons: PENDING
+QA report: n/a — Fast tier (`docs/qa/README.md` → When a report is required); live browser QA in the ledger.
+
+Lessons: none — the one finding came from the spec text, not from a repeatable agent mistake.
