@@ -12,7 +12,7 @@ import { LotSaveActions } from "@/features/qc/incoming/components/lot-dialog-fra
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { qty } from "@/features/qc/qc-format";
 import { showQCApiError } from "@/features/qc/qc-form";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { receiveFormSchema, receiveResult, sentReceive, startReceive, toReceivePayload, type ReceiveValues } from "../penyerahan-receive.schema";
 import type { PenyerahanReceive } from "../use.penyerahan";

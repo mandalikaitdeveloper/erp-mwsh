@@ -25,7 +25,7 @@ import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "@/f
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";

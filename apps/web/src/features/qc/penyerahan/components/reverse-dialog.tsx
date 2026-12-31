@@ -10,7 +10,7 @@ import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { showQCApiError } from "@/features/qc/qc-form";
-import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { returnedText } from "../penyerahan-print";
 import type { PenyerahanReverse } from "../use.penyerahan";

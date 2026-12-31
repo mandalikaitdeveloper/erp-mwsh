@@ -1,3 +1,4 @@
+import { useDeferredValue } from "react";
 import { ArrowRight, ChevronDown, CircleCheck, TriangleAlert } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,10 @@ export function PoDraftRequirements({ po, canEdit, canSubmit }: PoDraftRequireme
     );
 }
 
-export function PoDraftBlockers({ blockers, mode }: { blockers: ResponsePurchaseOrderDTO["blockers"]; mode: PoBlockerMode }) {
+export function PoDraftBlockers({ blockers: latest, mode }: { blockers: ResponsePurchaseOrderDTO["blockers"]; mode: PoBlockerMode }) {
+    // The alert follows the form one render later. When it leaves in the same commit as a picked date, Chrome 156 gives the
+    // term rows (a container query) no size, and they disappear.
+    const blockers = useDeferredValue(latest);
     if (!blockers?.length) return null;
     const count = submitBlockerCount(blockers);
     const strip = <PoBlockerStrip blockers={blockers} mode={mode} />;

@@ -16,8 +16,7 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
 import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
-import type { PurchaseOrderBlockerActionDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { focusPoField } from "@/features/purchase/po/po-field-focus";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { useActionPurchaseOrder, useFormPurchaseOrder, type usePurchaseApprovalPolicy } from "@/features/purchase/po/use.po";
@@ -42,9 +41,12 @@ import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierItemSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
 import { useDraftAction } from "./use-draft-action";
+import { useRefusedSave } from "./use-refused-save";
+import { useBlockerFocus, type InitialBlockerFocus } from "./use-blocker-focus";
 import { PoFormFooter } from "./po-form-footer";
 import { PoDraftBlockers } from "../po-draft-requirements";
 import { PoDraftRecords } from "../po-detail-records";
+import { liveBlockers } from "@/features/purchase/po/po-live-blockers";
 import { submitBlockerCount } from "@/features/purchase/po/po-blocker-text";
 import type { PoPreviewContext } from "../po-print";
 import { poPermission, type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
@@ -68,7 +70,7 @@ type PurchaseOrderEditorProps = {
     /** After "Ajukan Persetujuan" succeeded. */
     onSubmitted?: (po: ResponsePurchaseOrderDTO) => void;
     /** The field a blocker action of the detail named in the URL. Focused once on mount. */
-    initialFocus?: { action: PurchaseOrderBlockerActionDTO; line?: string };
+    initialFocus?: InitialBlockerFocus;
     /** After the opening focus ran: the page removes the param from the URL. */
     onInitialFocusDone?: () => void;
 };
@@ -102,6 +104,8 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     const form = useForm<PurchaseOrderFormValues>({
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
+        // `useRefusedSave` moves the focus: react-hook-form would do it while the fields are still disabled.
+        shouldFocusError: false,
     });
     const supplier = useSupplierCurrencySync(form, category);
     const { suppliers, selectedSupplier } = supplier;
@@ -114,19 +118,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     const hasUserChanges = isDirty && Object.keys(form.formState.dirtyFields).length > 0;
     useEffect(() => { onDirtyChange?.(hasUserChanges); }, [hasUserChanges, onDirtyChange]);
 
-    // A blocker action moves focus to the field itself. The same call serves the strip button and the opening focus.
-    const focusField = (action: PurchaseOrderBlockerActionDTO, line: string | undefined): boolean =>
-        focusPoField(action, line, form.getValues("items").map((item) => item.item_slug));
-    // The page opened with `focus`: focus the field once after the form has mounted, then tell the page to clear the param.
-    const focusDone = useRef(false);
-    useEffect(() => {
-        if (!initialFocus || focusDone.current) return;
-        focusDone.current = true;
-        focusField(initialFocus.action, initialFocus.line);
-        onInitialFocusDone?.();
-        // Runs once on mount: later renders must never refocus.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    const focusField = useBlockerFocus(form, initialFocus, onInitialFocusDone);
 
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
@@ -146,6 +138,13 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const chargeCategories = useChargeCategorySelector();
+    const [expected_delivery_date, payment_terms, currency, exchange_rate] = useWatch({ control: form.control, name: ["expected_delivery_date", "payment_terms", "currency", "exchange_rate"] });
+    const openBlockers = liveBlockers(blockers, { expected_delivery_date, payment_terms, currency, exchange_rate, items }, form.formState.defaultValues ?? {});
+    const saving = create.isPending || replace.isPending || command.isSaving;
+    const submitUncertain = command.status === "uncertain" || command.resending;
+    const { running, run } = useDraftAction(form.handleSubmit, saving || submitUncertain || conflict, onBusyChange);
+    const pending = running || saving;
+    const { within, focusRefusedField, onInvalid } = useRefusedSave<HTMLFieldSetElement>(pending || submitUncertain);
     const { incompleteNotes, markIncomplete } = useIncompleteKeys(form, initial?.completeness_missing, watchedCharges);
 
     /** Maps a refused save onto the page. Every typed value stays (BR8). Returns after the message is shown. */
@@ -227,7 +226,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
 
     const onSave = async (values: PurchaseOrderFormValues) => {
         const result = await persist(values);
-        if (result === null) return;
+        if (result === null) return focusRefusedField();
         setNotification({ title: "Pesanan Pembelian (PO)", message: "Draf PO berhasil disimpan" });
         onSaved?.(result.saved, result.created);
     };
@@ -248,7 +247,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
             return;
         }
         const result = await persist(values);
-        if (result === null) return;
+        if (result === null) return focusRefusedField();
         const { saved, created } = result;
         if (!approvalEnabled) {
             onPublish?.(saved);
@@ -291,6 +290,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
         const incomplete = parseIncompleteKeys(error);
         if (incomplete !== null) {
             markIncomplete(incomplete);
+            focusRefusedField();
             void refreshAfterConflict(slug).then((fresh) => setBlockers(fresh.blockers)).catch(() => undefined);
             // The strip keeps the blockers of the save when the reload fails; the field notes still name the keys.
         } else if (isApprovalPolicyConflict(error)) {
@@ -302,7 +302,6 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
         else setError({ message: error.message || "Gagal mengajukan PO" });
         command.acknowledge(rejection.key);
     }, [rejection?.key]);
-    const submitUncertain = command.status === "uncertain" || command.resending;
     const submitFailureMessage = command.status === "failure" ? poFailureMessage(command.error) : null;
     useEffect(() => {
         if (submitFailureMessage === null) return;
@@ -315,20 +314,17 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     const poCategory = savedPo?.category ?? category ?? "LOCAL";
     const canOrder = !actAs && has(poPermission(poCategory, "order"));
     const canPublish = has(poPermission(poCategory, "publish"));
-    const saving = create.isPending || replace.isPending || command.isSaving;
-    const { running, run } = useDraftAction(form.handleSubmit, saving || submitUncertain || conflict, onBusyChange);
-    const pending = running || saving;
 
     return (
         <ItemLabelsContext.Provider value={itemLabels}>
-        <Form methods={form} onSubmit={(event) => { event.preventDefault(); void run(onSave); }} className="flex min-w-0 flex-col gap-4
+        <Form methods={form} onSubmit={(event) => { event.preventDefault(); void run(onSave, onInvalid); }} className="flex min-w-0 flex-col gap-4
             [&_label.uppercase]:text-xs [&_label.uppercase]:font-medium [&_label.uppercase]:normal-case
             [&_textarea]:min-h-16 [&_textarea]:scroll-mb-24 [&_input]:scroll-mb-24 [&_[role=region]_button]:scroll-mb-24
             max-md:[&_input]:min-h-11 max-md:[&_button[role=combobox]]:min-h-11">
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
-                <fieldset disabled={pending || submitUncertain} aria-busy={pending} className="contents">
+                <fieldset ref={within} disabled={pending || submitUncertain} aria-busy={pending} className="contents">
                 <div id="po-form-requirements" tabIndex={-1} className="scroll-mb-24 empty:hidden">
-                    <PoDraftBlockers blockers={blockers} mode={{ kind: "editor", onFocus: focusField }} />
+                    <PoDraftBlockers blockers={openBlockers} mode={{ kind: "editor", onFocus: focusField }} />
                 </div>
                 <PoCorrectionPanel />
                 <PoEditorSections onDraftPreview={onDraftPreview} savedPo={savedPo} initial={initial} supplier={supplier} supplierOptions={supplierOptions}
@@ -367,14 +363,14 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
                     canSubmit={canOrder && (approvalEnabled || canPublish)}
                     publishing={!approvalEnabled}
                     policyPending={approvalPolicy && (!approvalPolicy.isReady || approvalPolicy.isError)}
-                    blockerCount={submitBlockerCount(blockers)}
+                    blockerCount={submitBlockerCount(openBlockers)}
                     onCancel={onCancel ?? (() => undefined)}
                     onPreview={onPreview ? () => onPreview(form.getValues(), {
                         supplier: selectedSupplier ? { code: selectedSupplier.code, name: selectedSupplier.name } : savedPo?.supplier,
                         itemLabels,
                         chargeMasters: chargeCategories.bySlug,
                     }) : undefined}
-                    onSubmitApproval={() => void run(onSubmitApproval)}
+                    onSubmitApproval={() => void run(onSubmitApproval, onInvalid)}
                 />
                 </fieldset>
                 {submitUncertain && (
