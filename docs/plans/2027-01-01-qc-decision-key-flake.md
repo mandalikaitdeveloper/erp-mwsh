@@ -67,6 +67,10 @@ Test: T24.3 — failed before (50 ms refusal with the old wait: "Simpan" not fou
 Verification: `test:ui src/test/qc/incoming` 50 files / 1367 passed; `tsc --noEmit` (apps/web) 0; `check:security` PASS (5 files, 0 scope). The full web gate follows in `branch-finish` §2.
 Security: none — checked: the diff changes a test, docs, and one skill line; no production source, no secret, no new dependency.
 Review: `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` (APPROVED, 1 low accepted) and `-r2.md` (APPROVED on b2d58bc05)
+Bug 2 (T2): from 2027-01-01, 9 tests of `percentage-grid.test.tsx` failed on every branch.
+Root cause 2: the grid opens the current year (`percentage-grid.tsx:25`); the mock answers only 2026 (`percentage-grid.test.tsx:44`). The product is right.
+Fix 2: the test fakes only Date and sets 2026-06-15 (e51eecbef). Test: 9 failed before, 19 passed after (3 of 3 runs).
+Record fix: the ledger rows of this plan and of `2026-12-31-po-ordered-tab-item-only.md` moved from the Tasks table to the Ledger (131fe9952, L708).
 Related risks: none found — a scan of 85 refusal messages in `apps/web/src/test/qc` found no other wait on a text that is also a QC label.
 
 QA report: n/a — Bug tier, test-only change
