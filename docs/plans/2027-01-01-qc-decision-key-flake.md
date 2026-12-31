@@ -27,14 +27,6 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| repro | T1 | claude:opus | c0f2c7c1a (scratch `/tmp/qc-key-flake/repro`) | probe in T24.3: count of "Diperiksa" before the save; a deferred refusal released after the old wait, then the close | 1 | label count before the refusal = 1; 3 of 3 runs failed with `expected '<key>' not to be '<key>'` (the CI message). Scratch removed after the copy to the branch |
-| plan | – | claude:opus | c0f2c7c1a → 89f5f873a | `git commit` (approved plan mini) | 0 | Plan stop 2027-01-01 |
-| red | T1 | claude:opus | 89f5f873a | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx -t "T24.3"` with the 50 ms refusal and the old wait | 1 | `Unable to find an accessible element with the role "button" and name "Simpan"`: the old wait ends before the refusal |
-| green | T1 | claude:opus | 89f5f873a → 6478776c0 | the same command 5 times; `test:ui src/test/qc/incoming`; `bunx tsc --noEmit -p apps/web/tsconfig.json` | 0 each | 5 of 5 pass; QC incoming 50 files / 1367 passed; tsc 0 |
-| lesson | – | claude:opus | 6478776c0 → 7ecb4e8cd | `lessons.ts new`; `lessons.ts check` | 1, 1, 0 | L707 + `frontend-testing/references/patterns.md` line. The check failed twice on sentence length (rule 23 words, then one 23-word sentence); fixed at once (no lesson: one-step slip) |
-| security | T1 | claude:opus | 7ecb4e8cd | `bun run check:security -- --base <merge-base staging> --head HEAD` | 0 | PASS (5 changed files, 0 security scope): test, docs, and skill text only |
-| review r1 | T1 | codex:gpt-6-luna high | c8126399d | read-only CODE review (`codex exec -s read-only`) | 0 | APPROVED with 1 low: r1-F1 "BR11" names a QC rule about Total Reject. Accepted: the lesson and the plan cite `acknowledge` (`use-command-outcome.ts:397-410`). No lesson: a citation fix. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` |
-| review r2 | T1 | codex:gpt-6-luna high | b2d58bc05 | read-only delta review c8126399d..b2d58bc05 | 0 | APPROVED, no findings. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r2.md` |
 | T1 | fe | FE | test | `apps/web/src/test/qc/incoming/incoming-decision-dialog.test.tsx` | `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx` (the 50 ms refusal with the old wait fails first) | – |
 | T2 | fe | FE | test | `apps/web/src/test/forecast/settings/components/percentage-grid.test.tsx` | `frontend-testing` | `bun run --cwd apps/web test:ui src/test/forecast/settings/components/percentage-grid.test.tsx` (9 fail first on 2027-01-01) | – |
 
@@ -54,6 +46,15 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| repro | T1 | claude:opus | c0f2c7c1a (scratch `/tmp/qc-key-flake/repro`) | probe in T24.3: count of "Diperiksa" before the save; a deferred refusal released after the old wait, then the close | 1 | label count before the refusal = 1; 3 of 3 runs failed with `expected '<key>' not to be '<key>'` (the CI message). Scratch removed after the copy to the branch |
+| plan | – | claude:opus | c0f2c7c1a → 89f5f873a | `git commit` (approved plan mini) | 0 | Plan stop 2027-01-01 |
+| red | T1 | claude:opus | 89f5f873a | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx -t "T24.3"` with the 50 ms refusal and the old wait | 1 | `Unable to find an accessible element with the role "button" and name "Simpan"`: the old wait ends before the refusal |
+| green | T1 | claude:opus | 89f5f873a → 6478776c0 | the same command 5 times; `test:ui src/test/qc/incoming`; `bunx tsc --noEmit -p apps/web/tsconfig.json` | 0 each | 5 of 5 pass; QC incoming 50 files / 1367 passed; tsc 0 |
+| lesson | – | claude:opus | 6478776c0 → 7ecb4e8cd | `lessons.ts new`; `lessons.ts check` | 1, 1, 0 | L707 + `frontend-testing/references/patterns.md` line. The check failed twice on sentence length (rule 23 words, then one 23-word sentence); fixed at once (no lesson: one-step slip) |
+| security | T1 | claude:opus | 7ecb4e8cd | `bun run check:security -- --base <merge-base staging> --head HEAD` | 0 | PASS (5 changed files, 0 security scope): test, docs, and skill text only |
+| review r1 | T1 | codex:gpt-6-luna high | c8126399d | read-only CODE review (`codex exec -s read-only`) | 0 | APPROVED with 1 low: r1-F1 "BR11" names a QC rule about Total Reject. Accepted: the lesson and the plan cite `acknowledge` (`use-command-outcome.ts:397-410`). No lesson: a citation fix. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r1.md` |
+| review r2 | T1 | codex:gpt-6-luna high | b2d58bc05 | read-only delta review c8126399d..b2d58bc05 | 0 | APPROVED, no findings. Record `docs/reviews/2027-01-01-qc-decision-key-flake-code-branch-r2.md` |
+| ledger fix | – | claude:opus | 03dfac9ef → this commit | python move of table rows | 0 | The ledger rows of this plan and of `2026-12-31-po-ordered-tab-item-only.md` sat in the Tasks table (a perl edit anchored on the first separator). Rows moved to the Ledger, text unchanged. Lesson L708 |
 
 ## Record
 
@@ -68,4 +69,4 @@ Related risks: none found — a scan of 85 refusal messages in `apps/web/src/tes
 
 QA report: n/a — Bug tier, test-only change
 
-Lessons: L707
+Lessons: L707, L708
