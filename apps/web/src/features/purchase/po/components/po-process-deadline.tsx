@@ -1,29 +1,24 @@
-import { AlertTriangle, Clock } from "lucide-react";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { cn } from "@/lib/utils";
-import { poProcessDeadline, poProcessDeadlineText, type PoProcessDeadlineResult } from "../po-process-deadline";
+import { poProcessDeadlineText, type PoProcessDeadlineResult } from "../po-process-deadline";
 
-const TONE_CLASS: Record<PoProcessDeadlineResult["tone"], string> = {
-    normal: "text-muted-foreground",
+const TONE_CLASS: Record<Exclude<PoProcessDeadlineResult["tone"], "normal">, string> = {
     soon: "text-warning",
-    overdue: "font-semibold text-destructive",
+    overdue: "text-destructive",
 };
 
-/** `line` carries its own label (list row and card); `value` sits under the label of a detail fact. */
-export function PoProcessDeadline({ po, variant = "line", className }: {
-    po: Pick<ResponsePurchaseOrderDTO, "status" | "created_at">;
-    variant?: "line" | "value";
-    className?: string;
-}) {
-    const result = poProcessDeadline(po, new Date());
-    if (result === null) return null;
-    const { label, date, suffix } = poProcessDeadlineText(result);
-    const Icon = result.tone === "overdue" ? AlertTriangle : Clock;
-    const text = `${variant === "line" ? `${label}: ` : ""}${date}${suffix ? ` · ${suffix}` : ""}`;
+/** SAP Fiori object status: colored text only. A deadline with time left has no status. */
+export function PoProcessDeadlineStatus({ result, className }: { result: PoProcessDeadlineResult; className?: string }) {
+    const { suffix } = poProcessDeadlineText(result);
+    if (result.tone === "normal" || suffix === null) return null;
+    return <span className={cn("text-xs font-medium", TONE_CLASS[result.tone], className)}>{suffix}</span>;
+}
+
+/** The deadline date in the text style of its parent, with the object status below (table cell and detail fact). */
+export function PoProcessDeadlineValue({ result }: { result: PoProcessDeadlineResult }) {
     return (
-        <span className={cn("flex items-start gap-1", variant === "line" && "text-[11px]", TONE_CLASS[result.tone], className)}>
-            {variant === "line" && <Icon aria-hidden className="mt-0.5 size-3 shrink-0" />}
-            {text}
-        </span>
+        <>
+            <span className="block whitespace-nowrap">{poProcessDeadlineText(result).date}</span>
+            <PoProcessDeadlineStatus result={result} className="block whitespace-nowrap" />
+        </>
     );
 }

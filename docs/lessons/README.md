@@ -763,4 +763,5 @@ Lesson ids on staging differ from main for these lessons:
 | L699 | 2026-12-31 | process | Publish screenshots and figures from synthetic data only; blur each sensitive part when synthetic data is not possible. | screenshot, dummy, blur, public, PR, production copy, prodcopy, supplier, evidence | active |
 | L700 | 2026-12-31 | backend | Pass a fixed clock to every date rule test; never compare a fixed future day with the real clock. | clock, now, future, fixed date, flaky, CI, today, scheduled_on, test | active |
 | L701 | 2026-12-31 | frontend | Mount MonthPicker again when its month changes from outside; it reads the shown year only at mount. | MonthPicker, viewYear, url-state, back, forward, remount, key | active |
-| L702 | 2026-12-31 | frontend | Check the remaining scroll range before a sticky header collapses. | sticky, header, scroll, compact | active |
+| L702 | 2026-12-31 | frontend | Put a new per-row value in its own column with a text-only object status; keep the identifier cell clean. | column, identifier, object status, fiori, list report, deadline, semantic color, icon, row state | active |
+| L703 | 2026-12-31 | frontend | Check the remaining scroll range before a sticky header collapses. | sticky, header, scroll, compact | active |

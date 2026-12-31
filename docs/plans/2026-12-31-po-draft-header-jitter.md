@@ -42,7 +42,7 @@ Modules: [Purchase](../modules/purchase/README.md)
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | task | T1 | Codex | 082b2e61d2 → fd728d557a | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail-navigation.test.tsx src/test/purchase/po/components/po-detail.test.tsx` | 0 | 117 baseline tests pass. Chrome fixture: 120 px remains stable; manual toggle, pin, and section link respond. |
-| review fix | T1 | Codex | 082b2e61d2 → fd728d557a | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail-navigation.test.tsx src/test/purchase/po/components/po-detail.test.tsx`; `bun run --cwd apps/web typecheck` | 0 | 119 tests pass; short-page test failed first. L702. |
+| review fix | T1 | Codex | 082b2e61d2 → fd728d557a | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail-navigation.test.tsx src/test/purchase/po/components/po-detail.test.tsx`; `bun run --cwd apps/web typecheck` | 0 | 119 tests pass; short-page test failed first. L703. |
 
 ## Record
 
@@ -50,7 +50,7 @@ Security: security-quality: PASS (13 changed files, 1 security scope(s)); no fin
 
 QA report: n/a — Bug tier; no report requested.
 
-Lessons: L702.
+Lessons: L703.
 
 Bug: The PO detail header alternates between expanded and compact while scrolling.
 Root cause: Scroll anchoring and header height changes can feed back into the compact threshold. A short page can also lose its scroll range.
