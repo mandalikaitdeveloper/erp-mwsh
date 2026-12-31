@@ -809,6 +809,8 @@ export const ResponsePurchaseOrderSchema = z.object({
   // response, so one schema covers both (backend-dev-flow rule H01: "Single schema
   // for detail AND list items").
   item_count: z.number().int().nonnegative(),
+  // List-only, additive: the name snapshot of the only line. Absent for 0, 2, or more lines and on an older server.
+  single_item_name: z.string().optional(),
   ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
   missing_qty: z.number().nonnegative(),

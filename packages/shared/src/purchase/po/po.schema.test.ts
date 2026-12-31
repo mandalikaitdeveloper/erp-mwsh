@@ -147,6 +147,13 @@ describe("Purchase Order shared contract", () => {
   test("requires a Supplier-derived category only in PO responses", () => {
     expect(ResponsePurchaseOrderSchema.shape.category.safeParse("LOCAL").success).toBe(true);
     expect(ResponsePurchaseOrderSchema.shape.category.safeParse("GENERAL").success).toBe(false);
+  });
+
+  test("single_item_name is an optional text: an older server leaves it out", () => {
+    const field = ResponsePurchaseOrderSchema.shape.single_item_name;
+    expect(field.parse("Botol 30 ml")).toBe("Botol 30 ml");
+    expect(field.parse(undefined)).toBeUndefined();
+    expect(field.safeParse(null).success).toBe(false);
     expect("category" in RequestPurchaseOrderSchema.shape).toBe(false);
   });
 
