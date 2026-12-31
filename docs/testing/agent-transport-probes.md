@@ -9,6 +9,7 @@ Add each new run here first. Then update the skill row. The active model recomme
 
 | Date | Agent (version) | Transport | Role | Model | Repo | Result |
 |---|---|---|---|---|---|---|
+| 2026-12-31 | Claude 2.1.358 | cli | reviewer | sonnet | this repo (detached scratch worktree) | **pass**: only Read, Grep, and Glob were available. Write and Bash were unavailable. No probe file was created. |
 | 2026-10-15 | Claude | cli | worker | default | this repo | **pass** without `--allowedTools` in the main checkout (trusted): file created, `bun --version` 1.3.14, tree clean |
 | 2026-10-15 | Codex | cli | worker | default | this repo | **pass** short form (no `--add-dir`): file created, `bun --version`, tree clean; `--full-auto` is rejected (exit 2) |
 | 2026-10-15 | Codex | cli | reviewer | default | this repo | **pass** (write refused, no file) |

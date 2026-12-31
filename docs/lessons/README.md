@@ -767,3 +767,4 @@ Lesson ids on staging differ from main for these lessons:
 | L703 | 2026-12-31 | review | For a gpt-6-luna CODE slice of more than two files, embed every required file with line numbers in the prompt. | codex, gpt-6-luna, BLOCKED, slice, embed, prompt, stdin, review | active |
 | L704 | 2026-12-31 | frontend | Select all only when the caller names nothing; a named selection without a match selects nothing. | selection, default, undefined, empty, fallback, select all, stale, line, panel | active |
 | L705 | 2026-12-31 | frontend | To prove that an element stays, query it again from screen; within() on a removed element still answers. | within, detached, screen, testing-library, vitest, unmount, panel, dialog, mutation | active |
+| L706 | 2026-12-31 | frontend | Check the remaining scroll range before a sticky header collapses. | sticky, header, scroll, compact | active |
