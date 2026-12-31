@@ -32,13 +32,12 @@ function DeadlineRow({ po }: { po: ResponsePurchaseOrderDTO }) {
 }
 
 /**
- * `showEstimate`: tab `Ordered` only (BR14). `showDeadline`: tabs Draft, Waiting Approval, and Revision.
+ * `showDeadline`: tabs Draft, Waiting Approval, and Revision.
  * `onSelectedChange`: tabs Draft and Revision only (BR12); it adds the selection checkbox of the card, like the
  * selection column of the table. `onOpenPanel`: the menu "Pilih aksi" of a draft (draft-move-panel BR1).
  */
-export function PurchaseOrderListCard({ po, showEstimate = false, showDeadline = false, selected = false, onSelectedChange, onOpenPanel }: {
+export function PurchaseOrderListCard({ po, showDeadline = false, selected = false, onSelectedChange, onOpenPanel }: {
     po: ResponsePurchaseOrderDTO;
-    showEstimate?: boolean;
     showDeadline?: boolean;
     selected?: boolean;
     onSelectedChange?: (checked: boolean) => void;
@@ -93,12 +92,6 @@ export function PurchaseOrderListCard({ po, showEstimate = false, showDeadline =
                 </div>
                 {canRead && <div className="shrink-0 [&_button]:min-h-11"><PurchaseOrderItemsDialog po={po} /></div>}
             </div>
-            {showEstimate && (
-                <p className="mt-2 text-xs text-muted-foreground">
-                    <span>Estimasi Selesai</span>{" "}
-                    {po.estimated_completion_date == null ? "LT belum diisi" : formatCalendarDate(po.estimated_completion_date)}
-                </p>
-            )}
             {po.status !== "DRAFT" && (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs tabular-nums">
                     <span>Diterima <b>{formatQuantity(po.net_received_qty)}</b></span>

@@ -7,7 +7,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (lifecycle tabs only) | any `purchase:po:<category>:read` | "+ Buat PO" (the category's draft capability bundle) | implemented |
+| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (tab "Cancelled" only; "Ordered" lists items only since 2026-12-31) | any `purchase:po:<category>:read` | "+ Buat PO" (the category's draft capability bundle) | implemented |
 | `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | next action + "⋯" menu (BR5) | implemented |
 | `/purchase/po/approvals` | Persetujuan PO | any approve key | approve, request correction | implemented (label change only) |
 | `/purchase/po/deleted-drafts` | Draf Terhapus | any read key | – | implemented (label change only) |
@@ -77,7 +77,7 @@ Kelola pesanan dan pantau penerimaan barang. @muted
 Kategori: Fragrance | Impor | Lokal @tabs
 Draf | Dipesan | Sebagian Diterima | Diterima | Dibatalkan @tabs
 Kebutuhan dari WO (only on tab Draf) @card
-Per PO / Per Item (lifecycle tabs only) @tabs
+Per PO / Per Item (tab "Cancelled" only since 2026-12-31) @tabs
 Cari No. PO / supplier | Supplier | Periode | Filter
 Table (existing infinite + virtual mode) @table
 Status row inside the table: Menampilkan N dari total, Memuat..., Muat lagi (fallback) @muted
@@ -143,7 +143,7 @@ Status labels come from one map in `apps/web/src/features/purchase/po/`.
 
 | Screen | Mode | Page size | `maxPages` | Load trigger | `staleTime` | Decided |
 |---|---|---|---|---|---|---|
-| `/purchase/po` (Per PO; Per Item on lifecycle tabs) | infinite + virtual | 25 | none | auto-load near the end of the table; "Muat lagi" fallback in the table's last row | 30 s | 2026-10-27, by user; auto-load and no `maxPages`: 2026-11-23, by user |
+| `/purchase/po` (Per Item on "Ordered"; Per PO or Per Item by choice on "Cancelled"; Per PO on the other tabs) | infinite + virtual | 25 | none | auto-load near the end of the table; "Muat lagi" fallback in the table's last row | 30 s | 2026-10-27, by user; auto-load and no `maxPages`: 2026-11-23, by user |
 | `/purchase/po/approvals` | paged (unchanged) | 25 | – | – | 30 s | unchanged |
 
 ## List state in the URL (FD04)
@@ -155,4 +155,4 @@ Status labels come from one map in `apps/web/src/features/purchase/po/`.
 | `search` | search input | empty |
 | `supplier_slug` | supplier filter | all |
 | `po_month`, `po_year` | period filter | all |
-| `view` | "Per PO" / "Per Item"; hidden on tab Draf | stored per user (existing) |
+| `view` | "Per PO" / "Per Item"; shown on tab "Cancelled" only; "Ordered" ignores it (2026-12-31) | stored per user (existing) |

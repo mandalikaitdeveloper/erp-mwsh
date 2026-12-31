@@ -7,7 +7,7 @@ import { poQueries } from "@/features/purchase/po/po.queries";
 import { requirePurchaseOrderListCategory } from "@/features/purchase/po/po-capability-guard";
 import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { purchaseOrderFeedQuery, purchaseOrderListTab } from "@/features/purchase/po/po-list-tabs";
-import { readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
+import { purchaseOrderTabView, readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
 
 export const Route = createFileRoute("/(application)/purchase/po/")({
     validateSearch: parsePurchaseOrderListSearch,
@@ -20,8 +20,8 @@ export const Route = createFileRoute("/(application)/purchase/po/")({
         const user = context.store.get(currentUserAtom);
         if (!user) return undefined;
         const tab = purchaseOrderListTab(deps.search);
-        const lineTab = tab === "ordered" || tab === "cancelled";
-        if (lineTab && readPurchaseOrderViewMode(user.id) === "item") return undefined;
+        // The item view reads its own feed in the component; no document feed starts for it.
+        if (purchaseOrderTabView(tab, readPurchaseOrderViewMode(user.id)) === "item") return undefined;
         startInfiniteQuery(context.queryClient, poQueries.feed(purchaseOrderFeedQuery(deps.search)));
     },
     errorComponent: PurchaseOrderRouteError,

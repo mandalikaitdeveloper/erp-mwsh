@@ -304,10 +304,10 @@ describe("purchase PO route guards", () => {
         expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ tab: "draft", category: "LOCAL" })]));
     });
 
-    it("index loader prefetches the tab Ordered for an old scope=all link (AC21)", () => {
+    it("index loader starts no document feed for an old scope=all link, which opens the item view of Ordered (AC21)", () => {
         const infiniteQuery = vi.fn((_options: { queryKey: readonly unknown[] }) => new Promise<never>(() => {}));
         runListLoader({ category: "LOCAL", scope: "all" }, infiniteQuery);
-        expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ tab: "ordered" })]));
+        expect(infiniteQuery).not.toHaveBeenCalled();
     });
 
     it("index loader returns at once while the feed never resolves (BR1)", async () => {

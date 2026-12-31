@@ -14,7 +14,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PurchaseOrderInfiniteDocumentList, PurchaseOrderInfiniteLineList, type PurchaseOrderLineStatus } from "./po-infinite-lists";
 import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
 import { PurchaseOrderFilters, purchaseOrderFilterActive, resetPurchaseOrderFilters } from "./po-filters";
-import { PurchaseOrderStatusRadio } from "./po-status-radio";
+import { purchaseOrderTabView } from "../po-view-mode";
 import { PoManualCategoryDialog } from "./po-manual-category-dialog";
 import { PO_LIST_EMPTY_TITLES } from "./po-list-states";
 import type { PurchaseOrderListSearchDTO } from "../po-list.schema";
@@ -37,7 +37,7 @@ const CATEGORY_OPTIONS: readonly { value: PurchaseOrderCategory; label: string }
     { value: "LOCAL", label: "Lokal" },
 ];
 
-// Per-item rows exist for the tabs Ordered and Cancelled only. The status filter of Ordered is also the per-item status.
+// Per-item rows exist for the tabs Ordered and Cancelled only. Ordered always lists items; its status filter is the item status.
 const ORDERED_STATUSES = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"] as const;
 type OrderedStatus = (typeof ORDERED_STATUSES)[number];
 type LineStatus = PurchaseOrderLineStatus;
@@ -53,7 +53,7 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
     return rest;
 }
 
-/** The status filter of the tab Ordered; `undefined` is "Semua" (AC20). */
+/** The status filter of the tab Ordered from the URL; `undefined` lists the status `ORDERED` (AC20). */
 function orderedFilterOf(search: PurchaseOrderListSearchDTO): OrderedStatus | undefined {
     return ORDERED_STATUSES.find((status) => status === search.status);
 }
@@ -128,7 +128,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const table = tab === "draft" || tab === "revision" ? draftTable : lifecycleTable;
 
     const [viewMode, setViewMode] = usePurchaseOrderViewMode();
-    const itemView = lineStatus !== null && viewMode === "item";
+    const itemView = lineStatus !== null && purchaseOrderTabView(tab, viewMode) === "item";
     // The active category decides when the user can draft in it. A category the user may only read never picks another one silently.
     const activeDraftCategory = category !== undefined && draftCategories.some((option) => option.value === category) ? category : undefined;
     const [pickingCategory, setPickingCategory] = useState(false);
@@ -143,7 +143,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const [columnSlot, setColumnSlot] = useState<HTMLDivElement | null>(null);
     const renderColumns = (settings: ReactNode) => columnSlot && createPortal(settings, columnSlot);
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
-    const viewToggle = <PurchaseOrderViewModeToggle mode={viewMode} onModeChange={(next) => {
+    const viewToggle = tab === "cancelled" && <PurchaseOrderViewModeToggle mode={viewMode} onModeChange={(next) => {
         if (next !== viewMode) setViewMode(next);
     }} />;
     const renderCount = (total: number) => countSlot && createPortal(
@@ -225,17 +225,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                             )}
                         >
                             {!itemView && lineStatus !== null && (
-                                <div className="flex flex-wrap items-center gap-3">
-                                    {viewToggle}
-                                    {tab === "ordered" && (
-                                        <PurchaseOrderStatusRadio
-                                            status={orderedFilterOf(search)}
-                                            statuses={ORDERED_STATUSES}
-                                            allLabel="Semua"
-                                            onStatusChange={(status) => patchSearch({ tab: "ordered", status, scope: undefined })}
-                                        />
-                                    )}
-                                </div>
+                                <div className="flex flex-wrap items-center gap-3">{viewToggle}</div>
                             )}
                             <div ref={setColumnSlot} className="hidden empty:hidden lg:block" />
                         </PurchaseOrderFilters>
@@ -243,7 +233,15 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                     {/* A token without a read key of any category has no tab and no list; the route guard answers 403 first. */}
                     {activeOption && <div className="min-w-0">
                         {itemView && lineStatus !== null ? (
-                            <PurchaseOrderInfiniteLineList renderCount={renderCount} renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
+                            <PurchaseOrderInfiniteLineList
+                                renderCount={renderCount}
+                                renderToolbar={renderColumns}
+                                status={lineStatus}
+                                query={feedQuery}
+                                // The status Select of Ordered always has a value, so it is not a filter here.
+                                filterActive={purchaseOrderFilterActive(table)}
+                                onResetFilters={() => resetPurchaseOrderFilters(table)}
+                            />
                         ) : (
                             // The key follows the query: a change of tab, search, filter, or sort clears the row selection (ui.md).
                             <PurchaseOrderInfiniteDocumentList
@@ -257,11 +255,8 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                                 emptyAction={tab === "draft" && draftCategories.length > 0 ? (
                                     <Button type="button" variant="outline" size="sm" onClick={createManual}>Buat PO</Button>
                                 ) : undefined}
-                                filterActive={purchaseOrderFilterActive(table) || (tab === "ordered" && orderedFilterOf(search) !== undefined)}
-                                onResetFilters={() => {
-                                    resetPurchaseOrderFilters(table);
-                                    if (tab === "ordered" && orderedFilterOf(search) !== undefined) patchSearch({ tab: "ordered", status: undefined, scope: undefined });
-                                }}
+                                filterActive={purchaseOrderFilterActive(table)}
+                                onResetFilters={() => resetPurchaseOrderFilters(table)}
                             />
                         )}
                     </div>}
