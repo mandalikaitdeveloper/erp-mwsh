@@ -150,3 +150,6 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-6 | `bee3d3b64` → `a30ea6ec7` | `feature-design` step 6 part A | – | Every BR has an AC, every AC names its screen or `-`, every matrix cell is filled; copied from README `## Ready` |
+| DESIGN review | – | codex:gpt-6-luna | `a30ea6ec7` → `e62ce7e96` | `codex exec -s read-only` | 0 | r1 REVISE (1 medium), r2 REVISE (1 medium), r3 fix-only APPROVED |
+| PLAN review | – | codex:gpt-6-luna | `e62ce7e96` | `codex exec -s read-only`, two slices | 0 | r1 APPROVED; the frontend slice read few source files (record in the review file) |
+| self-review ARC | T4 | claude:claude-opus-5-6 | `e62ce7e96` | plan checklist, `references/plan-checks.md` | – | Every task has Owner, skill, rules, and Verification; every BR, AC, and AB is in the matrix; every changed endpoint has a panel as consumer; no file has two tracks |
