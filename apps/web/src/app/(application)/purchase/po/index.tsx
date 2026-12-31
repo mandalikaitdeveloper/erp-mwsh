@@ -7,7 +7,7 @@ import { PurchaseOrderRouteError } from "@/features/purchase/po/components/po-ro
 import { poQueries } from "@/features/purchase/po/po.queries";
 import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { purchaseOrderFeedQuery, purchaseOrderListTab } from "@/features/purchase/po/po-list-tabs";
-import { readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
+import { purchaseOrderTabView, readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
 
 export const Route = createFileRoute("/(application)/purchase/po/")({
     validateSearch: parsePurchaseOrderListSearch,
@@ -22,8 +22,7 @@ export const Route = createFileRoute("/(application)/purchase/po/")({
         const tab = purchaseOrderListTab(deps.search);
         // Kebutuhan WO lists WOs through its own card query; it shows no PO document feed.
         if (tab === "wo") return undefined;
-        const lineTab = tab === "open" || tab === "received" || tab === "cancelled";
-        if (lineTab && readPurchaseOrderViewMode(user.id) === "item") return undefined;
+        if (purchaseOrderTabView(tab, readPurchaseOrderViewMode(user.id)) === "item") return undefined;
         startInfiniteQuery(context.queryClient, poQueries.feed(purchaseOrderFeedQuery(deps.search)));
     },
     errorComponent: PurchaseOrderRouteError,

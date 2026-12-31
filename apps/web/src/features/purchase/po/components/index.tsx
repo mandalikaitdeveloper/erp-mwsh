@@ -11,6 +11,7 @@ import { usePurchaseOrderTableState, usePurchaseOrderViewMode } from "../use.po"
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PurchaseOrderInfiniteDocumentList, PurchaseOrderInfiniteLineList, type PurchaseOrderLineStatus } from "./po-infinite-lists";
 import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
+import { purchaseOrderTabView } from "../po-view-mode";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderStatusRadio } from "./po-status-radio";
 import { PoManualCategoryDialog } from "./po-manual-category-dialog";
@@ -131,7 +132,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const tabLabel = PO_LIST_TABS.find((option) => option.value === tab)?.label ?? "";
 
     const [viewMode, setViewMode] = usePurchaseOrderViewMode();
-    const itemView = lineStatus !== null && viewMode === "item";
+    const itemView = lineStatus !== null && purchaseOrderTabView(tab, viewMode) === "item";
     // The active category decides when the user can draft in it. A category the user may only read never picks another one silently.
     const activeDraftCategory = category !== undefined && draftCategories.some((option) => option.value === category) ? category : undefined;
     const [pickingCategory, setPickingCategory] = useState(false);
@@ -197,17 +198,18 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                                     <PurchaseOrderFilters table={table}>
                                         {lineStatus !== null && (
                                             <div className="flex flex-wrap items-center gap-3">
-                                                <PurchaseOrderViewModeToggle
-                                                    mode={viewMode}
-                                                    onModeChange={(next) => {
-                                                        if (next !== viewMode) setViewMode(next);
-                                                    }}
-                                                />
-                                                {tab === "open" && itemView && (
+                                                {tab === "open" ? (
                                                     <PurchaseOrderStatusRadio
                                                         status={lineStatus}
                                                         statuses={OPEN_STATUSES}
                                                         onStatusChange={(status) => patchSearch({ status, scope: undefined })}
+                                                    />
+                                                ) : (
+                                                    <PurchaseOrderViewModeToggle
+                                                        mode={viewMode}
+                                                        onModeChange={(next) => {
+                                                            if (next !== viewMode) setViewMode(next);
+                                                        }}
                                                     />
                                                 )}
                                             </div>
