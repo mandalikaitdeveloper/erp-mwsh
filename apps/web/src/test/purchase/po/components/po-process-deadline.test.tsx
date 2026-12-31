@@ -4,12 +4,22 @@ import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderDetailSummary } from "@/features/purchase/po/components/po-detail-summary";
+import { PurchaseOrderInfiniteDocumentList } from "@/features/purchase/po/components/po-infinite-lists";
 import { PurchaseOrderListCard } from "@/features/purchase/po/components/po-list-card";
 import { PurchaseOrderListTable } from "@/features/purchase/po/components/po-list-table";
 import { buildPurchaseOrder } from "../fixtures";
 
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: ReactNode; to?: string }) => <a data-to={to}>{children}</a> }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
+
+const listRows = vi.hoisted(() => ({ items: [] as unknown[] }));
+vi.mock("@/features/purchase/po/use.po", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/purchase/po/use.po")>()),
+    usePurchaseOrderInfinite: () => ({
+        data: { pages: [{ items: listRows.items, total: listRows.items.length, page: 1, take: 25 }] },
+        isLoading: false, isError: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn(), refetch: vi.fn(),
+    }),
+}));
 
 // Created 2026-12-31 (WIB); the deadline is 2027-01-07.
 const po = (status: ResponsePurchaseOrderDTO["status"], createdAt = "2026-12-31T03:00:00.000Z"): ResponsePurchaseOrderDTO => ({
@@ -76,6 +86,24 @@ describe("list table column Batas Ordered", () => {
     test("an ordered PO leaves the cell empty", () => {
         renderTable(po("ORDERED"), true);
         expect(deadlineCell().textContent).toBe("");
+    });
+});
+
+describe("list per tab", () => {
+    test.each(["draft", "waiting_approval", "revision"] as const)("the tab %s has the deadline in the table and on the card", (tab) => {
+        listRows.items = [overdue()];
+        render(<PurchaseOrderInfiniteDocumentList query={{ tab }} emptyTitle="Kosong" />);
+        expect(headers()).toContain("Batas Ordered");
+        expect(screen.getByRole("article").textContent).toContain("Batas Ordered");
+    });
+
+    // The row is a draft, so only the tab can hide the deadline.
+    test.each(["ordered", "cancelled"] as const)("the tab %s has no deadline", (tab) => {
+        listRows.items = [overdue()];
+        render(<PurchaseOrderInfiniteDocumentList query={{ tab }} emptyTitle="Kosong" />);
+        expect(headers()).toContain("Tanggal PO");
+        expect(headers()).not.toContain("Batas Ordered");
+        expect(screen.getByRole("article").textContent).not.toContain("Batas Ordered");
     });
 });
 
