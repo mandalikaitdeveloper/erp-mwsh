@@ -557,6 +557,33 @@ describe("per-item view rows and count", () => {
     });
 });
 
+describe("empty item list: nothing yet or no filter hit (DS-G06)", () => {
+    test.each([
+        [{ tab: "ordered" }, "Belum ada item PO berstatus Dipesan"],
+        [{ tab: "ordered", status: "RECEIVED" }, "Belum ada item PO berstatus Diterima"],
+    ] as const)("without a filter %o says %s, with no hint and no Reset filter", (search, title) => {
+        renderList(search);
+        expect(screen.getByText(title)).toBeDefined();
+        expect(screen.queryByText("Sesuaikan filter atau pencarian.")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Reset filter" })).toBeNull();
+    });
+
+    test("a filter with no hit says Tidak ada item PO yang cocok, and Reset filter clears the filters", () => {
+        renderList({ tab: "ordered", supplier_slug: "sup-a" });
+        expect(screen.getByText("Tidak ada item PO yang cocok")).toBeDefined();
+        expect(screen.queryByText("Belum ada item PO berstatus Dipesan")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Reset filter" }));
+        expect(patchSearchMock).toHaveBeenCalledWith(expect.objectContaining({ supplier_slug: undefined, po_month: undefined, po_year: undefined }));
+    });
+
+    test("the Cancelled item view has the same filtered empty state", () => {
+        renderList({ tab: "cancelled", supplier_slug: "sup-a" });
+        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
+        expect(screen.getByText("Tidak ada item PO yang cocok")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Reset filter" })).toBeDefined();
+    });
+});
+
 describe("draft search state (AC29)", () => {
     test("typing in the draft search patches only `search`", async () => {
         renderList({ tab: "draft" });

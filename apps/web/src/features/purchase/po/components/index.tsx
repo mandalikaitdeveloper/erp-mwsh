@@ -233,7 +233,15 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                     {/* A token without a read key of any category has no tab and no list; the route guard answers 403 first. */}
                     {activeOption && <div className="min-w-0">
                         {itemView && lineStatus !== null ? (
-                            <PurchaseOrderInfiniteLineList renderCount={renderCount} renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
+                            <PurchaseOrderInfiniteLineList
+                                renderCount={renderCount}
+                                renderToolbar={renderColumns}
+                                status={lineStatus}
+                                query={feedQuery}
+                                // The status Select of Ordered always has a value, so it is not a filter here.
+                                filterActive={purchaseOrderFilterActive(table)}
+                                onResetFilters={() => resetPurchaseOrderFilters(table)}
+                            />
                         ) : (
                             // The key follows the query: a change of tab, search, filter, or sort clears the row selection (ui.md).
                             <PurchaseOrderInfiniteDocumentList

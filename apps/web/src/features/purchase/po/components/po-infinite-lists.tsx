@@ -27,6 +27,11 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
 
 const noop = () => undefined;
 
+/** The action of an empty list whose search or filter has no hit. */
+function ResetFilterButton({ onReset }: { onReset: () => void }) {
+    return <Button type="button" variant="outline" size="sm" onClick={onReset}>Reset filter</Button>;
+}
+
 /** Last row of the mobile card list. The viewport is the scroll root. */
 function CardListLoadMore({ loadMore, loaded }: { loadMore: LoadMoreState; loaded: number }) {
     const sentinelRef = useRef<HTMLDivElement>(null);
@@ -117,7 +122,7 @@ function DocumentRows({ selection, setSelection, onOpenPanel, savedRefreshFailed
     }
     const count = renderCount ? renderCount(total) : <p className="text-sm font-bold tabular-nums text-foreground">{`PO (${total})`}</p>;
     if (rows.length === 0) {
-        const reset = onResetFilters && <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>Reset filter</Button>;
+        const reset = onResetFilters && <ResetFilterButton onReset={onResetFilters} />;
         return (
             <>
                 {count}
@@ -186,9 +191,12 @@ type PurchaseOrderInfiniteLineListProps = {
     status: PurchaseOrderLineStatus;
     renderToolbar?: (settings: ReactNode) => ReactNode;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
+    /** A search or filter is active: an empty result says "Tidak ada item PO yang cocok" with "Reset filter". */
+    filterActive?: boolean;
+    onResetFilters?: () => void;
 };
 
-export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar, renderCount }: PurchaseOrderInfiniteLineListProps) {
+export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar, renderCount, filterActive = false, onResetFilters }: PurchaseOrderInfiniteLineListProps) {
     const lineQuery = withoutPaging(toPurchaseOrderLineQuery(query, status));
 
     const {
@@ -213,8 +221,9 @@ export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar, re
             {renderCount?.(total)}
             {rows.length === 0 ? (
                 <PurchaseOrderEmptyState
-                    title={`Belum ada item PO berstatus ${purchaseOrderStatusLabel(status)}`}
-                    hint="Sesuaikan filter atau pencarian."
+                    title={filterActive ? "Tidak ada item PO yang cocok" : `Belum ada item PO berstatus ${purchaseOrderStatusLabel(status)}`}
+                    hint={null}
+                    action={filterActive && onResetFilters ? <ResetFilterButton onReset={onResetFilters} /> : undefined}
                 />
             ) : (
                 <PurchaseOrderItemViewTable
