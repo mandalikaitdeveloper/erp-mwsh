@@ -24,29 +24,38 @@ type Props = {
 // With the column "Aksi", each column gets its own width, so no amount breaks inside its digits between `md` and `xl`.
 const ACTION_WIDTHS = ["w-[25%]", "w-[12%]", "w-[15%]", "w-[13%]", "w-[19%]"] as const;
 
-const labels = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
+const LABELS = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Harga Satuan", "Subtotal"] as const;
+const LABELS_COMPACT = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Qty Manual", "Harga Satuan", "Subtotal"] as const;
+const COMPACT_WIDTHS = ["w-[32%]", "w-[11%]", "w-[13%]", "w-[19%]", "w-[11%]", "w-[14%]"] as const;
+type ValueLabel = Exclude<(typeof LABELS_COMPACT)[number], "Item">;
 
-function Value({ column, children }: { column: 1 | 2 | 3 | 4; children: ReactNode }) {
+function Value({ label, children }: { label: ValueLabel; children: ReactNode }) {
     return <TableCell className={cn("flex justify-between gap-2 px-0 py-1 text-right text-sm tabular-nums whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5",
-        column === 4 && "font-semibold max-md:mt-1 max-md:border-t max-md:pt-2", column === 1 && "md:text-center")}>
-        <span aria-hidden className="text-left font-normal text-muted-foreground md:hidden">{labels[column]}</span>
+        label === "Subtotal" && "font-semibold max-md:mt-1 max-md:border-t max-md:pt-2", label === "Estimasi Tiba" && "md:text-center")}>
+        <span aria-hidden className="text-left font-normal text-muted-foreground md:hidden">{label}</span>
         <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
     </TableCell>;
 }
 
-function Summary({ po, corrected, canEdit }: Props) {
+/** The compact item table: the section "Item PO" of the detail, and the open row of the PO list. */
+export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Item PO", compact = false }: Props & {
+    label?: string;
+    /** The open row of the PO list: short rows and the column "Qty Manual". The detail shows that column in "Lihat Rincian". */
+    compact?: boolean;
+}) {
     const items = po.items ?? [];
     // Only a DRAFT may change its supplier; the server refuses every other status.
     const canChangeSupplier = canEdit && po.status === "DRAFT";
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
-    return <Table aria-label="Item PO" className={cn("max-md:block md:table-fixed",
+    const labels = compact ? LABELS_COMPACT : LABELS;
+    return <Table aria-label={label} className={cn("max-md:block md:table-fixed",
         canChangeSupplier && "md:[&_:is(td,th):not(:first-child,:last-child)]:px-2 xl:[&_:is(td,th):not(:first-child,:last-child)]:px-3")}>
         <TableHeader className="bg-background max-md:sr-only">
             <TableRow>{labels.map((label, index) => (
                 <TableHead key={label} scope="col" className={cn("h-11 px-3 text-xs font-semibold tracking-normal whitespace-normal normal-case xl:px-5 xl:text-[13px]",
                     index === 1 ? "text-center" : index > 1 && "text-right",
-                    canChangeSupplier ? ACTION_WIDTHS[index] : index === 0 && "w-[28%] xl:w-[34%]")}>{label}</TableHead>
+                    compact ? cn("h-8 py-1! xl:text-xs", COMPACT_WIDTHS[index]) : canChangeSupplier ? ACTION_WIDTHS[index] : index === 0 && "w-[28%] xl:w-[34%]")}>{label}</TableHead>
             ))}
                 {canChangeSupplier && <TableHead scope="col" className="h-11 w-[16%] px-3 text-right text-xs font-semibold tracking-normal normal-case xl:px-5 xl:text-[13px]">Aksi</TableHead>}
             </TableRow>
@@ -59,10 +68,10 @@ function Summary({ po, corrected, canEdit }: Props) {
                 return <TableRow key={line.slug} className="max-md:block max-md:p-4">
                     <TableCell className="flex items-center gap-3 px-0 pt-0 pb-3 text-sm whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5">
                         <div className="flex items-center gap-3">
-                            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary md:max-xl:hidden"><Package className="size-5" aria-hidden /></span>
+                            {!compact && <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary md:max-xl:hidden"><Package className="size-5" aria-hidden /></span>}
                             <div className="min-w-0 [overflow-wrap:anywhere]">
                                 <span className="font-semibold">{lineItemName(line)}</span><PoItemTypeChip type={line.item?.type} />
-                                <span className="mt-0.5 block text-xs font-medium text-muted-foreground">{lineSku(line)}</span>
+                                <span className={cn("text-xs font-medium text-muted-foreground", compact ? "ml-2" : "mt-0.5 block")}>{lineSku(line)}</span>
                                 {detail && (po.priority_summary === "MIXED" || detail.priority_origin === "WORK_ORDER") &&
                                     <span className="block text-xs">{priorityText(detail)}</span>}
                                 {marker && (po.source !== "MANUAL" || detail?.allocated_qty !== null) &&
@@ -74,8 +83,8 @@ function Summary({ po, corrected, canEdit }: Props) {
                             </div>
                         </div>
                     </TableCell>
-                    <Value column={1}>{line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}</Value>
-                    <Value column={2}>
+                    <Value label="Estimasi Tiba">{line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}</Value>
+                    <Value label="Jumlah Pesan">
                         {formatQuantity(line.ordered_qty)} {lineUnitName(line)}
                         {itemUnitEquivalent(line) && <span className="block text-xs text-muted-foreground">{itemUnitEquivalent(line)}</span>}
                         {po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL" && (
@@ -86,8 +95,14 @@ function Summary({ po, corrected, canEdit }: Props) {
                         )}
                         {detail?.above_allocation && <span role="status" className="block text-xs text-warning">Qty melebihi kebutuhan WO</span>}
                     </Value>
-                    <Value column={3}>{formatUnitPrice(line.unit_price, po.currency)}</Value>
-                    <Value column={4}>
+                    {compact && (
+                        <Value label="Qty Manual">
+                            {formatQuantity(line.manual_qty)} {lineUnitName(line)}
+                            {!reason && line.manual_qty > 0 && line.manual_reason && <span className="block text-xs text-muted-foreground">{line.manual_reason}</span>}
+                        </Value>
+                    )}
+                    <Value label="Harga Satuan">{formatUnitPrice(line.unit_price, po.currency)}</Value>
+                    <Value label="Subtotal">
                         {formatCurrencyAmount(line.line_total, po.currency)}
                         {po.currency !== "IDR" && <span className="block text-xs font-normal text-muted-foreground">{formatIdr(line.line_total_idr)}</span>}
                     </Value>
@@ -123,7 +138,7 @@ export function PoDetailItems({ po, corrected, canEdit }: Props) {
             {!items.length ? <p className="p-5 text-sm text-muted-foreground">Belum ada item PO.</p> : expanded ?
                 <PurchaseOrderLinesTable items={items} currency={po.currency} totals={po} charges={po.charges} corrected={corrected}
                     itemExtras={po.item_extras} recommendationLines={po.recommendation_lines} lineDetails={po.line_details}
-                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <Summary po={po} corrected={corrected} canEdit={canEdit} />}
+                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <PurchaseOrderItemsSummary po={po} corrected={corrected} canEdit={canEdit} />}
         </div>
     </Card>;
 }
