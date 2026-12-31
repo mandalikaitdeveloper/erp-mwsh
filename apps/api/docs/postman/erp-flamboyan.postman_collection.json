@@ -27911,7 +27911,7 @@
                     { "key": "paid_month", "value": "2026-12", "disabled": true }
                   ]
                 },
-                "description": "Active payment rows of the filtered PO set. Infinite list: page and take (max 100). 200; 400; 401; 403."
+                "description": "Active and cancelled payment rows of the filtered PO set. Optional filter: paid_month (YYYY-MM, 2000-01 to 2100-12) on paid_on. Infinite list: page and take (max 100). 200; 400; 401; 403."
               },
               "response": []
             },
