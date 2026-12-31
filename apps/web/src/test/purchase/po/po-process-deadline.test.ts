@@ -22,8 +22,8 @@ describe("PO process deadline (H+7, Asia/Jakarta)", () => {
         ["2027-01-04T12:00:00", 3, "normal", null],
         ["2027-01-05T12:00:00", 2, "soon", "Sisa 2 hari"],
         ["2027-01-06T12:00:00", 1, "soon", "Sisa 1 hari"],
-        ["2027-01-07T12:00:00", 0, "soon", "Batas hari ini"],
-        ["2027-01-07T23:30:00", 0, "soon", "Batas hari ini"],
+        ["2027-01-07T12:00:00", 0, "soon", "Hari ini"],
+        ["2027-01-07T23:30:00", 0, "soon", "Hari ini"],
         ["2027-01-08T00:30:00", -1, "overdue", "Lewat 1 hari"],
         ["2027-01-10T12:00:00", -3, "overdue", "Lewat 3 hari"],
     ] as const)("at %s WIB: daysLeft %i, tone %s", (now, daysLeft, tone, suffix) => {

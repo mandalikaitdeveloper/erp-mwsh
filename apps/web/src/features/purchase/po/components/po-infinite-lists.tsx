@@ -90,6 +90,7 @@ type DocumentRowsProps = PurchaseOrderInfiniteDocumentListProps & {
 function DocumentRows({ selection, setSelection, onOpenPanel, savedRefreshFailed, query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, expandItems = false, renderToolbar, renderCount }: DocumentRowsProps) {
     // The tab Ordered shows the estimate. The old `scope=open` query form shows it too (BR14).
     const showEstimate = query.tab === "ordered" || query.scope === "open";
+    const showDeadline = query.tab === "draft" || query.tab === "waiting_approval" || query.tab === "revision";
 
     const {
         data,
@@ -144,6 +145,7 @@ function DocumentRows({ selection, setSelection, onOpenPanel, savedRefreshFailed
                     onSelectionChange={setSelection}
                     onOpenPanel={onOpenPanel}
                     showEstimate={showEstimate}
+                    showDeadline={showDeadline}
                     total={rows.length}
                     page={1}
                     pageSize={rows.length || 25}
@@ -169,6 +171,7 @@ function DocumentRows({ selection, setSelection, onOpenPanel, savedRefreshFailed
                         key={po.slug}
                         po={po}
                         showEstimate={showEstimate}
+                        showDeadline={showDeadline}
                         selected={selection[po.slug] === true}
                         onOpenPanel={onOpenPanel}
                         onSelectedChange={selectable ? (checked) => setSelection((current) => checked

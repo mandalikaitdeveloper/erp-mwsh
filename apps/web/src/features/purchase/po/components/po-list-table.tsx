@@ -11,7 +11,8 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoSourceBadge } from "./po-source-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
 import { PurchaseOrderRowState } from "./po-list-states";
-import { PoProcessDeadline } from "./po-process-deadline";
+import { PoProcessDeadlineValue } from "./po-process-deadline";
+import { poProcessDeadline } from "../po-process-deadline";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
@@ -34,6 +35,11 @@ function EstimatedCompletion({ date }: { date: Date | null }) {
     return <span className="text-xs font-medium text-foreground tabular-nums">{formatCalendarDate(date)}</span>;
 }
 
+function DeadlineCell({ po }: { po: Row }) {
+    const result = poProcessDeadline(po, new Date());
+    return result === null ? null : <PoProcessDeadlineValue result={result} />;
+}
+
 export function PurchaseOrderListTable({
     rows,
     total,
@@ -44,6 +50,7 @@ export function PurchaseOrderListTable({
     loadMore,
     renderToolbar,
     showEstimate = false,
+    showDeadline = false,
     expandItems = false,
     selectable = false,
     selection,
@@ -60,6 +67,8 @@ export function PurchaseOrderListTable({
     renderToolbar?: (settings: ReactNode) => ReactNode;
     /** Tab `Ordered` only (BR14): adds the column `Estimasi Selesai` after `Tanggal PO`. */
     showEstimate?: boolean;
+    /** Tabs Draft, Waiting Approval, and Revision: adds the column `Batas Ordered` after `Tanggal PO`. */
+    showDeadline?: boolean;
     /** Tabs Draft, Waiting Approval, and Revision: the column `Item` opens the items below the row. The other tabs open a dialog. */
     expandItems?: boolean;
     /** Tabs Draft and Revision only (BR12): adds the selection column and the bulk action "Ajukan Persetujuan" (BR10). */
@@ -87,7 +96,6 @@ export function PurchaseOrderListTable({
                         {formatPoNumberLabel(row.original)}
                     </Link> : null}
                     <PurchaseOrderRowState po={row.original} />
-                    <PoProcessDeadline po={row.original} />
                 </div>
             ),
         },
@@ -108,6 +116,11 @@ export function PurchaseOrderListTable({
             header: "Tanggal PO",
             cell: ({ row }) => formatCalendarDate(new Date(row.original.po_date)),
         },
+        ...(showDeadline ? [{
+            id: "process_deadline",
+            header: "Batas Ordered",
+            cell: ({ row }: { row: { original: Row } }) => <DeadlineCell po={row.original} />,
+        } satisfies ColumnDef<Row>] : []),
         ...(showEstimate ? [{
             id: "estimated_completion_date",
             header: "Estimasi Selesai",
@@ -196,7 +209,7 @@ export function PurchaseOrderListTable({
                 ? <PurchaseOrderRowActions po={row.original} onOpenPanel={onOpenPanel} />
                 : null,
         },
-    ], [hasAll, showEstimate, expandItems, selectable, onOpenPanel]);
+    ], [hasAll, showEstimate, showDeadline, expandItems, selectable, onOpenPanel]);
 
     // The selection is held by the list (shared with the mobile cards), or here when the table stands alone.
     const [ownSelection, setOwnSelection] = useState<RowSelectionState>({});

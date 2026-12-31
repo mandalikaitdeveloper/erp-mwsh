@@ -1,4 +1,4 @@
-# L702 — A query inside a removed element still passes
+# L705 — A query inside a removed element still passes
 
 Date: 2026-12-31 · Area: frontend · Source: execution · Status: active
 Keywords: within, detached, screen, testing-library, vitest, unmount, panel, dialog, mutation
