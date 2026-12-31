@@ -1,10 +1,7 @@
 import { z } from "zod";
 
-export const SPLIT_KINDS = ["lines", "priority"] as const;
-export type SplitKind = (typeof SPLIT_KINDS)[number];
-
-/** URL search of `/purchase/po/$slug/split` (ui.md → List state in the URL). */
+/** URL search of `/purchase/po/$slug/split`: only `kind=priority` has a page; the route redirects every other value (draft-move-panel ui.md → Screens). */
 export const SplitSearchSchema = z.object({
-    kind: z.enum(SPLIT_KINDS).default("lines"),
+    kind: z.literal("priority").optional(),
 }).strict();
 export type SplitSearchDTO = z.infer<typeof SplitSearchSchema>;

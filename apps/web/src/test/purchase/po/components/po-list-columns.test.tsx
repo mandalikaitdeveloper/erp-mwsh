@@ -34,10 +34,10 @@ describe("PO list columns: Sumber and Priority (BR3, BR4, L525)", () => {
         expect(list.indexOf("Sumber")).toBeGreaterThan(list.indexOf("Nomor / Draf"));
     });
 
-    test("draft rows put the supplier next to the identifier and end with detail", () => {
+    test('draft rows put the supplier next to the identifier and end with "Aksi"', () => {
         renderTable([po("a", { status: "DRAFT", po_number: null })], true);
         expect(headers().slice(1)).toEqual([
-            "Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Detail",
+            "Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Aksi",
         ]);
         const cells = screen.getByText("Draft a").closest("tr")!.cells;
         expect(cells[2].textContent).toContain(po("a").supplier.name);
@@ -51,7 +51,7 @@ describe("PO list columns: Sumber and Priority (BR3, BR4, L525)", () => {
         localStorage.setItem("purchase-po-drafts-visibility", "{}");
         const rows = [po("a", { status: "DRAFT", po_number: null })];
         const view = renderTable(rows, true);
-        const defaults = ["Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Detail"];
+        const defaults = ["Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Aksi"];
         expect(headers().slice(1)).toHaveLength(defaults.length + 4);
         fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
         fireEvent.click(await screen.findByRole("button", { name: "Reset ke Default" }));

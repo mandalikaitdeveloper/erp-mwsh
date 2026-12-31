@@ -5,12 +5,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatQuantity } from "@/lib/utils";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "@/features/purchase/po/po.labels";
+import { draftRowLabel } from "../draft-row-label";
 
 type PreviewDraft = ResponseSupplierChangePreviewDTO["drafts"][number];
 
 const priceText = (price: number | null, currency: SupplierCurrencyDTO): string => (price === null || price === 0 ? "Belum ada harga" : formatUnitPrice(price, currency));
 
-/** The table of "Dampak" (ui.md; the page holds the heading): per moved line the price before and after, the line total, the WO references, and the Priority. */
+/** The table of "Dampak" (ui.md; the panel holds the heading): per moved line the quantity, the price before and after, the line total, the WO references, and the Priority. */
 export function SupplierChangeImpactSection({ lines, currency, beforeCurrency }: {
     lines: ResponseSupplierChangePreviewDTO["lines"];
     /** The currency of the draft that holds the lines after the change. */
@@ -23,8 +24,8 @@ export function SupplierChangeImpactSection({ lines, currency, beforeCurrency }:
             <Table>
                 <TableHeader>
                     <TableRow>
-                        <TableHead>RM</TableHead>
-                        <TableHead className="text-right">Qty</TableHead>
+                        <TableHead>Item</TableHead>
+                        <TableHead className="text-right">Qty pindah</TableHead>
                         <TableHead className="text-right">Harga</TableHead>
                         <TableHead className="text-right">Total</TableHead>
                         <TableHead>WO</TableHead>
@@ -49,7 +50,7 @@ export function SupplierChangeImpactSection({ lines, currency, beforeCurrency }:
 }
 
 /**
- * The body of "Ringkasan" (ui.md; AC9; the page holds the heading): the totals, the category change, and the currency of each touched draft.
+ * The body of "Ringkasan" (ui.md; the panel holds the heading): the totals, the category change, and the currency of each touched draft.
  * The preview has no currency before. The origin draft keeps its total before in the origin currency; a target draft keeps its currency (CURRENCY_MISMATCH).
  */
 export function SupplierChangeSummarySection({ drafts, originSlug, originCurrency }: {
@@ -66,7 +67,7 @@ export function SupplierChangeSummarySection({ drafts, originSlug, originCurrenc
                     const currencyBefore = draft.slug === originSlug ? originCurrency : draft.currency_after;
                     return (
                         <li key={draft.slug ?? "new"} className="flex flex-col gap-1 text-sm">
-                            <span className="font-medium">{draft.label}</span>
+                            <span className="font-medium">{draftRowLabel(draft)}</span>
                             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                                 <dt className="text-muted-foreground">Total sebelum</dt>
                                 <dd className="tabular-nums">{draft.total_before === null ? "—" : formatCurrencyAmount(draft.total_before, currencyBefore)}</dd>

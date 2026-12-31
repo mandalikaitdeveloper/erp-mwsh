@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type RMWorkOrderPriority } from "@prisma/client";
 import type { z } from "zod";
-import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import { prisma } from "../../../../../config/prisma.js";
-import { itemUnitQuantity } from "../../../../../lib/item-unit-quantity.js";
 import { NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { assertPurchaseOrderDateAllowed, derivePurchaseOrderSource, makeSlug, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderDateAllowed, makeSlug, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { linePriority, prioritySummary } from "../../internal/purchase-order-priority.shared.js";
 import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable, assertNoActivePoLineForItem } from "../po.service.js";
 import { poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
+import { createDraftCopies, type NewDraft } from "../draft-action/draft-action.create.shared.js";
+import { assertUnitPrecision, dividedItemRefusal, formatQuantity, plannedSource, quantityMismatchRefusal, type DivideLine, type Refusal } from "../draft-action/draft-action.divide.shared.js";
 import { draftSplitNote, signOffIdsByPo, writeDraftSplitHistory, writeUnitEvents } from "../draft-action/draft-action.history.shared.js";
 import { assertWorkOrderSumsUnchanged, lockDraftActionResources } from "../draft-action/draft-action.locks.shared.js";
 import { divideLine, moveLine, planDivide, recomputeDraft, type LineRatio, type PlanLine } from "../draft-action/draft-action.lines.shared.js";
@@ -29,15 +29,7 @@ const ZERO = new Prisma.Decimal(0);
 /** Index of the origin draft in a plan. A new draft is the index of its part in the request. */
 const ORIGIN = -1;
 
-type LoadedLine = PlanLine & {
-    po_id: string;
-    item_id: string | null;
-    itemName: string;
-    itemType: "FG" | "RM" | null;
-    itemUnitName: string | null;
-    lineUnitName: string | null;
-    ratio: { n: string; d: string } | null;
-};
+type LoadedLine = PlanLine & DivideLine & { po_id: string };
 
 /** One piece of a line: a quantity (line unit) that lands in one draft, with the allocation pieces and manual quantity it carries. */
 type Segment = {
@@ -48,7 +40,6 @@ type Segment = {
     manual_qty: Prisma.Decimal;
 };
 
-type Refusal = { blocker: PoActionBlockerDTO; message: string };
 type SplitPlan = { segments: Segment[]; draftCount: number; refusals: Refusal[] };
 
 /* --------------------------------- reading --------------------------------- */
@@ -71,25 +62,6 @@ const ratioOf = (line: LoadedLine): LineRatio | null => (line.ratio === null ? n
 /** An old manual line without allocation holds its whole quantity as manual (PU1 BR6). */
 const manualOf = (line: LoadedLine): Prisma.Decimal => (line.allocations.length === 0 ? line.ordered_qty : line.manual_qty);
 
-/** Indonesian grouping, 2 decimals only when they are not 0 (the text of api.md → Blockers). */
-const formatQuantity = (value: Prisma.Decimal): string => {
-    const [whole = "0", fraction = "00"] = value.toFixed(2).split(".");
-    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return fraction === "00" ? grouped : `${grouped},${fraction}`;
-};
-
-/** BR11: a quantity in the item unit is whole for an FG item and has at most 2 decimals for an RM item. Nothing is rounded. */
-const assertUnitPrecision = (line: LoadedLine, quantity: Prisma.Decimal, cell: Array<string | number>): void => {
-    if (line.itemType === null || line.itemUnitName === null || line.ratio === null) return;
-    try {
-        itemUnitQuantity({ type: line.itemType, unit: { name: line.itemUnitName } }, quantity.toFixed(), line.ratio, line.lineUnitName ?? line.itemUnitName, cell);
-    } catch (error) {
-        // AC18: a precision refusal answers 400 on its own cell, the same shape as the request validator. Nothing is written.
-        if (error instanceof ValidationError) throw new ValidationError(error.message, [{ path: cell, message: error.message }], 400);
-        throw error;
-    }
-};
-
 /* --------------------------------- planning --------------------------------- */
 
 const wholeSegment = (line: LoadedLine, draft: number): Segment => ({
@@ -101,7 +73,7 @@ const planByPriority = (lines: readonly LoadedLine[]): SplitPlan => {
     const priorities = lines.map((line) => linePriority({ manual_priority: line.manual_priority, allocations: line.allocations }));
     if (prioritySummary(priorities) !== "MIXED") {
         const blocker = poActionBlocker("NOT_MIXED_PRIORITY");
-        return { segments: lines.map((line) => wholeSegment(line, ORIGIN)), draftCount: 0, refusals: [{ blocker, message: "Draft bukan Mixed Priority. Gunakan Pisah Draft" }] };
+        return { segments: lines.map((line) => wholeSegment(line, ORIGIN)), draftCount: 0, refusals: [{ blocker, message: "Draft bukan Mixed Priority. Gunakan Ubah Supplier" }] };
     }
     return { segments: lines.map((line, index) => wholeSegment(line, priorities[index] === "NON_PRIORITY" ? 0 : ORIGIN)), draftCount: 1, refusals: [] };
 };
@@ -152,15 +124,7 @@ const planDividedLine = (line: LoadedLine, entry: NamedLine & { keep: Prisma.Dec
         };
     }
     if (total.greaterThan(line.ordered_qty)) {
-        return {
-            segments: [wholeSegment(line, ORIGIN)],
-            refusal: {
-                blocker: poActionBlocker("QUANTITY_MISMATCH", {
-                    itemSlugs: [line.slug], details: { item_name: line.itemName, quantity: total.toNumber(), original_quantity: line.ordered_qty.toNumber(), unit },
-                }),
-                message: `Quantity Mismatch: ${formatQuantity(total)} dari ${formatQuantity(line.ordered_qty)} ${unit} (${line.itemName})`,
-            },
-        };
+        return { segments: [wholeSegment(line, ORIGIN)], refusal: quantityMismatchRefusal(line, total, line.ordered_qty) };
     }
     const places = [...(entry.keep.greaterThan(0) ? [{ draft: ORIGIN, qty: entry.keep }] : []), ...entry.parts.map((part) => ({ draft: part.part, qty: part.qty }))];
     if (places.length === 1) return { segments: [{ ...wholeSegment(line, places[0]!.draft) }] };
@@ -193,38 +157,6 @@ const planByLines = (lines: readonly LoadedLine[], body: SplitPreviewBody): Spli
     return { segments, draftCount: parts.length, refusals };
 };
 
-const itemUnitQtyOf = (line: LoadedLine, qty: Prisma.Decimal): Prisma.Decimal =>
-    line.ratio === null ? qty : qty.mul(line.ratio.n).div(line.ratio.d);
-
-/** The source of a resulting draft, with the rounding of `recomputeDraft`: the plan and the write agree. */
-const sourceOf = (segments: readonly Segment[]) => derivePurchaseOrderSource(segments.map((segment) => ({
-    ordered: itemUnitQtyOf(segment.line, segment.qty).toDecimalPlaces(2), allocated: segment.pieces.reduce((sum, piece) => sum.plus(piece.allocated_qty), ZERO),
-})));
-
-/**
- * BR19 (S4-1 BR11) between the result drafts: an item without a Recommendation allocation lands in two drafts that are not
- * `MANUAL`. The plan refuses it before any write. The rule query would name the new draft, and the rollback removes that draft.
- */
-const dividedItemRefusal = (segments: readonly Segment[]): Refusal | null => {
-    const held = new Map<string, { name: string; drafts: Set<number>; slugs: Set<string> }>();
-    for (const draft of new Set(segments.map((segment) => segment.draft))) {
-        const group = segments.filter((segment) => segment.draft === draft);
-        if (sourceOf(group) === "MANUAL") continue;
-        for (const { line, pieces } of group) {
-            if (line.item_id === null || pieces.some((piece) => piece.recommendation_sign_off_id !== null)) continue;
-            const entry = held.get(line.item_id) ?? { name: line.itemName, drafts: new Set<number>(), slugs: new Set<string>() };
-            entry.drafts.add(draft);
-            entry.slugs.add(line.slug);
-            held.set(line.item_id, entry);
-        }
-    }
-    const divided = [...held.values()].filter((entry) => entry.drafts.size > 1).sort((a, b) => a.name.localeCompare(b.name, "id"));
-    if (divided.length === 0) return null;
-    const names = divided.map((entry) => entry.name).join(", ");
-    const message = `${names} tidak bisa dibagi ke beberapa draft: satu item hanya boleh ada di satu PO aktif per bulan. Pindahkan seluruh jumlahnya ke satu draft.`;
-    return { blocker: poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { itemSlugs: divided.flatMap((entry) => [...entry.slugs]), details: { message } }), message };
-};
-
 const planSplit = (lines: readonly LoadedLine[], body: SplitPreviewBody): SplitPlan => {
     const plan = body.kind === "PRIORITY" ? planByPriority(lines) : planByLines(lines, body);
     const divided = dividedItemRefusal(plan.segments);
@@ -232,44 +164,6 @@ const planSplit = (lines: readonly LoadedLine[], body: SplitPreviewBody): SplitP
 };
 
 /* --------------------------------- the write --------------------------------- */
-
-type NewDraft = { id: string; slug: string };
-
-/** BR10, D11: a new draft copies the origin header, with its charges and the percents and due dates of its terms. Amounts follow in `recomputeDraft`. */
-const createDrafts = async (tx: Prisma.TransactionClient, origin: { id: string; source: "MANUAL" | "FORECAST_WORK_ORDER" | "MIXED" }, drafts: readonly NewDraft[], actorEmail: string): Promise<void> => {
-    if (drafts.length === 0) return;
-    const header = await tx.purchaseOrder.findUniqueOrThrow({
-        where: { id: origin.id },
-        select: {
-            supplier_id: true, destination_warehouse_id: true, currency: true, exchange_rate: true, exchange_rate_date: true, po_date: true, expected_delivery_date: true,
-            notes: true, no_additional_charges: true, vat_exempt: true,
-            charges: { orderBy: { sort_order: "asc" } }, payment_terms: { orderBy: { sort_order: "asc" } },
-        },
-    });
-    await tx.purchaseOrder.createMany({
-        data: drafts.map((draft) => ({
-            id: draft.id, slug: draft.slug, supplier_id: header.supplier_id, destination_warehouse_id: header.destination_warehouse_id, source: origin.source, status: "DRAFT" as const,
-            currency: header.currency, exchange_rate: header.exchange_rate, exchange_rate_date: header.exchange_rate_date, version: 1, po_date: header.po_date,
-            expected_delivery_date: header.expected_delivery_date, notes: header.notes, no_additional_charges: header.no_additional_charges, vat_exempt: header.vat_exempt,
-            total_amount: ZERO, total_amount_idr: ZERO, supplier_payable_amount: ZERO, supplier_payable_amount_idr: ZERO, created_by: actorEmail, updated_by: actorEmail,
-        })),
-    });
-    if (header.charges.length > 0) {
-        await tx.purchaseOrderCharge.createMany({
-            data: drafts.flatMap((draft) => header.charges.map((charge) => ({
-                slug: makeSlug("poc"), po_id: draft.id, label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value, amount: charge.amount,
-                amount_idr: charge.amount_idr, sort_order: charge.sort_order, category_id: charge.category_id, treatment: charge.treatment, billed_by: charge.billed_by,
-            }))),
-        });
-    }
-    if (header.payment_terms.length > 0) {
-        await tx.purchaseOrderPaymentTerm.createMany({
-            data: drafts.flatMap((draft) => header.payment_terms.map((term) => ({
-                slug: makeSlug("pot"), po_id: draft.id, percent_of_total: term.percent_of_total, due_date: term.due_date, amount: ZERO, amount_idr: ZERO, sort_order: term.sort_order,
-            }))),
-        });
-    }
-};
 
 type HistoryLine = { slug: string; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; origin_slug: string };
 type OriginChange = { slug: string; ordered_qty_before: Prisma.Decimal; ordered_qty_after: Prisma.Decimal };
@@ -371,7 +265,7 @@ const runSplit = async (tx: Prisma.TransactionClient, slug: string, body: SplitB
     const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: origin.supplier_id }, select: { name: true } });
     const originSignOffIds = (await signOffIdsByPo(tx, [origin.id])).get(origin.id) ?? [];
     const drafts: NewDraft[] = Array.from({ length: plan.draftCount }, () => ({ id: randomUUID(), slug: makeSlug("po") }));
-    await createDrafts(tx, origin, drafts, actorEmail);
+    await createDraftCopies(tx, origin, drafts, actorEmail);
     const { createdLines, originChanges } = await applySegments(tx, { originId: origin.id, drafts, segments: plan.segments, actorEmail });
 
     // The totals, terms, source, and version follow the lines. A new draft starts at version 1 (its DRAFT_SPLIT row says before 0, after 1).
@@ -427,7 +321,7 @@ const summarize = (segments: readonly Segment[]) => ({
     item_count: segments.length,
     total_amount: segments.reduce((sum, segment) => sum.plus(segment.qty.mul(segment.line.unit_price)), ZERO).toDecimalPlaces(2).toNumber(),
     priority_summary: prioritySummary(segments.map((segment) => linePriority({ manual_priority: segment.line.manual_priority, allocations: segment.pieces }))),
-    source: sourceOf(segments),
+    source: plannedSource(segments),
 });
 
 /** POST /:slug/split/preview: the resulting drafts and every blocker, without locks and without a write (D8). The write repeats every check. */

@@ -2,7 +2,8 @@ import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState }
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { PO_LIST_TABLE_CLASS } from "./po-list-table-style";
-import { PurchaseOrderListDetailLink } from "./po-list-detail-link";
+import type { PurchaseOrderPanelRequest } from "./po-action-panels";
+import { PurchaseOrderRowActions } from "./po-row-actions";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
 import { cn, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
@@ -54,6 +55,7 @@ export function PurchaseOrderListTable({
     selectable = false,
     selection,
     onSelectionChange,
+    onOpenPanel,
 }: {
     rows: Row[];
     total: number;
@@ -74,6 +76,8 @@ export function PurchaseOrderListTable({
     /** The selection the list owns, so the table and the mobile cards share it. */
     selection?: RowSelectionState;
     onSelectionChange?: Dispatch<SetStateAction<RowSelectionState>>;
+    /** Opens a side panel of the list (BR3). Without it a row keeps the detail link, and the toolbar has no "Gabungkan". */
+    onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 }) {
     const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -196,15 +200,16 @@ export function PurchaseOrderListTable({
         },
         {
             id: "actions",
-            header: "Detail",
+            // Only the tabs with drafts hold the menu "Pilih aksi" (ui.md → PO list).
+            header: selectable ? "Aksi" : "Detail",
             enableHiding: false,
             enablePinning: false,
             meta: { headerClassName: "w-14 [&_div]:justify-center" },
             cell: ({ row }) => hasAll(purchaseCapabilityPermissions(row.original.category, "read"))
-                ? <PurchaseOrderListDetailLink po={row.original} />
+                ? <PurchaseOrderRowActions po={row.original} onOpenPanel={onOpenPanel} />
                 : null,
         },
-    ], [hasAll, showEstimate, showDeadline, expandItems]);
+    ], [hasAll, showEstimate, showDeadline, expandItems, selectable, onOpenPanel]);
 
     // The selection is held by the list (shared with the mobile cards), or here when the table stands alone.
     const [ownSelection, setOwnSelection] = useState<RowSelectionState>({});
@@ -225,7 +230,7 @@ export function PurchaseOrderListTable({
                 renderSelectedActions={selectable ? (selectedRows) => (
                     <>
                         <PurchaseOrderBulkSubmitAction rows={selectedRows} onClear={() => setRowSelection({})} onResolved={pruneSubmitted} />
-                        <PurchaseOrderMergeAction rows={selectedRows} />
+                        <PurchaseOrderMergeAction rows={selectedRows} onOpenPanel={onOpenPanel} />
                     </>
                 ) : undefined}
                 getRowId={(row) => row.slug}

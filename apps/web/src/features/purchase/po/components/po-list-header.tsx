@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 import { Merge } from "lucide-react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { MERGE_DRAFTS_MAX, mergeDraftsParam } from "../merge/merge-search";
+import { MERGE_DRAFTS_MAX, MERGE_DRAFTS_MIN } from "../merge/merge-limits";
 import { PO_BLOCKER_ACTION_TEXT } from "../po-blocker-text";
 import { poPermission, type PurchaseOrderCategory } from "../po-permissions";
 import { usePurchaseApprovalPolicy } from "../use.po";
+import type { PurchaseOrderPanelRequest } from "./po-action-panels";
 import { PurchaseOrderCategoryRadio } from "./po-category-radio";
 
 interface PurchaseOrderListHeaderProps {
@@ -39,16 +39,16 @@ export function PurchaseOrderBulkSubmitHint() {
     return <span className="text-xs text-muted-foreground">{BULK_SINGLE_PUBLISH_HINT}</span>;
 }
 
-type MergeRow =Pick<ResponsePurchaseOrderDTO, "slug" | "category" | "supplier">;
+type MergeRow = Pick<ResponsePurchaseOrderDTO, "slug" | "category" | "supplier">;
 
 /**
  * Toolbar action of the Draft and Revision tabs: "Gabungkan (n)" for 2 or more selected rows (AC10). It needs the write key of
  * every row category. Above 10 rows, or with rows of two suppliers, it is disabled with its reason (AC12). The first row is the
- * main draft; the server stays the authority (the page shows the refusals of the preview).
+ * main draft of the panel "Gabung Draft" (draft-move-panel BR14); the server stays the authority (the panel shows the refusals of the preview).
  */
-export function PurchaseOrderMergeAction({ rows }: { rows: readonly MergeRow[] }) {
+export function PurchaseOrderMergeAction({ rows, onOpenPanel }: { rows: readonly MergeRow[]; onOpenPanel?: (request: PurchaseOrderPanelRequest) => void }) {
     const { has } = usePermissions();
-    if (rows.length < 2) return null;
+    if (onOpenPanel === undefined || rows.length < MERGE_DRAFTS_MIN) return null;
     if (!rows.every((row) => has(poPermission(row.category, "write")))) return null;
     const label = `Gabungkan (${rows.length})`;
     const reason = rows.length > MERGE_DRAFTS_MAX
@@ -56,22 +56,14 @@ export function PurchaseOrderMergeAction({ rows }: { rows: readonly MergeRow[] }
         : new Set(rows.map((row) => row.supplier.slug)).size > 1 ? PO_BLOCKER_ACTION_TEXT.PICK_SAME_SUPPLIER : null;
     return (
         <div className="flex items-center gap-2">
-            {reason === null ? (
-                <Button asChild variant="outline" size="sm">
-                    <Link to="/purchase/po/merge" search={{ drafts: mergeDraftsParam(rows.map((row) => row.slug)) }}>
-                        <Merge className="size-4" aria-hidden />
-                        {label}
-                    </Link>
-                </Button>
-            ) : (
-                <>
-                    <Button type="button" variant="outline" size="sm" disabled>
-                        <Merge className="size-4" aria-hidden />
-                        {label}
-                    </Button>
-                    <span className="text-xs text-destructive">{reason}</span>
-                </>
-            )}
+            <Button
+                type="button" variant="outline" size="sm" disabled={reason !== null}
+                onClick={(event) => onOpenPanel({ kind: "merge", slugs: rows.map((row) => row.slug), opener: event.currentTarget })}
+            >
+                <Merge className="size-4" aria-hidden />
+                {label}
+            </Button>
+            {reason !== null && <span className="text-xs text-destructive">{reason}</span>}
         </div>
     );
 }

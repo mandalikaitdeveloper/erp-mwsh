@@ -1,5 +1,9 @@
 # Purchase — Draft PO flexibility — UI
 
+Changed by [draft-move-panel](../draft-move-panel/ui.md) (2026-12-31): the pages "Ganti Supplier", "Gabung Draft", and "Pisah Draft"
+ended. The side panels "Ubah Supplier" and "Gabung Draft" replace them. Only the page "Pisah Priority" stays (`kind=priority`).
+For the panels, read that file in place of U2, U3, U7, the screen flow of the buyer, and the sections of these three pages.
+
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/` (PO list, detail, approval inbox, the three
 action pages) and `apps/web/src/features/forecast/rm/` (the RM Recommendation row mark). Routes:
 `apps/web/src/app/(application)/purchase/po/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-flexibility.md`.
@@ -72,9 +76,9 @@ flowchart LR
 |---|---|---|---|---|
 | `/purchase/po` (existing) | Selection action "Gabungkan (<n>)" on the tabs "Draft" and "Revision" | `purchase:po:<category>:read` | Gabungkan (`:write`) | implemented |
 | `/purchase/po/$slug` (existing) | Menu "Lainnya" with the PU2 actions on a `DRAFT`; section "Perubahan Supplier"; new history texts | `purchase:po:<category>:read` | Ganti Supplier, Gabung Draft, Pisah Draft, Pisah Priority (`:write`) | implemented |
-| `/purchase/po/$slug/supplier` (`app/(application)/purchase/po/$slug/supplier.tsx`, new) | Change the supplier of the whole draft or of some lines | `purchase:po:<category>:read`; the page checks `:write` on the PO category | Ganti Supplier (`:write` of the old and the new category) | implemented |
-| `/purchase/po/merge` (`app/(application)/purchase/po/merge/index.tsx`, new) | Merge 2–10 drafts of one supplier and currency | `purchase:po:<category>:read`; the page checks `:write` on the category of the drafts | Gabungkan (`:write`) | implemented |
-| `/purchase/po/$slug/split` (`app/(application)/purchase/po/$slug/split.tsx`, new) | Split a draft by lines and quantity, or by Priority | `purchase:po:<category>:read`; the page checks `:write` | Pisahkan (`:write`) | implemented |
+| `/purchase/po/$slug/supplier` (`app/(application)/purchase/po/$slug/supplier.tsx`, new) | Change the supplier of the whole draft or of some lines | `purchase:po:<category>:read`; the page checks `:write` on the PO category | Ganti Supplier (`:write` of the old and the new category) | replaced by a panel (draft-move-panel); the address redirects |
+| `/purchase/po/merge` (`app/(application)/purchase/po/merge/index.tsx`, new) | Merge 2–10 drafts of one supplier and currency | `purchase:po:<category>:read`; the page checks `:write` on the category of the drafts | Gabungkan (`:write`) | replaced by a panel (draft-move-panel); the address redirects |
+| `/purchase/po/$slug/split` (`app/(application)/purchase/po/$slug/split.tsx`, new) | Split a draft by lines and quantity, or by Priority | `purchase:po:<category>:read`; the page checks `:write` | Pisahkan (`:write`) | implemented; only "Pisah Priority" since draft-move-panel |
 | `/purchase/po/approvals` (existing) | Badge "Supplier diubah" on a row | `purchase:po:<category>:approve` (existing) | none new | implemented |
 | `/purchase/po/deleted-drafts` (existing, "Draft Logs") | A draft removed by a merge shows the reason "Digabung ke <draft utama>" | existing | none new | implemented (no UI change: the existing reason column shows the text) |
 | `/forecast/rm?group=<group>` (existing, RM Recommendation) | Chip "WO belum dibelikan" with its tooltip in the Open PO column of the RM row, before the month entries | `forecast:rm:read` (existing) | none | implemented |

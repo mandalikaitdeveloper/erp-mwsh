@@ -7,10 +7,12 @@ import {
     signOffIdsByPo,
     supplierChangedNote,
     writeDraftMergedHistory,
+    writeDraftMovedHistory,
     writeDraftSplitHistory,
     writeSupplierChangedHistory,
     writeUnitEvents,
 } from "../../../../modules/application/purchase/po/draft-action/draft-action.history.shared.js";
+import { parseHistoryChanges } from "../../../../modules/application/purchase/internal/purchase-order-history.shared.js";
 import { poItemFixture } from "../po-item.fixture.js";
 
 // T11 (be-basis, N5, BR15, BR16, S02, S17): the three history row writers and the unit event writer of the PU2 draft actions.
@@ -252,6 +254,64 @@ describe("DRAFT_SPLIT history rows (BR15)", () => {
             actorEmail: ACTOR, reason: null, origin: { poId: origin.id, version: { before: 1, after: 2 }, lines: [], splitTo: created.map((row) => ({ slug: row.poId })) }, created,
         }))).rejects.toMatchObject({ statusCode: 422 });
         expect(await prisma.purchaseOrderChange.count({ where: { po_id: origin.id } })).toBe(0);
+    });
+});
+
+describe("DRAFT_SPLIT history rows with an existing destination (draft-move-panel flow.md → History rows)", () => {
+    test("AC8: the twin shows its own quantity before and its total after; a line that comes in has no before", async () => {
+        const supplier = await fixture.createSupplier("m");
+        const origin = await createDraft(supplier.id);
+        const destination = await createDraft(supplier.id);
+
+        await inTransaction((tx) => writeDraftMovedHistory(tx, {
+            actorEmail: ACTOR, reason: "",
+            origin: {
+                poId: origin.id, slug: origin.slug, version: { before: 4, after: 5 },
+                lines: [
+                    { slug: "botol-a", ordered_qty_before: D(2000), ordered_qty_after: D(1500) },
+                    { slug: "label-a", ordered_qty_before: D(300), ordered_qty_after: D(0) },
+                ],
+            },
+            destination: {
+                poId: destination.id, slug: destination.slug, version: { before: 7, after: 8 },
+                lines: [
+                    { slug: "botol-b", ordered_qty_before: D(1000), ordered_qty_after: D(1500), unit_price: D(900), origin_slug: "botol-a" },
+                    { slug: "label-a", ordered_qty_before: null, ordered_qty_after: D(300), unit_price: D("500"), origin_slug: "label-a" },
+                ],
+            },
+        }));
+
+        const originRow = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: origin.id } });
+        const destinationRow = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: destination.id } });
+        expect(originRow).toMatchObject({ type: "DRAFT_SPLIT", po_item_id: null, created_by: ACTOR, reason: null });
+        expect(originRow.before).toEqual({ version: 4, lines: { "botol-a": { ordered_qty: "2000.00" }, "label-a": { ordered_qty: "300.00" } } });
+        expect(originRow.after).toEqual({ version: 5, lines: { "botol-a": { ordered_qty: "1500.00" }, "label-a": { ordered_qty: "0.00" } }, moved_to: destination.slug });
+        expect(destinationRow).toMatchObject({ type: "DRAFT_SPLIT", po_item_id: null, created_by: ACTOR, reason: null });
+        expect(destinationRow.before).toEqual({ version: 7, lines: { "botol-b": { ordered_qty: "1000.00" }, "label-a": null } });
+        expect(destinationRow.after).toEqual({
+            version: 8, moved_from: origin.slug,
+            lines: {
+                "botol-b": { ordered_qty: "1500.00", unit_price: "900.0000", origin_slug: "botol-a" },
+                "label-a": { ordered_qty: "300.00", unit_price: "500.0000", origin_slug: "label-a" },
+            },
+        });
+        // The history read shows the move without a new rule.
+        const changes = parseHistoryChanges("DRAFT_SPLIT", destinationRow.before, destinationRow.after);
+        expect(changes).toContainEqual({ field: "moved_from", line_slug: null, before: null, after: origin.slug });
+        expect(changes).toContainEqual({ field: "ordered_qty", line_slug: "botol-b", before: "1000.00", after: "1500.00" });
+    });
+
+    test("more than 100 lines is refused and writes no row (L458)", async () => {
+        const supplier = await fixture.createSupplier("n");
+        const origin = await createDraft(supplier.id);
+        const destination = await createDraft(supplier.id);
+        const lines = Array.from({ length: 101 }, (_, index) => ({ slug: `l${index}`, ordered_qty_before: D(1), ordered_qty_after: D(0) }));
+
+        await expect(inTransaction((tx) => writeDraftMovedHistory(tx, {
+            actorEmail: ACTOR, reason: null, origin: { poId: origin.id, slug: origin.slug, version: { before: 1, after: 2 }, lines },
+            destination: { poId: destination.id, slug: destination.slug, version: { before: 1, after: 2 }, lines: [] },
+        }))).rejects.toMatchObject({ statusCode: 422 });
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: { in: [origin.id, destination.id] } } })).toBe(0);
     });
 });
 

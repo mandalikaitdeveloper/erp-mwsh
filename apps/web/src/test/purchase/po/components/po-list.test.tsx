@@ -201,7 +201,7 @@ describe("PurchaseOrderListTable with item rows (tabs Draft, Waiting Approval, R
         expect(button.closest("tr")?.nextElementSibling?.contains(table)).toBe(true);
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(button.getAttribute("aria-expanded")).toBe("true");
-        // The list only reads: a draft item has no "Ganti Supplier" here.
+        // The list only reads: a draft item has no "Ubah Supplier" here.
         expect(within(table).queryByText("Aksi")).toBeNull();
 
         fireEvent.click(button);

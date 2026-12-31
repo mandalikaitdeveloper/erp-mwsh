@@ -20,6 +20,7 @@ import { CancelDialog } from "./actions/cancel-dialog";
 import { RecordPaymentDialog } from "./payment/record-payment-dialog";
 import { CancelPaymentDialog } from "./payment/cancel-payment-dialog";
 import { TermDocumentPanel } from "./term-documents/term-document-panel";
+import type { PurchaseOrderPanelRequest } from "./po-action-panels";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
 import { PurchaseOrderCancelledSummary, printDocument } from "./po-cancelled-summary";
@@ -44,11 +45,13 @@ import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderComma
 
 type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void;
   /** Set by the page while a background read of the PO failed (not a refused read): the cancel dialog shows it with a retry (R3-F1, R4-F1). */
-  readFailure?: boolean };
+  readFailure?: boolean;
+  /** Opens a side panel of the page (draft-move-panel BR3). The page holds the panel, so a failed read of the PO keeps it open. */
+  onOpenPanel?: (request: PurchaseOrderPanelRequest) => void };
 
 type EditorChange = NonNullable<CommandProps["onEditorChange"]>;
 
-function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult, readFailure }: { po: ResponsePurchaseOrderDTO; onEditorChange: EditorChange } & Required<Pick<CommandProps, "slot">> & CommandProps) {
+function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult, readFailure, onOpenPanel }: { po: ResponsePurchaseOrderDTO; onEditorChange: EditorChange } & Required<Pick<CommandProps, "slot">> & CommandProps) {
   const navigate = useNavigate();
   const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
   const activeEditor = editor ?? null;
@@ -153,6 +156,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             onReturnRevision={() => setRevisionDialog("return")}
             canReturnWorkOrders={canReturnWorkOrders}
             onReturnWorkOrders={() => setReturnWorkOrdersOpen(true)}
+            onOpenPanel={onOpenPanel}
           />
         )}
       />
@@ -164,7 +168,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         )}
       </PoDetailSection>
 
-      <PoDraftRequirements po={po} canEdit={canEdit}
+      <PoDraftRequirements po={po} canEdit={canEdit} onOpenPanel={onOpenPanel}
         canSubmit={canOrder && !actAs && settings.isReady && settings.poApprovalEnabled && slot.attempt === null} />
 
       {printError && (
@@ -180,7 +184,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         <PurchaseOrderCorrectionsTable po={po} />
         {pendingApproval && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
 
-        <PoDetailItems key={po.slug} po={po} corrected={corrected} canEdit={canEdit} />
+        <PoDetailItems key={po.slug} po={po} corrected={corrected} canEdit={canEdit} onOpenPanel={onOpenPanel} />
       </PoDetailSection>
 
       <PoDetailSection id="po-charges" label="Biaya dan Termin">
@@ -272,7 +276,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   );
 }
 
-export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult, readFailure }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
+export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult, readFailure, onOpenPanel }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
   usePageTitle("Pesanan Pembelian (PO)");
   const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
   const slot = suppliedSlot ?? localSlot;
@@ -283,5 +287,5 @@ export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorCh
   // AC34: the cancel dialog keeps the active detail while it is open, also when the reloaded PO is CANCELLED.
   return po.status === "CANCELLED" && slot.attempt === null && activeEditor !== "cancel"
     ? <PurchaseOrderCancelledSummary po={po} />
-    : <PurchaseOrderActiveDetail po={po} slot={slot} editor={activeEditor} onEditorChange={changeEditor} onRefreshResult={onRefreshResult} readFailure={readFailure} />;
+    : <PurchaseOrderActiveDetail po={po} slot={slot} editor={activeEditor} onEditorChange={changeEditor} onRefreshResult={onRefreshResult} readFailure={readFailure} onOpenPanel={onOpenPanel} />;
 }

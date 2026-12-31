@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn, formatNumber } from "@/lib/utils";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 import { PURCHASE_ORDER_PRIORITY_SUMMARY_STYLES } from "@/features/purchase/po/po.labels";
+import { MERGE_DRAFTS_MIN } from "../merge-limits";
 import { periodsText, prioritySummaryText } from "./merge-text";
 
 interface MergeDraftTableProps {
@@ -16,10 +17,7 @@ interface MergeDraftTableProps {
     onRemove: (slug: string) => void;
 }
 
-/** The fewest drafts a merge takes (BR7): "Keluarkan" stops at this many rows. */
-export const MERGE_DRAFTS_MIN = 2;
-
-/** The drafts of the merge with the "Draft utama" radio and "Keluarkan" per row (ui.md Gabung Draft, Elements). */
+/** The drafts of the merge with the "Draft utama" radio and "Keluarkan" per row (PU2 ui.md Gabung Draft, Elements). "Keluarkan" stops at the fewest drafts. */
 export function MergeDraftTable({ drafts, mainSlug, currency, onMainChange, onRemove }: MergeDraftTableProps) {
     const canRemove = drafts.length > MERGE_DRAFTS_MIN;
     return (

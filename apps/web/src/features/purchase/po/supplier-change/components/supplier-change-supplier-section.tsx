@@ -5,40 +5,80 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
 
 type SupplierOption = ResponseSupplierOptionsDTO["suppliers"][number];
 
-export const SUPPLIER_CHANGE_NO_SUPPLIER_TEXT = "Belum ada supplier lain yang terhubung dengan RM ini. Tambahkan di master item.";
+export const CURRENT_SUPPLIER_TEXT = "Supplier saat ini";
+export const SUPPLIER_CHANGE_NO_SUPPLIER_TEXT = "Belum ada supplier lain yang terhubung dengan item ini. Tambahkan di master item.";
+
+/** What the picker shows of a chosen supplier. */
+export type ChosenSupplier = Pick<SupplierOption, "slug" | "name" | "category" | "currency">;
 
 interface SupplierChangeSupplierSectionProps {
+    /** The supplier of the draft now: the first option (U6, BR5). */
+    current: ChosenSupplier;
+    /** The chosen supplier. It stays visible while the options reload, also when it is no longer among them. */
+    chosen: ChosenSupplier | null;
     options: ResponseSupplierOptionsDTO | undefined;
     isLoading: boolean;
     error: unknown;
     onRetry: () => void;
     /** Item name of a line slug, for "Preferred untuk <item>". */
     itemNameOf: (lineSlug: string) => string;
-    value: string;
     disabled: boolean;
     fieldError?: string;
-    onChange: (slug: string) => void;
+    onChange: (supplier: ChosenSupplier) => void;
 }
 
-/** One option: name, category, currency, how many RM it supports, and the RM it is preferred for (BR3). */
+const baseText = (supplier: ChosenSupplier): string => `${supplier.name} · ${supplier.category} · ${supplier.currency}`;
+
+/** One option: name, category, currency, how many items it supports, and the items it is preferred for (PU2 BR3). */
 function optionText(option: SupplierOption, lineCount: number, itemNameOf: (lineSlug: string) => string): string {
-    const base = `${option.name} · ${option.category} · ${option.currency} · Mendukung ${option.covered_line_count} dari ${lineCount} RM`;
+    const base = `${baseText(option)} · Mendukung ${option.covered_line_count} dari ${lineCount} item`;
     return option.is_preferred_for.length > 0 ? `${base} (Preferred untuk ${option.is_preferred_for.map(itemNameOf).join(", ")})` : base;
 }
 
-/** "Supplier baru" (ui.md): a searchable picker of the active suppliers that hold a link to a moved RM. */
-export function SupplierChangeSupplierSection({ options, isLoading, error, onRetry, itemNameOf, value, disabled, fieldError, onChange }: SupplierChangeSupplierSectionProps) {
+/** "Supplier" (ui.md U6): a searchable picker. The current supplier is first; the active suppliers that hold a link to a moved item follow. */
+export function SupplierChangeSupplierSection({ current, chosen, options, isLoading, error, onRetry, itemNameOf, disabled, fieldError, onChange }: SupplierChangeSupplierSectionProps) {
     const [open, setOpen] = useState(false);
     const suppliers = options?.suppliers ?? [];
-    const selected = suppliers.find((supplier) => supplier.slug === value);
+    const choose = (supplier: ChosenSupplier) => {
+        setOpen(false);
+        onChange({ slug: supplier.slug, name: supplier.name, category: supplier.category, currency: supplier.currency });
+    };
     return (
         <section aria-labelledby="supplier-change-supplier" className="flex flex-col gap-3">
-            <h2 id="supplier-change-supplier" className="text-sm font-semibold">Supplier baru<span className="ml-1 text-destructive">*</span></h2>
-            {isLoading && <Skeleton className="h-9 w-full" />}
+            <h3 id="supplier-change-supplier" className="text-sm font-semibold">Supplier<span className="ml-1 text-destructive">*</span></h3>
+            <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                    <Button
+                        type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Supplier" aria-invalid={fieldError !== undefined}
+                        disabled={disabled} className="h-9 w-full justify-between text-sm font-normal"
+                    >
+                        <span className="truncate">{chosen ? `${baseText(chosen)}${chosen.slug === current.slug ? ` · ${CURRENT_SUPPLIER_TEXT}` : ""}` : "Pilih supplier"}</span>
+                        <ChevronsUpDown className="size-4 shrink-0 opacity-50" aria-hidden />
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent className="p-0" align="start" style={{ width: "var(--radix-popover-trigger-width)" }}>
+                    <Command label="Daftar supplier">
+                        <CommandInput placeholder="Cari supplier..." />
+                        <CommandList label="Supplier">
+                            <CommandEmpty>Supplier tidak ditemukan</CommandEmpty>
+                            <CommandGroup>
+                                <CommandItem value={`${baseText(current)} ${CURRENT_SUPPLIER_TEXT}`} onSelect={() => choose(current)}>
+                                    {`${baseText(current)} · ${CURRENT_SUPPLIER_TEXT}`}
+                                </CommandItem>
+                                {suppliers.map((supplier) => (
+                                    <CommandItem key={supplier.slug} value={baseText(supplier)} onSelect={() => choose(supplier)}>
+                                        {optionText(supplier, options?.line_count ?? 0, itemNameOf)}
+                                    </CommandItem>
+                                ))}
+                            </CommandGroup>
+                        </CommandList>
+                    </Command>
+                </PopoverContent>
+            </Popover>
+            {isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat supplier lain...</p>}
             {!isLoading && error !== null && error !== undefined && (
                 <Alert variant="destructive">
                     <AlertDescription className="flex flex-wrap items-center gap-3">
@@ -48,38 +88,6 @@ export function SupplierChangeSupplierSection({ options, isLoading, error, onRet
                 </Alert>
             )}
             {!isLoading && options !== undefined && suppliers.length === 0 && <p className="text-sm text-muted-foreground">{SUPPLIER_CHANGE_NO_SUPPLIER_TEXT}</p>}
-            {!isLoading && suppliers.length > 0 && (
-                <Popover open={open} onOpenChange={setOpen}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Supplier baru" aria-invalid={fieldError !== undefined}
-                            disabled={disabled} className="h-9 w-full justify-between text-sm font-normal"
-                        >
-                            <span className="truncate">{selected ? `${selected.name} · ${selected.category} · ${selected.currency}` : "Pilih supplier"}</span>
-                            <ChevronsUpDown className="size-4 shrink-0 opacity-50" aria-hidden />
-                        </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="p-0" align="start" style={{ width: "var(--radix-popover-trigger-width)" }}>
-                        <Command label="Daftar supplier">
-                            <CommandInput placeholder="Cari supplier..." />
-                            <CommandList label="Supplier">
-                                <CommandEmpty>Supplier tidak ditemukan</CommandEmpty>
-                                <CommandGroup>
-                                    {suppliers.map((supplier) => (
-                                        <CommandItem
-                                            key={supplier.slug}
-                                            value={`${supplier.name} ${supplier.category} ${supplier.currency}`}
-                                            onSelect={() => { setOpen(false); onChange(supplier.slug); }}
-                                        >
-                                            {optionText(supplier, options?.line_count ?? 0, itemNameOf)}
-                                        </CommandItem>
-                                    ))}
-                                </CommandGroup>
-                            </CommandList>
-                        </Command>
-                    </PopoverContent>
-                </Popover>
-            )}
             {fieldError && <p role="alert" className="text-xs text-destructive">{fieldError}</p>}
         </section>
     );

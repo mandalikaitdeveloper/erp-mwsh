@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T16 (BR9, BR18, ui.md U6, U10, FQ08): the READ hooks of the Ganti Supplier page and the write hook on the outcome layer.
+// T16 (BR9, BR18, ui.md U6, U10, FQ08): the READ hooks of the panel "Ubah Supplier" and the write hook on the outcome layer.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -23,7 +23,7 @@ vi.mock("@/features/purchase/po/supplier-change/supplier-change.service", () => 
 import { useActionSupplierChange, useSupplierChangePreview, useSupplierOptions } from "@/features/purchase/po/supplier-change/use.supplier-change";
 
 type Body = Omit<RequestSupplierChangeDTO, "idempotency_key">;
-const BODY: Body = { expected_version: 3, supplier_slug: "sinar", note: "Harga lebih murah" };
+const BODY: Body = { expected_version: 3, supplier_slug: "sinar", lines: [{ line_slug: "poi-a", quantity: 3000 }], target: { kind: "NEW" }, note: "Harga lebih murah" };
 const OTHER_BODY: Body = { ...BODY, note: "Supplier lama menolak" };
 const FIRST: ResponseSupplierChangeDTO = { origin: { slug: "po-a", version: 4, line_count: 2 }, target: null, replayed: false };
 const REPLAY: ResponseSupplierChangeDTO = { ...FIRST, replayed: true };

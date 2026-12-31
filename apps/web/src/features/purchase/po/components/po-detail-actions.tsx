@@ -26,8 +26,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { PO_BLOCKER_CAUSE_TEXT, submitBlockerCount } from "../po-blocker-text";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderPanelRequest } from "./po-action-panels";
 import { PoTrackingLink } from "./po-tracking-link";
 import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
+import { usePanelMenu } from "./use-panel-menu";
 
 const REVISION_WAITING_TEXT = "Revisi lain masih menunggu persetujuan";
 
@@ -67,6 +69,8 @@ export interface PurchaseOrderDetailActionsProps {
     canReturnWorkOrders?: boolean;
     /** "Kembalikan WO ke PPIC": opens the dialog (DRAFT with a Recommendation allocation only). */
     onReturnWorkOrders?: () => void;
+    /** Opens the side panels "Ubah Supplier" and "Gabung Draft" (draft-move-panel BR3, BR15). Without it a draft has neither item. */
+    onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 }
 
 export function PurchaseOrderDetailActions({
@@ -94,9 +98,11 @@ export function PurchaseOrderDetailActions({
     onReturnRevision,
     canReturnWorkOrders = false,
     onReturnWorkOrders,
+    onOpenPanel,
 }: PurchaseOrderDetailActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
     const navigate = useNavigate();
+    const panelMenu = usePanelMenu(onOpenPanel);
     const actAs = useAtomValue(isActAsAtom);
 
     const isDraft = po.status === "DRAFT";
@@ -126,13 +132,12 @@ export function PurchaseOrderDetailActions({
     const showRevisionDecision = po.pending_revision?.viewer_can_decide === true && !actAs;
     const showMoreReturnWorkOrders = isDraft && canReturnWorkOrders && hasWorkOrderAllocation(po);
 
-    // PU2 (ui.md → PO detail): the draft actions open their own pages. A draft in approval shows only the refused supplier change (AC8).
-    const showMoreSupplier = (isDraft || isPendingApproval) && canEdit;
-    const showMoreMerge = isDraft && canEdit;
-    const showMoreSplit = isDraft && canEdit && (po.items ?? []).length > 0;
+    // draft-move-panel ui.md → PO detail: a draft without lines has nothing to move, and a PO in approval shows the refused action (PU2 AC8).
+    const showMoreSupplier = canEdit && (isPendingApproval || (isDraft && onOpenPanel !== undefined && (po.items ?? []).length > 0));
+    const showMoreMerge = isDraft && canEdit && onOpenPanel !== undefined;
     const showMorePriority = isDraft && canEdit && po.priority_summary === "MIXED";
 
-    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMoreSplit || showMorePriority || showMoreReturnWorkOrders;
+    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMorePriority || showMoreReturnWorkOrders;
 
     return (
         <div className="flex max-w-full flex-wrap items-center gap-1.5 md:justify-end md:gap-2 [&>button]:h-11 [&>button]:gap-1.5 [&>button]:px-2 min-[370px]:[&>button]:px-3 lg:[&>button]:h-9 xl:[&>button]:text-[13px]">
@@ -209,11 +214,11 @@ export function PurchaseOrderDetailActions({
             {hasMore && (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button size="sm" variant="outline" aria-label="Aksi lainnya">
+                        <Button ref={panelMenu.trigger} size="sm" variant="outline" aria-label="Aksi lainnya">
                             <MoreHorizontal className="size-4" aria-hidden />
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={panelMenu.onCloseAutoFocus}>
                         {showMorePrint && (
                             <DropdownMenuItem onSelect={onPrint}>
                                 <Printer className="mr-2 size-4" />
@@ -231,30 +236,24 @@ export function PurchaseOrderDetailActions({
                             </DropdownMenuItem>
                         )}
                         {showMoreSupplier && isDraft && (
-                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/supplier", params: { slug: po.slug } })}>
+                            <DropdownMenuItem onSelect={() => panelMenu.choose({ kind: "move", slug: po.slug })}>
                                 <ArrowLeftRight className="mr-2 size-4" aria-hidden />
-                                Ganti Supplier
+                                Ubah Supplier
                             </DropdownMenuItem>
                         )}
                         {showMoreSupplier && isPendingApproval && (
                             <DropdownMenuItem disabled>
                                 <ArrowLeftRight className="mr-2 size-4" aria-hidden />
                                 <span className="flex flex-col">
-                                    <span>Ganti Supplier</span>
+                                    <span>Ubah Supplier</span>
                                     <span className="text-xs text-muted-foreground">{PO_BLOCKER_CAUSE_TEXT.IN_APPROVAL}</span>
                                 </span>
                             </DropdownMenuItem>
                         )}
                         {showMoreMerge && (
-                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/merge", search: { drafts: po.slug } })}>
+                            <DropdownMenuItem onSelect={() => panelMenu.choose({ kind: "merge", slugs: [po.slug] })}>
                                 <Merge className="mr-2 size-4" aria-hidden />
                                 Gabung Draft
-                            </DropdownMenuItem>
-                        )}
-                        {showMoreSplit && (
-                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/split", params: { slug: po.slug }, search: { kind: "lines" } })}>
-                                <Split className="mr-2 size-4" aria-hidden />
-                                Pisah Draft
                             </DropdownMenuItem>
                         )}
                         {showMorePriority && (
@@ -263,7 +262,7 @@ export function PurchaseOrderDetailActions({
                                 Pisah Priority
                             </DropdownMenuItem>
                         )}
-                        {(showMoreReturnWorkOrders || showMoreDelete) && (showMoreSupplier || showMorePrint || showMoreCancel) && <DropdownMenuSeparator />}
+                        {(showMoreReturnWorkOrders || showMoreDelete) && (showMoreSupplier || showMoreMerge || showMorePrint || showMoreCancel) && <DropdownMenuSeparator />}
                         {showMoreReturnWorkOrders && (
                             <DropdownMenuItem onSelect={onReturnWorkOrders}>
                                 <Undo2 className="mr-2 size-4" aria-hidden />

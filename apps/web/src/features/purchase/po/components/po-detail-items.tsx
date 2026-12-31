@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, ChevronDown, Package } from "lucide-react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { Button } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { PO_REVISION_LINE_MARKER, recommendationRevisionLineSlugs } from "../po-
 import { poDetailDate } from "../po-detail-date";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { usePurchaseOrderProdevSources } from "../use.po";
+import type { PurchaseOrderPanelRequest } from "./po-action-panels";
 import { PoItemTypeChip } from "./po-item-type-chip";
 import { manualMarker, priorityText, PurchaseOrderLinesTable } from "./po-lines-table";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
@@ -19,6 +19,8 @@ type Props = {
     corrected: { lineSlugs: string[]; chargeIndexes: number[] };
     /** The account may edit a draft of this category. UX only: the backend checks the key and the status. */
     canEdit: boolean;
+    /** Opens the side panel "Ubah Supplier" on one line. Without it the rows have no action. */
+    onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 };
 
 // With the column "Aksi", each column gets its own width, so no amount breaks inside its digits between `md` and `xl`.
@@ -38,14 +40,14 @@ function Value({ label, children }: { label: ValueLabel; children: ReactNode }) 
 }
 
 /** The compact item table: the section "Item PO" of the detail, and the open row of the PO list. */
-export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Item PO", compact = false }: Props & {
+export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel, label = "Item PO", compact = false }: Props & {
     label?: string;
     /** The open row of the PO list: short rows and the column "Qty Manual". The detail shows that column in "Lihat Rincian". */
     compact?: boolean;
 }) {
     const items = po.items ?? [];
     // Only a DRAFT may change its supplier; the server refuses every other status.
-    const canChangeSupplier = canEdit && po.status === "DRAFT";
+    const canChangeSupplier = canEdit && onOpenPanel !== undefined && po.status === "DRAFT";
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
     const labels = compact ? LABELS_COMPACT : LABELS;
@@ -108,11 +110,12 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
                     </Value>
                     {canChangeSupplier && (
                         <TableCell className="flex justify-end px-0 pt-3 pb-0 whitespace-normal md:table-cell md:px-3 md:py-4 md:text-right xl:px-5">
-                            <Button asChild variant="outline" size="sm" className="h-auto min-h-9 text-center whitespace-normal max-md:w-full">
-                                <Link to="/purchase/po/$slug/supplier" params={{ slug: po.slug }} search={{ lines: line.slug }}>
-                                    <ArrowLeftRight aria-hidden className="size-4 md:max-xl:hidden" />
-                                    <span>Ganti Supplier <span className="sr-only">{lineItemName(line)}</span></span>
-                                </Link>
+                            <Button
+                                type="button" variant="outline" size="sm" className="h-auto min-h-9 text-center whitespace-normal max-md:w-full"
+                                onClick={(event) => onOpenPanel({ kind: "move", slug: po.slug, lines: [line.slug], opener: event.currentTarget })}
+                            >
+                                <ArrowLeftRight aria-hidden className="size-4 md:max-xl:hidden" />
+                                <span>Ubah Supplier <span className="sr-only">{lineItemName(line)}</span></span>
                             </Button>
                         </TableCell>
                     )}
@@ -122,7 +125,7 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, label = "Ite
     </Table>;
 }
 
-export function PoDetailItems({ po, corrected, canEdit }: Props) {
+export function PoDetailItems({ po, corrected, canEdit, onOpenPanel }: Props) {
     const [expanded, setExpanded] = useState(false);
     const items = po.items ?? [];
     return <Card className="gap-0 py-0 shadow-none">
@@ -138,7 +141,7 @@ export function PoDetailItems({ po, corrected, canEdit }: Props) {
             {!items.length ? <p className="p-5 text-sm text-muted-foreground">Belum ada item PO.</p> : expanded ?
                 <PurchaseOrderLinesTable items={items} currency={po.currency} totals={po} charges={po.charges} corrected={corrected}
                     itemExtras={po.item_extras} recommendationLines={po.recommendation_lines} lineDetails={po.line_details}
-                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <PurchaseOrderItemsSummary po={po} corrected={corrected} canEdit={canEdit} />}
+                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <PurchaseOrderItemsSummary po={po} corrected={corrected} canEdit={canEdit} onOpenPanel={onOpenPanel} />}
         </div>
     </Card>;
 }

@@ -27,6 +27,11 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
     has: (permission: string) => heldPermissions.has(permission),
     hasAll: (permissions: readonly string[]) => permissions.every((permission) => heldPermissions.has(permission)),
 }) }));
+// The panels have their own tests; here only the request that opens one counts.
+vi.mock("@/features/purchase/po/components/po-action-panels", () => ({
+    PurchaseOrderActionPanels: ({ request }: { request: { kind: string; slugs?: readonly string[] } | null }) =>
+        request === null ? null : <output data-testid="panel">{JSON.stringify({ kind: request.kind, slugs: request.slugs })}</output>,
+}));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 let mockHasNextPage = false;
@@ -565,22 +570,21 @@ describe("Gabungkan (n) toolbar action (AC10, AC12)", () => {
         const boxes = within(document.querySelector<HTMLElement>(".grid.gap-3")!).getAllByRole("checkbox");
         for (const box of boxes.slice(0, count)) fireEvent.click(box);
     };
-    const mergeButtons = () => screen.queryAllByRole("button", { name: /^Gabungkan \(\d+\)$/ }).concat(screen.queryAllByRole("link", { name: /^Gabungkan \(\d+\)$/ }));
+    const mergeButtons = () => screen.queryAllByRole("button", { name: /^Gabungkan \(\d+\)$/ });
 
-    test("AC10: three drafts of one supplier give 'Gabungkan (3)' that opens the merge page with the slugs", () => {
+    test("AC10, AC17: three drafts of one supplier give 'Gabungkan (3)' that opens the panel with the slugs in list order", () => {
         mockRows = rowsOf(3);
         renderList({ tab: "draft" });
         select(3);
-        const link = screen.getAllByRole("link", { name: "Gabungkan (3)" })[0]!;
-        expect(link.getAttribute("data-to")).toBe("/purchase/po/merge");
-        expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({ drafts: "dpo-1,dpo-2,dpo-3" });
+        fireEvent.click(mergeButtons()[0]!);
+        expect(JSON.parse(screen.getByTestId("panel").textContent!)).toEqual({ kind: "merge", slugs: ["dpo-1", "dpo-2", "dpo-3"] });
     });
 
     test("the action also shows on the tab Revision", () => {
         mockRows = rowsOf(2);
         renderList({ tab: "revision" });
         select(2);
-        expect(screen.getAllByRole("link", { name: "Gabungkan (2)" }).length).toBeGreaterThan(0);
+        expect(mergeButtons().length).toBeGreaterThan(0);
     });
 
     test("one selected row has no merge action", () => {
@@ -597,7 +601,6 @@ describe("Gabungkan (n) toolbar action (AC10, AC12)", () => {
         const button = screen.getAllByRole("button", { name: "Gabungkan (2)" })[0]!;
         expect(button.hasAttribute("disabled")).toBe(true);
         expect(screen.getAllByText("Pilih draft dari satu supplier").length).toBeGreaterThan(0);
-        expect(screen.queryByRole("link", { name: "Gabungkan (2)" })).toBeNull();
     });
 
     test("more than 10 rows disable the action with 'Pilih maksimal 10 draft'", () => {

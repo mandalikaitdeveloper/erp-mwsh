@@ -91,20 +91,21 @@ describe("PO detail blocker action links", () => {
         expect(searchOf(screen.getByRole("link", { name: "Lengkapi qty dan harga baris" }))).toEqual({ edit: "po-lines", focus: "COMPLETE_LINES", line: "poi-rm-a" });
     });
 
-    // PU2 T17 (ui.md → PO detail, AC7): the action of SUPPLIER_INACTIVE is the link to the Ganti Supplier page.
-    test("CHANGE_SUPPLIER shows 'Ganti Supplier' as a link to the supplier page of the draft", () => {
-        render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "SUPPLIER_INACTIVE", owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs: [] }] })} />, { wrapper });
-        const link = screen.getByRole("link", { name: "Ganti Supplier" });
-        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug/supplier");
-        expect(JSON.parse(link.getAttribute("data-params")!)).toEqual({ slug: "po-a" });
+    // draft-move-panel ui.md → PO detail (AC18): the action of SUPPLIER_INACTIVE opens the panel "Ubah Supplier".
+    test("CHANGE_SUPPLIER shows 'Ubah Supplier' as a button that opens the panel with every line", () => {
+        const onOpenPanel = vi.fn();
+        render(<PurchaseOrderDetail onOpenPanel={onOpenPanel} po={draft({ blockers: [{ cause: "SUPPLIER_INACTIVE", owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs: [] }] })} />, { wrapper });
+        const button = screen.getByRole("button", { name: "Ubah Supplier" });
+        fireEvent.click(button);
+        expect(onOpenPanel.mock.calls).toEqual([[{ kind: "move", slug: "po-a", opener: button }]]);
         expect(screen.queryByText(/Hapus draft dan buat PO/)).toBeNull();
     });
 
     test("without the write right CHANGE_SUPPLIER stays text", () => {
         heldPermissions.delete("purchase:po:local:write");
-        render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "SUPPLIER_INACTIVE", owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs: [] }] })} />, { wrapper });
-        expect(screen.queryByRole("link", { name: "Ganti Supplier" })).toBeNull();
-        expect(screen.getByText(/Aksi: Ganti Supplier/)).toBeDefined();
+        render(<PurchaseOrderDetail onOpenPanel={vi.fn()} po={draft({ blockers: [{ cause: "SUPPLIER_INACTIVE", owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs: [] }] })} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah Supplier" })).toBeNull();
+        expect(screen.getByText(/Aksi: Ubah Supplier/)).toBeDefined();
     });
 
     test("without the edit right the action stays text", () => {

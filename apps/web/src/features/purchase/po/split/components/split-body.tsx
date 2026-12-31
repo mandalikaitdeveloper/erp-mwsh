@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import type { PoSplitKindDTO, ResponseSplitDTO } from "@erp/shared/purchase/po/split/split.schema";
+import type { ResponseSplitDTO } from "@erp/shared/purchase/po/split/split.schema";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,42 +18,26 @@ import { DraftActionFooter, DraftActionPreviewRegion } from "@/features/purchase
 import { draftActionAlertOf, type DraftActionAlert } from "@/features/purchase/po/draft-action/draft-action-errors";
 import { poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
-import type { SplitKind } from "../split-search";
-import {
-    SPLIT_MAX_PARTS,
-    SplitFormSchema,
-    buildSplitFormDefaults,
-    sentCellPath,
-    sentKeepPath,
-    toSplitPreviewRequest,
-    toSplitRequest,
-    removePart,
-    type SplitFormLine,
-    type SplitFormValues,
-} from "../split-form.schema";
+import { SplitFormSchema, toSplitPreviewRequest, toSplitRequest, type SplitFormValues } from "../split-form.schema";
 import { useActionSplitDraft, useSplitPreview } from "../use.split";
-import { SplitLineTable } from "./split-line-table";
 import { SplitPriorityResult, SplitResultList } from "./split-result";
 
 const refusalOf = (text: string): DraftActionAlert => ({ kind: "message", text, reload: false, blockers: [] });
 
-/** The Pisah Draft body (ui.md): the table (`kind=lines`) or the read-only Priority result, the preview, the reason, and "Pisahkan". */
-export function SplitBody({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: SplitKind }) {
+/** The Pisah Priority body (PU2 ui.md): the read-only Priority result, the preview, the reason, and "Pisahkan". */
+export function SplitBody({ po }: { po: ResponsePurchaseOrderDTO }) {
     if ((po.items ?? []).length === 0) return <p className="text-sm text-muted-foreground">Draft ini belum memiliki baris</p>;
-    return <SplitForm po={po} kind={kind === "priority" ? "PRIORITY" : "LINES"} />;
+    return <SplitForm po={po} />;
 }
 
-function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKindDTO }) {
+function SplitForm({ po }: { po: ResponsePurchaseOrderDTO }) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const notify = useSetAtom(notificationAtom);
     const [refusal, setRefusal] = useState<DraftActionAlert | null>(null);
-    const form = useForm<SplitFormValues>({ resolver: zodResolver(SplitFormSchema), mode: "onChange", defaultValues: buildSplitFormDefaults(po, kind) });
-    const values = form.watch();
-    const valid = SplitFormSchema.safeParse(values).success;
-    // The preview waits while an input is wrong: the cause shows beside "Pisahkan" instead.
-    const input = valid ? toSplitPreviewRequest(values) : null;
-    const preview = useSplitPreview(po.slug, input);
+    const form = useForm<SplitFormValues>({ resolver: zodResolver(SplitFormSchema), mode: "onChange", defaultValues: { expected_version: po.version, reason: "" } });
+    // The frame mounts a new form for a new draft version, so the version of the form is the version of the draft.
+    const preview = useSplitPreview(po.slug, toSplitPreviewRequest(form.getValues()));
     const outcome = useActionSplitDraft(po.slug, {
         // The page that stays after the save is the detail of the origin: a failed refresh shows the notice there (FQ08).
         onRefreshResult: (fresh) => {
@@ -77,15 +61,6 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
         if (alert) setRefusal(alert);
         else {
             const handled = handleApiFormError<SplitFormValues>(error, form.setError, {
-                // The request dropped the empty columns and the unnamed lines: map its index back to the cell (AC18).
-                mapPath: (path) => {
-                    if (!Array.isArray(path)) return null;
-                    if (path[0] === "parts" && path[2] === "lines" && typeof path[1] === "number" && typeof path[3] === "number") {
-                        return sentCellPath(form.getValues(), path[1], path[3]);
-                    }
-                    if (path[0] === "keep" && typeof path[1] === "number") return sentKeepPath(form.getValues(), path[1]);
-                    return null;
-                },
                 onUnmappedIssue: (message) => setRefusal(refusalOf(message)),
             });
             if (!handled) setRefusal(refusalOf(error.message));
@@ -113,14 +88,6 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
         } catch { /* The outcome layer holds the outcome. */ }
     };
 
-    const changeLines = (change: (line: SplitFormLine) => SplitFormLine) =>
-        form.setValue("lines", values.lines.map(change), { shouldValidate: true, shouldDirty: true });
-
-    let disabledReason: string | null = null;
-    if (kind === "LINES") {
-        if (!valid) disabledReason = "Periksa jumlah yang salah";
-        else disabledReason = toSplitPreviewRequest(values) === null ? "Isi jumlah di minimal satu bagian" : null;
-    }
     const blockers = refusal?.kind === "blockers" ? refusal.blockers : preview.data?.blockers ?? [];
 
     return (
@@ -138,11 +105,7 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
                 </Alert>
             )}
             <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5 border-0 p-0">
-                {kind === "LINES" ? (
-                    <SplitLineTable form={form} lines={values.lines} disabled={busy}
-                        onAddPart={() => changeLines((line) => (line.parts.length >= SPLIT_MAX_PARTS ? line : { ...line, parts: [...line.parts, 0] }))}
-                        onRemovePart={(index) => changeLines((line) => removePart(line, index))} />
-                ) : <SplitPriorityResult po={po} />}
+                <SplitPriorityResult po={po} />
                 <DraftActionPreviewRegion isLoading={preview.isLoading} label="Hasil">
                     {preview.error ? (
                         <Alert variant="destructive">
@@ -151,11 +114,10 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
                                 <Button type="button" size="sm" variant="outline" onClick={() => void preview.refetch()}>Coba Lagi</Button>
                             </AlertDescription>
                         </Alert>
-                    ) : preview.data ? <SplitResultList drafts={preview.data.drafts} currency={po.currency} />
-                        : <p className="text-sm text-muted-foreground">Isi jumlah di minimal satu bagian untuk melihat hasil.</p>}
+                    ) : preview.data && <SplitResultList drafts={preview.data.drafts} currency={po.currency} />}
                 </DraftActionPreviewRegion>
             </fieldset>
-            <DraftActionFooter blockers={uncertain ? [] : blockers} warnings={[]} previewLoading={preview.isLoading} disabledReason={disabledReason}
+            <DraftActionFooter blockers={uncertain ? [] : blockers} warnings={[]} previewLoading={preview.isLoading}
                 reasonSlot={uncertain ? undefined : <TextareaForm name="reason" control={form.control} label="Alasan (opsional)" placeholder="Alasan pemisahan..." maxLength={500} error={form.formState.errors.reason} />}
                 primary={{ label: "Pisahkan", pendingLabel: "Memisahkan...", pending: outcome.isSaving, hidden: uncertain, onClick: () => void submit() }}
                 cancel={{ dirty: form.formState.isDirty, uncertain, onLeave: () => void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } }), onDiscardKey: outcome.discard, disabled: outcome.isSaving }} />

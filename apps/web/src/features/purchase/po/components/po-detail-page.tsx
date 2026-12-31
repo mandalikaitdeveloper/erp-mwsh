@@ -1,6 +1,7 @@
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { usePurchaseOrderDetail } from "../use.po";
+import { PurchaseOrderActionPanels, type PurchaseOrderPanelRequest } from "./po-action-panels";
 import { PurchaseOrderDetail } from "./po-detail";
 import { PurchaseOrderCapabilityGuard, purchaseOrderCapabilityAuth, resolvePurchaseOrderCapability, usePurchaseOrderCapability } from "../po-capability-guard";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -26,9 +27,11 @@ export function PurchaseOrderDetailPage() {
     const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const scope = useAuthScope();
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
     const store = useStore();
     const { has } = usePermissions();
     const [editorState, setEditorState] = useState<{ identity: string; kind: PurchaseOrderCommand["kind"]; token: number } | null>(null);
+    const [panelState, setPanelState] = useState<{ identity: string; request: PurchaseOrderPanelRequest } | null>(null);
     const [savedRefreshIdentity, setSavedRefreshIdentity] = useState<string | null>(null);
     const [accessChecked, setAccessChecked] = useState<string | null>(null);
     const capability = usePurchaseOrderCapability(data?.category ?? "LOCAL", "read");
@@ -53,6 +56,7 @@ export function PurchaseOrderDetailPage() {
     useEffect(() => {
         setSavedRefreshIdentity((previous) => previous !== null && previous !== identity ? null : previous);
         setEditorState((previous) => previous !== null && previous.identity !== identity ? null : previous);
+        setPanelState((previous) => previous !== null && previous.identity !== identity ? null : previous);
     }, [identity, savedRefreshIdentity]);
     useEffect(() => {
         if (attempt && (attempt.identity !== purchaseOrderCommandIdentity(scope, slug) || attempt.target.slug !== slug)) {
@@ -77,38 +81,55 @@ export function PurchaseOrderDetailPage() {
         } finally { retrying.current.delete(identity); }
     };
 
-    if (current && (isLoading || readFailed || !data || capability.status !== "allowed")) {
-        const changed = !isLoading && !isFetching && !isError && data && capability.status === "denied" && accessChecked === current.key;
-        return <MutationOutcomeNotice title={changed ? "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." : attemptTitle(current.phase)}
-            actionLabel={changed ? "Muat Ulang Halaman" : "Periksa Akses"} disabled={isLoading || isFetching}
-            onAction={() => { if (changed) window.location.reload(); else void checkAccess(); }} />;
-    }
+    const markRefresh = (fresh: boolean) => {
+        if (currentIdentity.current === identity) setSavedRefreshIdentity((previous) => fresh ? (previous === identity ? null : previous) : identity);
+    };
 
-    if (isLoading) return <p className="text-sm text-muted-foreground">Memuat PO...</p>;
-    if (readFailed || !data) {
-        if (savedRefreshFailed) return <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />;
+    const content = () => {
+        if (current && (isLoading || readFailed || !data || capability.status !== "allowed")) {
+            const changed = !isLoading && !isFetching && !isError && data && capability.status === "denied" && accessChecked === current.key;
+            return <MutationOutcomeNotice title={changed ? "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." : attemptTitle(current.phase)}
+                actionLabel={changed ? "Muat Ulang Halaman" : "Periksa Akses"} disabled={isLoading || isFetching}
+                onAction={() => { if (changed) window.location.reload(); else void checkAccess(); }} />;
+        }
+
+        if (isLoading) return <p className="text-sm text-muted-foreground">Memuat PO...</p>;
+        if (readFailed || !data) {
+            if (savedRefreshFailed) return <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />;
+            return (
+                <div className="flex flex-col items-start gap-3">
+                    <p className="text-sm text-destructive">Gagal memuat PO.</p>
+                    <Button variant="outline" size="sm" onClick={() => refetch()}>
+                        Coba lagi
+                    </Button>
+                </div>
+            );
+        }
         return (
-            <div className="flex flex-col items-start gap-3">
-                <p className="text-sm text-destructive">Gagal memuat PO.</p>
-                <Button variant="outline" size="sm" onClick={() => refetch()}>
-                    Coba lagi
-                </Button>
-            </div>
+            <PurchaseOrderCapabilityGuard category={data.category} capability="read">
+                <div className="flex w-full flex-col gap-5">
+                    {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
+                    {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" || current.target.kind === "cancel" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
+                    <PurchaseOrderDetail po={data} slot={slot} editor={editor} readFailure={keepCancelDialog} onEditorChange={(next, closing) => {
+                        if (currentIdentity.current !== identity) return;
+                        if (next !== null) return openEditor(next);
+                        setEditorState((previous) => previous?.identity === identity && previous.token === activeEditor?.token && (closing === undefined || previous.kind === closing) ? null : previous);
+                    }} onRefreshResult={markRefresh} onOpenPanel={(request) => setPanelState({ identity, request })} />
+                </div>
+            </PurchaseOrderCapabilityGuard>
         );
-    }
+    };
+    // The panels sit beside the content: a failed read of the PO replaces the content and keeps an open panel with its input.
     return (
-        <PurchaseOrderCapabilityGuard category={data.category} capability="read">
-            <div className="flex w-full flex-col gap-5">
-                {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
-                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" || current.target.kind === "cancel" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
-                <PurchaseOrderDetail po={data} slot={slot} editor={editor} readFailure={keepCancelDialog} onEditorChange={(next, closing) => {
-                    if (currentIdentity.current !== identity) return;
-                    if (next !== null) return openEditor(next);
-                    setEditorState((previous) => previous?.identity === identity && previous.token === activeEditor?.token && (closing === undefined || previous.kind === closing) ? null : previous);
-                }} onRefreshResult={(fresh) => {
-                    if (currentIdentity.current === identity) setSavedRefreshIdentity((previous) => fresh ? (previous === identity ? null : previous) : identity);
-                }} />
-            </div>
-        </PurchaseOrderCapabilityGuard>
+        <>
+            {content()}
+            <PurchaseOrderActionPanels
+                request={panelState?.identity === identity ? panelState.request : null}
+                onClose={() => setPanelState(null)}
+                // A merge into another main draft removes this PO, so the detail of the main draft takes over.
+                onMerged={({ main }) => { if (main.slug !== slug) void navigate({ to: "/purchase/po/$slug", params: { slug: main.slug }, replace: true }); }}
+                onRefreshResult={markRefresh}
+            />
+        </>
     );
 }

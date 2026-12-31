@@ -57,7 +57,7 @@ function CancelAction({ cancel }: { cancel: NonNullable<DraftActionFooterProps["
 }
 
 /** The warning strip: same rows as the blocker strip, `warning` tone, never disables the action (ui.md U9). */
-function WarningStrip({ warnings }: { warnings: readonly PoActionBlockerDTO[] }) {
+export function DraftActionWarningStrip({ warnings }: { warnings: readonly PoActionBlockerDTO[] }) {
     if (warnings.length === 0) return null;
     return (
         <Alert variant="warning" data-testid="draft-action-warning-strip">
@@ -77,18 +77,22 @@ function WarningStrip({ warnings }: { warnings: readonly PoActionBlockerDTO[] })
     );
 }
 
+/** Why the primary action is disabled: the reason of the screen first, then the count of refusing causes. */
+export const draftActionReason = (blockers: readonly PoActionBlockerDTO[], disabledReason: string | null | undefined): string | null =>
+    disabledReason ?? (blockers.length > 0 ? `Ada ${blockers.length} penyebab yang harus diselesaikan` : null);
+
 /**
  * The footer of a draft action page (ui.md U7, U9; DS-B01, DS-B02): the blocker strip, the warning strip, the reason field,
  * and the one primary action. The action is disabled with its reason beside it while a refusing cause, a page reason, a
  * reloading preview, or a pending request holds it. A warning does not disable it. The server decides (FS01).
  */
 export function DraftActionFooter({ blockers, warnings, reasonSlot, disabledReason, previewLoading, primary, cancel }: DraftActionFooterProps) {
-    const reason = disabledReason ?? (blockers.length > 0 ? `Ada ${blockers.length} penyebab yang harus diselesaikan` : null);
+    const reason = draftActionReason(blockers, disabledReason);
     const disabled = reason !== null || previewLoading === true || primary.pending === true;
     return (
         <div className="flex flex-col gap-3">
             <BlockerStrip items={blockerStripItems(blockers)} />
-            <WarningStrip warnings={warnings} />
+            <DraftActionWarningStrip warnings={warnings} />
             {reasonSlot}
             <div className="flex flex-wrap items-center justify-end gap-3">
                 {reason !== null && <span className="text-sm text-muted-foreground">{reason}</span>}
