@@ -370,9 +370,11 @@ it("T24.3 starts a new key on reopen after a confirmed refusal", async () => {
   const data = planned([reasonPlan("ROLL")]);
   const update = await openDialog(data);
   noReject();
-  decideMock.mockRejectedValueOnce(new ApiClientError(422, "Diperiksa", { code: "VALIDATION_ERROR" }));
+  // The refusal comes after a delay, as a server answer does. The lot shows the label "Diperiksa" from the start, so the
+  // test waits for the refusal alert: only a shown refusal is confirmed, and only then does a reopen start a new key (#1252).
+  decideMock.mockImplementationOnce(() => new Promise((_resolve, reject) => setTimeout(() => reject(new ApiClientError(422, "Diperiksa", { code: "VALIDATION_ERROR" })), 50)));
   click(SAVE);
-  await screen.findByText("Diperiksa");
+  await waitFor(() => expect(within(screen.getByRole("alert")).getByText("Diperiksa")).toBeTruthy());
   update(data, false);
   update(data);
   noReject();
