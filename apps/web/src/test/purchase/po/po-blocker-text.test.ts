@@ -40,11 +40,14 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             ONE_ACTIVE_PO_PER_MONTH: "Satu item hanya di satu PO aktif per bulan",
             // PU3 (transaction-control api.md → Blocker): the base text; the unit label comes from `details`.
             RECOMMENDATION_IN_REVISION: "Menunggu revisi PPIC",
+            // draft-move-panel (api.md → Blockers): a warning, and a refusal.
+            BELOW_MIN_ORDER_QUANTITY: "Qty di bawah MOQ supplier",
+            NOTHING_LEFT_IN_ORIGIN: "Tidak ada qty yang tersisa di draft asal",
         });
         expect(PO_BLOCKER_OWNER_LABELS).toEqual({ PURCHASE_STAFF: "Staff Purchase", PO_APPROVER: "Approver PO", PPIC: "PPIC" });
         expect(PO_BLOCKER_ACTION_TEXT).toEqual({
-            // The PO detail link of SUPPLIER_INACTIVE (ui.md): one action code has one screen text.
-            CHANGE_SUPPLIER: "Ganti Supplier",
+            // The action of SUPPLIER_INACTIVE on the PO detail opens the panel "Ubah Supplier": one action code has one screen text.
+            CHANGE_SUPPLIER: "Ubah Supplier",
             COMPLETE_LINES: "Lengkapi qty dan harga baris",
             REPLACE_ITEM: "Ganti item baris",
             FILL_WO_QTY_NOTE: "Isi catatan qty baris",
@@ -64,9 +67,11 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             SPLIT_PER_WO: "Pisahkan draft per WO",
             ALLOCATE_ALL_QUANTITY: "Bagi seluruh qty",
             MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
-            USE_LINE_SPLIT: "Gunakan Pisah Draft",
+            USE_LINE_SPLIT: "Gunakan Ubah Supplier",
             MOVE_MANUAL_LINES: "Pindahkan seluruh baris",
             WAIT_PPIC_REVISION: "Tunggu persetujuan revisi Rekomendasi",
+            CHECK_MIN_ORDER_QUANTITY: "Tambah qty, atau lanjutkan bila supplier setuju",
+            KEEP_QUANTITY_IN_ORIGIN: "Kurangi qty pindah, atau gunakan Gabung Draft",
         });
     });
 
@@ -76,9 +81,9 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
         expect(PO_BLOCKER_CAUSE_TEXT.SAME_ITEM_OTHER_MONTH_WO).toBe("RM sama dari WO bulan berbeda");
     });
 
-    it("BR5: the inactive supplier reads 'Pilih supplier aktif' on the action page and 'Ganti Supplier' on the PO detail", () => {
+    it("BR5: the inactive supplier reads 'Pilih supplier aktif' in the panel and 'Ubah Supplier' on the PO detail", () => {
         expect(PO_BLOCKER_ACTION_TEXT.PICK_ACTIVE_SUPPLIER).toBe("Pilih supplier aktif");
-        expect(PO_BLOCKER_ACTION_TEXT.CHANGE_SUPPLIER).toBe("Ganti Supplier");
+        expect(PO_BLOCKER_ACTION_TEXT.CHANGE_SUPPLIER).toBe("Ubah Supplier");
     });
 
     it("joins two owners with 'dan'", () => {

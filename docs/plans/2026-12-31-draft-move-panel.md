@@ -164,3 +164,4 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | self-review BE | T12 | claude:claude-opus-5-6 | `3b987bc8b` | API tests of `purchase/po`; API typecheck; `check:conventions`; `check:arch` | 0, 0, 0, 0 | 2385 pass; 1 warning that predates the change; arch 130 pass |
 | review be | T12 | codex:gpt-6-luna | `c2e7c12d7` | `codex exec -s read-only`, two slices | 0 | r1 APPROVED, 0 findings. `docs/reviews/2026-12-31-draft-move-panel-be-code-r1.md` |
 | hand-off BE | T12 | claude:claude-opus-5-6 | `c2e7c12d7` | – | – | Track be closed; next FE (Kujangga, same holder; Full execution approved) |
+| T13 texts | T13 | claude:claude-opus-5-6 | `43e2851be` → its commit | web tests `po-blocker-text`, `draft-action`; web typecheck | 0, 0 | RED 8 fail → GREEN 127 pass; typecheck green (N1 closed). `po-detail-blocker-links.test.tsx` keeps the old action text until T18. no lesson |

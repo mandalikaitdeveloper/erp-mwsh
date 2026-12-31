@@ -36,6 +36,9 @@ export const PO_BLOCKER_CAUSE_TEXT: Record<PurchaseOrderBlockerCauseDTO, string>
     ONE_ACTIVE_PO_PER_MONTH: "Satu item hanya di satu PO aktif per bulan",
     // transaction-control (api.md → Blocker): the base text; `poBlockerCauseText` adds the unit label from `details`.
     RECOMMENDATION_IN_REVISION: "Menunggu revisi PPIC",
+    // draft-move-panel (api.md → Blockers): the MOQ warning gets its item and quantities from `details`.
+    BELOW_MIN_ORDER_QUANTITY: "Qty di bawah MOQ supplier",
+    NOTHING_LEFT_IN_ORIGIN: "Tidak ada qty yang tersisa di draft asal",
 };
 
 /** The marker on each draft line that a unit in revision holds (transaction-control ui.md, AC21). */
@@ -91,8 +94,8 @@ export const PO_BLOCKER_OWNER_LABELS: Record<PurchaseOrderBlockerOwnerDTO, strin
 };
 
 export const PO_BLOCKER_ACTION_TEXT: Record<PurchaseOrderBlockerActionDTO, string> = {
-    // The PO detail shows this action as the link to the supplier page (ui.md); one action code has one screen text.
-    CHANGE_SUPPLIER: "Ganti Supplier",
+    // The PO detail shows this action as the button that opens the panel "Ubah Supplier"; one action code has one screen text.
+    CHANGE_SUPPLIER: "Ubah Supplier",
     COMPLETE_LINES: "Lengkapi qty dan harga baris",
     REPLACE_ITEM: "Ganti item baris",
     FILL_WO_QTY_NOTE: "Isi catatan qty baris",
@@ -112,10 +115,12 @@ export const PO_BLOCKER_ACTION_TEXT: Record<PurchaseOrderBlockerActionDTO, strin
     SPLIT_PER_WO: "Pisahkan draft per WO",
     ALLOCATE_ALL_QUANTITY: "Bagi seluruh qty",
     MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
-    USE_LINE_SPLIT: "Gunakan Pisah Draft",
+    USE_LINE_SPLIT: "Gunakan Ubah Supplier",
     MOVE_MANUAL_LINES: "Pindahkan seluruh baris",
     // Plain text, no link (ui.md → PO detail, AC21).
     WAIT_PPIC_REVISION: "Tunggu persetujuan revisi Rekomendasi",
+    CHECK_MIN_ORDER_QUANTITY: "Tambah qty, atau lanjutkan bila supplier setuju",
+    KEEP_QUANTITY_IN_ORIGIN: "Kurangi qty pindah, atau gunakan Gabung Draft",
 };
 
 /** "Staff Purchase", "Staff Purchase dan Approver PO": one or two owners. */
