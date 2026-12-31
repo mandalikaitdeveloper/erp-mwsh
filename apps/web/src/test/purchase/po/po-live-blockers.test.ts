@@ -42,6 +42,12 @@ describe("liveBlockers", () => {
         expect(causes([linesIncomplete], { items: [line("a", full), line("b", full)] })).toEqual([]);
     });
 
+    test.each(["1e309", "1e2", "9".repeat(400)])("a number text that the save refuses answers nothing: %s", (text) => {
+        expect(causes([linesIncomplete], { items: [line("a", { ordered_qty: text, unit_price: "10" })] })).toHaveLength(1);
+        expect(causes([rate], { exchange_rate: text })).toHaveLength(1);
+        expect(causes([terms], { payment_terms: [{ percent_of_total: text, due_date: "2027-01-05" }] })).toHaveLength(1);
+    });
+
     test("the note blocker keeps only the lines without a note", () => {
         const one = liveBlockers([note], values({ items: [line("a", { manual_reason: "stok" }), line("b", { manual_reason: "  " })] }), values());
         expect(one?.map((row) => row.item_slugs)).toEqual([["b"]]);

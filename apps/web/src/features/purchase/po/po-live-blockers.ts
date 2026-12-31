@@ -1,13 +1,15 @@
 import type { DeepPartial } from "react-hook-form";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { PurchaseOrderFormValues } from "./components/form/po.form.schema";
+import { completeNumericText, type PurchaseOrderFormValues } from "./components/form/po.form.schema";
 
 type Blockers = ResponsePurchaseOrderDTO["blockers"];
 type Blocker = NonNullable<Blockers>[number];
 type LiveValues = DeepPartial<Pick<PurchaseOrderFormValues, "expected_delivery_date" | "payment_terms" | "currency" | "exchange_rate" | "items">>;
 
 const MAX_EXCHANGE_RATE = 1_000_000;
-const positive = (value: string | undefined): boolean => Number(value ?? "") > 0;
+/** The number of a text that the save accepts, else NaN: a text such as "1e309" must not answer a blocker. */
+const toNumber = (value: string | undefined): number => (completeNumericText.test(value ?? "") && Number.isFinite(Number(value)) ? Number(value) : Number.NaN);
+const positive = (value: string | undefined): boolean => toNumber(value) > 0;
 const hasText = (value: string | null | undefined): boolean => (value ?? "").trim() !== "";
 
 /** The rest of a blocker that the values do not answer yet, or null when they answer it. The rules mirror `findMissingFields` of the API. */
@@ -17,8 +19,8 @@ function openPart(blocker: Blocker, values: LiveValues): Blocker | null {
         case "ETA_MISSING": return hasText(values.expected_delivery_date) ? null : blocker;
         case "PAYMENT_TERMS_INVALID": {
             const terms = values.payment_terms ?? [];
-            const totalBps = terms.reduce((sum, term) => sum + Math.round(Number(term?.percent_of_total ?? "") * 100), 0);
-            return totalBps === 10_000 && terms.every((term) => hasText(term?.percent_of_total) && hasText(term?.due_date)) ? null : blocker;
+            const totalBps = terms.reduce((sum, term) => sum + Math.round(toNumber(term?.percent_of_total) * 100), 0);
+            return totalBps === 10_000 && terms.every((term) => hasText(term?.due_date)) ? null : blocker;
         }
         case "LINES_INCOMPLETE":
             return items.length > 0 && items.every((item) => positive(item?.ordered_qty) && positive(item?.unit_price)) ? null : blocker;

@@ -16,8 +16,7 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
 import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
-import type { PurchaseOrderBlockerActionDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { focusPoField } from "@/features/purchase/po/po-field-focus";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { useActionPurchaseOrder, useFormPurchaseOrder, type usePurchaseApprovalPolicy } from "@/features/purchase/po/use.po";
@@ -43,6 +42,7 @@ import { useSupplierItemSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
 import { useDraftAction } from "./use-draft-action";
 import { useRefusedSave } from "./use-refused-save";
+import { useBlockerFocus, type InitialBlockerFocus } from "./use-blocker-focus";
 import { PoFormFooter } from "./po-form-footer";
 import { PoDraftBlockers } from "../po-draft-requirements";
 import { PoDraftRecords } from "../po-detail-records";
@@ -70,7 +70,7 @@ type PurchaseOrderEditorProps = {
     /** After "Ajukan Persetujuan" succeeded. */
     onSubmitted?: (po: ResponsePurchaseOrderDTO) => void;
     /** The field a blocker action of the detail named in the URL. Focused once on mount. */
-    initialFocus?: { action: PurchaseOrderBlockerActionDTO; line?: string };
+    initialFocus?: InitialBlockerFocus;
     /** After the opening focus ran: the page removes the param from the URL. */
     onInitialFocusDone?: () => void;
 };
@@ -118,19 +118,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
     const hasUserChanges = isDirty && Object.keys(form.formState.dirtyFields).length > 0;
     useEffect(() => { onDirtyChange?.(hasUserChanges); }, [hasUserChanges, onDirtyChange]);
 
-    // A blocker action moves focus to the field itself. The same call serves the strip button and the opening focus.
-    const focusField = (action: PurchaseOrderBlockerActionDTO, line: string | undefined): boolean =>
-        focusPoField(action, line, form.getValues("items").map((item) => item.item_slug), form.getValues("payment_terms"));
-    // The page opened with `focus`: focus the field once after the form has mounted, then tell the page to clear the param.
-    const focusDone = useRef(false);
-    useEffect(() => {
-        if (!initialFocus || focusDone.current) return;
-        focusDone.current = true;
-        focusField(initialFocus.action, initialFocus.line);
-        onInitialFocusDone?.();
-        // Runs once on mount: later renders must never refocus.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    const focusField = useBlockerFocus(form, initialFocus, onInitialFocusDone);
 
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
