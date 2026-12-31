@@ -30,13 +30,14 @@ Modules: [purchase/draft-po-management](../modules/purchase/draft-po-management/
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-31 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family than the executor)
+- Main executor: claude:claude-opus-5-6
+- Code reviewer: codex:gpt-6-luna high
 - Review cap: 5
 - Finish: stop before push
+- Browser check: yes (user, 2026-12-31)
 - Team mode: team
 - Positions: SA=n/a; ARC=n/a; BE=n/a; FE=Kujangga; QA=Kujangga
 
