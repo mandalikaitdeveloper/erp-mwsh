@@ -3,7 +3,7 @@
 Date: 2026-12-31 · Branch: `feature/purchase-payment-month-filter` · Plan: [2026-12-31-purchase-payment-month-filter](../plans/2026-12-31-purchase-payment-month-filter.md)
 Modules: [purchase/payment](../modules/purchase/payment/README.md)
 Head commit: `58746f819` · Team mode: team · QA holder: Kujangga
-Result: PENDING (QA final review) · Sign-off: pending
+Result: PASS · Sign-off: pending (QA holder, end stop)
 
 ## Environment
 
@@ -97,4 +97,5 @@ The fix needs its own job. Until then, CI of every branch from `staging` is red 
 - [x] No high or medium finding of this branch is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending.
+QA final review: APPROVED at `d3080bbe5` (`docs/reviews/2026-12-31-purchase-payment-month-filter-qa-final-r3.md`).
+QA sign-off: pending; the QA holder gives it at the end stop.
