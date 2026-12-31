@@ -98,10 +98,10 @@ Table @table
 | `Invoice` (select; tab `Monitoring Invoice` only) | sends `invoice` = `all` (default), `missing` ("Invoice Belum Ada"), `present` ("Sudah Ada Invoice") | filter | `purchase:payment:read` | AC9, AC10 |
 | `Terbuka` / `Semua` (toggle group; hidden on tab `Forecast`) | sends `set` = `open` (default) or `all` | filter | `purchase:payment:read` | AC31, AC32, AC33 |
 | Due range chip "Jatuh tempo <from> – <to>" (tab `Termin`, after a forecast period click) | sends `due_from`, `due_to` | remove → clears both | `purchase:payment:read` | AC7 |
-| `Bulan jatuh tempo` (`MonthPicker` in the toolbar; tabs `Termin` and `Monitoring Invoice`) (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | placeholder "Semua bulan"; sends `due_month` (YYYY-MM); applies at once and clears `due_from`, `due_to` | filters the cards and the active list | `purchase:payment:read` | AC37–AC40, AC42 |
-| `Bulan bayar` (`MonthPicker` in the toolbar; tab `Riwayat Pembayaran`) (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | placeholder "Semua bulan"; sends `paid_month` (YYYY-MM); applies at once | filters the list only | `purchase:payment:read` | AC41 |
-| Month chip "Jatuh tempo <month>" or "Dibayar <month>" (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | – | remove → all months | `purchase:payment:read` | AC39, AC40, AC41 |
-| Month note, while `due_month` is set (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)) | "Ringkasan dan daftar hanya menghitung termin yang jatuh tempo di <month>. PO tanpa termin tidak ikut dihitung." | – | `purchase:payment:read` | AC40 |
+| `Bulan jatuh tempo` (`MonthPicker` in the toolbar; tabs `Termin` and `Monitoring Invoice`) | placeholder "Semua bulan"; sends `due_month` (YYYY-MM); applies at once and clears `due_from`, `due_to` | filters the cards and the active list | `purchase:payment:read` | AC37–AC40, AC42 |
+| `Bulan bayar` (`MonthPicker` in the toolbar; tab `Riwayat Pembayaran`) | placeholder "Semua bulan"; sends `paid_month` (YYYY-MM); applies at once | filters the list only | `purchase:payment:read` | AC41 |
+| Month chip "Jatuh tempo <month>" or "Dibayar <month>" | – | remove → all months | `purchase:payment:read` | AC39, AC40, AC41 |
+| Month note, while `due_month` is set | "Ringkasan dan daftar hanya menghitung termin yang jatuh tempo di <month>. PO tanpa termin tidak ikut dihitung." | – | `purchase:payment:read` | AC40 |
 | `Reset` | – | restores the defaults of every filter | `purchase:payment:read` | – |
 
 ### Cards (tabs `Termin`, `Riwayat Pembayaran`, `Monitoring Invoice`)

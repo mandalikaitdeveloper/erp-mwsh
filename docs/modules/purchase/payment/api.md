@@ -47,7 +47,7 @@ The PO payment and document routes keep their permissions: `purchase:po:<categor
 | `currency` | `SupplierCurrency` | none | PO currency |
 | `set` | `open`, `all` | `open` | BR22; not on `/forecast` (unpaid terms only) and not on `/suppliers` |
 
-Month filters (planned, [plan](../../../plans/2026-12-31-purchase-payment-month-filter.md)), optional, `YYYY-MM`, year 2000–2100 (as `po_year`), else 400:
+Month filters (implemented), optional, `YYYY-MM`, year 2000–2100 (as `po_year`), else 400:
 
 | Param | Reads | Effect |
 |---|---|---|
@@ -185,7 +185,7 @@ notifications are the record, as the payment fan-out).
 | 2026-12-28 (implemented) | `RequestPurchaseOrderTermDocumentSchema` adds required `idempotency_key` and conditional `invoice_number`, `invoice_date` | **yes** for the upload request: a client without `idempotency_key` gets 422. The only client is `apps/web`; it changes in the same release (both upload callers: side panel `Tambah Dokumen` and the `Catat Pembayaran` document step). The user is told at the start bundle (H06) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
 | 2026-12-28 (implemented) | Permission key `purchase:payment:read` (`PERMISSIONS.purchase.paymentRead`, group "Purchase Order — Purchase Payment") | no | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
 | 2026-12-28 (implemented) | Notification response: optional `payment_term_reminder`; `NotificationType` + `PO_PAYMENT_TERM_REMINDER` | no (additive, optional) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
-| 2026-12-31 (planned) | Optional `due_month` on `/summary` and `/terms`, optional `paid_month` on `/payments`; no response change | no (additive) | [2026-12-31-purchase-payment-month-filter](../../../plans/2026-12-31-purchase-payment-month-filter.md) |
+| 2026-12-31 | Optional `due_month` on `/summary` and `/terms`, optional `paid_month` on `/payments`; no response change | no (additive) | [2026-12-31-purchase-payment-month-filter](../../../plans/2026-12-31-purchase-payment-month-filter.md) |
 
 ## Postman
 
