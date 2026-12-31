@@ -34,11 +34,11 @@ Modules: [purchase/draft-po-management](../modules/purchase/draft-po-management/
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-31 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- be executor: PENDING
-- fe executor: PENDING
+- be executor: claude:opus-5.6 (this session)
+- fe executor: claude:opus-5.6 (this session)
 - Code reviewer: none
 - Review cap: n/a
 - Finish: stop before push
