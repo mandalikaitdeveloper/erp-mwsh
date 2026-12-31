@@ -3,7 +3,7 @@
 Date: 2026-12-31 · Branch: `feature/po-change-supplier-sheet` · Plan: [2026-12-31-draft-move-panel](../plans/2026-12-31-draft-move-panel.md)
 Modules: [purchase/draft-move-panel](../modules/purchase/draft-move-panel/README.md)
 Head commit: `9af769c6e` · Team mode: team · QA holder: Kujangga
-Result: PASS · Sign-off: pending
+Result: PASS · Sign-off: Kujangga, 2026-12-31
 
 ## Environment
 
@@ -91,7 +91,7 @@ Records: `docs/reviews/2026-12-31-draft-move-panel-be-code-r1.md`, `-fe-code-r1.
 | Q1 | medium | BB34, BB35 | After "Simpan", the notice of a lost answer and of a stale version was at the top of the scrolled panel, out of view | FE | fixed in `f9e6665eb` |
 | Q2 | medium | CODE review fe r1 | An item row whose line had left the draft opened the panel with every line checked | FE | fixed in `9af769c6e` |
 | Q3 | medium | CODE review branch r1 | `docs/modules/README.md` still said "planned" for this feature | ARC | fixed in `190366022` |
-| Q4 | low | BB31 | A merge from a detail reads the removed draft twice (404) before the screen opens the main draft. The user sees no error | FE | open; no effect on data or screen. The user decides at the end stop |
+| Q4 | low | BB31 | A merge from a detail reads the removed draft twice (404) before the screen opens the main draft. The user sees no error | FE | accepted by the user, 2026-12-31; no effect on data or screen |
 
 ## Sign-off
 
@@ -99,4 +99,4 @@ Records: `docs/reviews/2026-12-31-draft-move-panel-be-code-r1.md`, `-fe-code-r1.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending. The run and this report are from claude:claude-opus-5-6; Kujangga signs at the end stop.
+QA sign-off: Kujangga, 2026-12-31 (given in the end stop). The run and this report are from claude:claude-opus-5-6.

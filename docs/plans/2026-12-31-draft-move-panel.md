@@ -179,14 +179,15 @@ case of `split-page.test.tsx`. The ledger names the new test of each rule, or th
 | fix F1 | T20 | claude:claude-opus-5-6 | `9af769c6e` | `supplier-change-form.schema.test.ts` RED then green; web tests of `purchase/po`; web typecheck | 0, 0, 0 | 3047 pass, 6 skipped. L704 |
 | review fe r2 | T20 | codex:gpt-6-luna | `9af769c6e` | `codex exec -s read-only`, fix-only | 0 | APPROVED, 0 findings. `docs/reviews/2026-12-31-draft-move-panel-fe-code-r2.md` |
 | hand-off FE | T20 | claude:claude-opus-5-6 | `9af769c6e` | – | – | Track fe closed; next ARC (Kujangga, same holder; Full execution approved) |
-| docs | T21 | claude:claude-opus-5-6 | `250ade5f7` | `postman:validate`; `check:workflow` | 0, 0 | Module docs `implemented`, PRD row `qa` with Next QA, DS-F04 deviation row, vocabulary row "Ubah Supplier", Postman body with `lines[]` |
-| hand-off ARC | T22 | claude:claude-opus-5-6 | `250ade5f7` | – | – | Records done; next QA (Kujangga, same holder) |
+| docs | T21 | claude:claude-opus-5-6 | this commit | `postman:validate`; `check:workflow` | 0, 0 | Module docs `implemented`, PRD row `qa` with Next QA, DS-F04 deviation row, vocabulary row "Ubah Supplier", Postman body with `lines[]` |
+| hand-off ARC | T22 | claude:claude-opus-5-6 | this commit | – | – | Records done; next QA (Kujangga, same holder) |
 | black box | T23 | claude:claude-opus-5-6 | `9af769c6e` | `sh run.sh` in `.design-board/qa/draft-move-panel/` | 0 | 41 of 41 cases PASS (16 API, 25 browser at 1440 px and 390 px). `docs/qa/2026-12-31-purchase-draft-move-panel.md` |
 | white box | T24 | claude:claude-opus-5-6 | `9af769c6e` | the exact test titles were read from the files | 0 | 16 rows for BR1–BR15 and the lost answer |
 | review branch r1 | T24 | codex:gpt-6-luna | `250ade5f7` | `codex exec -s read-only`, two slices | 0 | x1 APPROVED; x2 REVISE, 1 medium (a status word in `docs/modules/README.md`), fixed. `docs/reviews/2026-12-31-draft-move-panel-code-branch-r1.md` |
 | review branch r2 | T24 | codex:gpt-6-luna | `190366022` | `codex exec -s read-only`, fix-only | 0 | APPROVED, 1 low, fixed. `docs/reviews/2026-12-31-draft-move-panel-code-branch-r2.md` |
 | self-review QA | T25 | claude:claude-opus-5-6 | `190366022` | the checklist of `docs/qa/README.md` | – | Every AC, AB, and BR has a row; synthetic data only. The sign-off of the QA holder is open until the end stop |
 | verify | T26 | claude:claude-opus-5-6 | `8662d4f12` | `backend-verify`; web `check`; `test:logic`; `test:ui` of `src/test/purchase` only; web `build`; `verify-greps` | 0 | API 15524 pass, shared 3642 pass, web logic 8293 pass, web UI of purchase 2360 pass. The user stopped the full `test:ui` run (2026-12-31: test only the affected parts); CI runs it |
+| hand-off QA | T26 | claude:claude-opus-5-6 | `f672ebced` | CI of PR #1245 | 0 | CI green on `f672ebced`. QA sign-off by Kujangga, Q4 accepted, and merge approved by the user (2026-12-31). "this commit" in the T21 and T22 rows is `250ade5f7` |
 
 Removed tests of T15 (`supplier-change-page.test.tsx` → `move-panel.test.tsx`):
 
