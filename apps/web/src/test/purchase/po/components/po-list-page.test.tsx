@@ -2,9 +2,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { readPurchaseOrderViewMode, writePurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
 import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 
 const feedMock = vi.fn();
@@ -172,8 +175,8 @@ describe("five tabs and no Kebutuhan WO (BR1, BR2, AC1)", () => {
 
     test("the infinite feed key carries no page, take, or scope (FD04)", () => {
         renderList({ category: "LOCAL", scope: "all", page: 3, take: 50 });
-        const query = feedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-        expect(query).toMatchObject({ tab: "ordered" });
+        const query = linesFeedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+        expect(query).toMatchObject({ status: "ORDERED" });
         for (const key of ["page", "take", "scope"]) expect(query).not.toHaveProperty(key);
     });
 
@@ -208,19 +211,20 @@ describe("tab patches (AC21, BR2)", () => {
     test("the legacy ORDERED link opens Ordered with its status filter", () => {
         renderList({ category: "LOCAL", status: "ORDERED" });
         expect(screen.getByRole("tab", { name: "Ordered" }).getAttribute("aria-selected")).toBe("true");
-        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ tab: "ordered", status: "ORDERED", category: "LOCAL" });
+        expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "ORDERED", category: "LOCAL" });
+        expect(feedMock).not.toHaveBeenCalled();
     });
 
     test("Muat lagi loads the next page of the document feed", () => {
         mockHasNextPage = true;
-        renderList({ tab: "ordered" });
+        renderList({ tab: "cancelled" });
         fireEvent.click(screen.getAllByRole("button", { name: /muat lagi/i })[0]!);
         expect(fetchNextPageMock).toHaveBeenCalledTimes(1);
     });
 
     test("the load control sits inside the table scroll box, not in a footer below it (auto-load)", () => {
         mockHasNextPage = true;
-        renderList({ tab: "ordered" });
+        renderList({ tab: "cancelled" });
         const scrollBox = screen.getByRole("table").closest<HTMLElement>(".overflow-auto")!;
         const button = within(scrollBox).getByRole("button", { name: "Muat lagi" });
         expect(scrollBox.contains(button)).toBe(true);
@@ -243,34 +247,35 @@ describe("selection column only on Draft and Revision (BR12)", () => {
 });
 
 describe("status filter only on Ordered (AC20)", () => {
-    test("Ordered offers Semua, Dipesan, Sebagian Diterima, and Diterima, and no Dibatalkan", () => {
+    const statusSelect = () => screen.getByRole("combobox", { name: "Status penerimaan" });
+
+    test("Ordered offers Dipesan, Sebagian Diterima, and Diterima, without Semua or Dibatalkan", async () => {
         renderList({ tab: "ordered" });
-        const group = screen.getByRole("radiogroup", { name: "Status Pesanan Pembelian" });
-        expect(within(group).getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual(["Semua", "Dipesan", "Sebagian Diterima", "Diterima"]);
-        expect(within(group).getByRole("radio", { name: "Semua" }).getAttribute("aria-checked")).toBe("true");
+        expect(screen.queryByRole("radiogroup", { name: "Status Pesanan Pembelian" })).toBeNull();
+        expect(statusSelect().textContent).toBe("Dipesan");
+        fireEvent.keyDown(statusSelect(), { key: "Enter" });
+        const options = await screen.findAllByRole("option");
+        expect(options.map((option) => option.textContent)).toEqual(["Dipesan", "Sebagian Diterima", "Diterima"]);
     });
 
     test.each(["draft", "waiting_approval", "revision", "cancelled"])("the tab %s has no status filter", (tab) => {
         renderList({ tab });
         expect(screen.queryByRole("radiogroup", { name: "Status Pesanan Pembelian" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Status penerimaan" })).toBeNull();
     });
 
     test("AC20: the filter RECEIVED goes to the query", () => {
         renderList({ tab: "ordered", status: "RECEIVED" });
-        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ tab: "ordered", status: "RECEIVED" });
-        expect(screen.getByRole("radio", { name: "Diterima" }).getAttribute("aria-checked")).toBe("true");
+        expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "RECEIVED" });
+        expect(statusSelect().textContent).toBe("Diterima");
     });
 
-    test("AC20: picking Diterima goes to the URL with the tab", () => {
+    test("AC20: picking Diterima goes to the URL with the tab", async () => {
         renderList({ tab: "ordered" });
-        fireEvent.click(screen.getByRole("radio", { name: "Diterima" }));
+        fireEvent.keyDown(statusSelect(), { key: "Enter" });
+        const options = await screen.findAllByRole("option");
+        fireEvent.keyDown(options[2]!, { key: "Enter" });
         expect(patchSearchMock).toHaveBeenCalledWith({ tab: "ordered", status: "RECEIVED", scope: undefined });
-    });
-
-    test("Semua clears the status and keeps the tab in the URL", () => {
-        renderList({ status: "RECEIVED" });
-        fireEvent.click(screen.getByRole("radio", { name: "Semua" }));
-        expect(patchSearchMock).toHaveBeenCalledWith({ tab: "ordered", status: undefined, scope: undefined });
     });
 });
 
@@ -279,7 +284,7 @@ describe("empty states per tab (ui.md → States, AC36)", () => {
         ["draft", "Belum ada draft PO"],
         ["waiting_approval", "Tidak ada PO menunggu persetujuan"],
         ["revision", "Tidak ada PO yang perlu direvisi"],
-        ["ordered", "Belum ada PO yang dipesan"],
+        ["ordered", "Belum ada item PO berstatus Dipesan"],
         ["cancelled", "Tidak ada PO yang dibatalkan"],
     ])("the tab %s says: %s", (tab, text) => {
         mockEmpty = true;
@@ -303,9 +308,9 @@ describe("empty states per tab (ui.md → States, AC36)", () => {
 
     test("a search with no hit says Tidak ada PO yang cocok, and Reset filter clears the filters", () => {
         mockEmpty = true;
-        renderList({ tab: "ordered", supplier_slug: "sup-a" });
+        renderList({ tab: "cancelled", supplier_slug: "sup-a" });
         expect(screen.getByText("Tidak ada PO yang cocok")).toBeDefined();
-        expect(screen.queryByText("Belum ada PO yang dipesan")).toBeNull();
+        expect(screen.queryByText("Tidak ada PO yang dibatalkan")).toBeNull();
         fireEvent.click(screen.getAllByRole("button", { name: "Reset filter" })[0]!);
         // The paging key never reaches the URL patch (FD04), so the patch carries the cleared filters only.
         expect(patchSearchMock).toHaveBeenCalledWith(expect.objectContaining({ supplier_slug: undefined, po_month: undefined, po_year: undefined }));
@@ -335,7 +340,7 @@ describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
     test("every tab sends the category, also without one in the URL", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({ tab: "ordered" });
-        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ tab: "ordered", category: "IMPORT" });
+        expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "ORDERED", category: "IMPORT" });
     });
 
     test("category tabs show only readable categories", () => {
@@ -439,7 +444,6 @@ describe("per-item view rows and count", () => {
             continues_from_previous: false, continues_on_next: false,
         }] as unknown as ResponsePurchaseOrderLineDTO[];
         renderList({ tab: "ordered" });
-        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
         expect(screen.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
         expect(screen.getByRole("heading", { name: "Item PO (1)" })).toBeDefined();
         const count = screen.getByText((_, element) => element?.textContent === "Menampilkan 1 dari 1", { selector: "p" });
@@ -447,7 +451,7 @@ describe("per-item view rows and count", () => {
     });
 
     test("filter controls share compact and touch heights with a primary active view", () => {
-        renderList({ tab: "ordered" });
+        renderList({ tab: "cancelled" });
         fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
         const bar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
         expect(bar).not.toBeNull();
@@ -459,29 +463,65 @@ describe("per-item view rows and count", () => {
         expect(active.className.split(/\s+/)).toContain("bg-primary");
         const group = screen.getByRole("group", { name: /tampilan daftar/i });
         expect(group.className).toContain("pointer-coarse:h-11");
+        cleanup();
+        renderList({ tab: "ordered" });
         const status = screen.getByRole("combobox", { name: "Status penerimaan" });
         expect(status.textContent).toBe("Dipesan");
         expect(status.className).toContain("pointer-coarse:data-[size=default]:h-11");
     });
 
     test("lifecycle view controls are in the filter bar", () => {
+        // The item table renders the column settings only when it has rows.
+        lineRows = [{
+            po: { slug: "po-a", po_number: "PO-A", category: "LOCAL", status: "ORDERED", currency: "IDR", po_date: new Date("2026-08-11T00:00:00.000Z"), supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" } },
+            line: {
+                slug: "line-a", item: { id: "00000000-0000-4000-8000-0000000000d1", sku: "RM-A", name: "Bergamot", type: "RM" }, unit: { id: 13, name: "KG" },
+                ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
+                unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
+                expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+            },
+            continues_from_previous: false, continues_on_next: false,
+        }] as unknown as ResponsePurchaseOrderLineDTO[];
         renderList({ tab: "ordered" });
         const bar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
-        expect(bar?.contains(screen.getByRole("group", { name: /tampilan daftar/i }))).toBe(true);
+        expect(bar?.contains(screen.getByRole("combobox", { name: "Status penerimaan" }))).toBe(true);
         expect(bar?.contains(screen.getByRole("button", { name: "Kolom" }))).toBe(true);
         expect(screen.getByRole("tabpanel", { name: "Ordered" }).contains(bar)).toBe(true);
     });
 
-    test("exists for Ordered and Cancelled only, and its feed carries no page or take", () => {
-        renderList({ tab: "ordered" });
-        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
+    test.each(["po", "item"] as const)("Ordered has no view toggle and lists items, also with the stored choice %s", (stored) => {
+        const store = createStore();
+        store.set(currentUserAtom, {
+            id: "u-view", email: "u-view@test.local", status: "ACTIVE", role: "STAFF", permissions: [],
+            profile: { first_name: "A", last_name: null, photo: null },
+        });
+        writePurchaseOrderViewMode("u-view", stored);
+        render(
+            <Provider store={store}>
+                <PurchaseOrderListPage search={parsePurchaseOrderListSearch({ tab: "ordered" })} onPatchSearch={patchSearchMock} />
+            </Provider>,
+        );
+        expect(screen.queryByRole("group", { name: /tampilan daftar/i })).toBeNull();
+        expect(screen.getByRole("combobox", { name: "Status penerimaan" })).toBeDefined();
+        expect(screen.getByRole("heading", { name: "Item PO (0)" })).toBeDefined();
+        expect(feedMock).not.toHaveBeenCalled();
         const query = linesFeedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
         expect(query).toMatchObject({ status: "ORDERED" });
         expect(query).not.toHaveProperty("page");
-        cleanup();
+        expect(query).not.toHaveProperty("take");
+        expect(readPurchaseOrderViewMode("u-view")).toBe(stored);
+        window.localStorage.clear();
+    });
+
+    test("Cancelled keeps the choice Per PO and Per Item", () => {
         renderList({ tab: "cancelled" });
-        expect(screen.getByRole("button", { name: /per item/i })).toBeDefined();
-        cleanup();
+        expect(screen.getByRole("button", { name: "Per PO" }).getAttribute("aria-pressed")).toBe("true");
+        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ tab: "cancelled" });
+        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
+        expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "CANCELLED" });
+    });
+
+    test("the tabs Draft, Waiting Approval, and Revision have no view toggle", () => {
         for (const tab of ["draft", "waiting_approval", "revision"]) {
             renderList({ tab });
             expect(screen.queryByRole("button", { name: /per item/i })).toBeNull();
@@ -491,7 +531,6 @@ describe("per-item view rows and count", () => {
 
     test("Ordered lets the buyer pick one of three statuses for the per-item query, without Semua", async () => {
         renderList({ status: "PARTIALLY_RECEIVED" });
-        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
         expect(linesFeedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "PARTIALLY_RECEIVED" });
         expect(screen.queryByRole("radio", { name: "Semua" })).toBeNull();
         const status = screen.getByRole("combobox", { name: "Status penerimaan" });
@@ -505,11 +544,9 @@ describe("per-item view rows and count", () => {
 
     test("the empty per-item state names the status in Indonesian, not as an enum value", () => {
         renderList({ status: "RECEIVED" });
-        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
         expect(screen.getByText("Belum ada item PO berstatus Diterima")).toBeDefined();
         cleanup();
         renderList({ status: "PARTIALLY_RECEIVED" });
-        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
         expect(screen.getByText("Belum ada item PO berstatus Sebagian Diterima")).toBeDefined();
         cleanup();
         renderList({ tab: "cancelled" });
@@ -631,8 +668,8 @@ describe("items of a PO in the table", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    test.each(["ordered", "cancelled"])("the tab %s keeps the dialog", (tab) => {
-        const { container } = renderList({ tab });
+    test("the tab cancelled keeps the dialog", () => {
+        const { container } = renderList({ tab: "cancelled" });
         fireEvent.click(tableButton(container));
         expect(screen.getByRole("dialog", { name: "Item PO PO-a" })).toBeDefined();
     });
