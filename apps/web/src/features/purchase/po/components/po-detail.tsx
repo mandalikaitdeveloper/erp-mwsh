@@ -116,8 +116,9 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     { id: "po-history", label: "Riwayat" },
   ];
 
+  // Prevent scroll anchoring from reopening the summary when the header becomes compact.
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4 [overflow-anchor:none]">
       <PoDetailHeader
         po={po}
         listRoute={listRoute}

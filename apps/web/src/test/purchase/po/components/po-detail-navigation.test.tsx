@@ -7,6 +7,37 @@ import { PoDetailNavigation } from "@/features/purchase/po/components/po-detail-
 
 afterEach(cleanup);
 
+test("a short detail keeps its summary open when compacting would remove the scroll range", () => {
+    const { container } = render(
+        <main><div>
+            <PoDetailNavigation sections={[{ id: "terms", label: "Termin" }]} identity="PO" facts={() => "Supplier"} />
+            <section id="terms">Termin</section>
+        </div></main>,
+    );
+    const main = screen.getByRole("main");
+    const header = container.querySelector("header")!;
+    Object.defineProperty(main, "scrollHeight", { value: 950 });
+    Object.defineProperty(main, "clientHeight", { value: 800 });
+    Object.defineProperty(header, "offsetHeight", { value: 200 });
+    fireEvent.scroll(main, { target: { scrollTop: 120 } });
+    expect(screen.getByRole("button", { name: "Ringkas header" })).toBeDefined();
+});
+
+test("a detail with enough scroll range compacts its summary", () => {
+    const { container } = render(
+        <main><div>
+            <PoDetailNavigation sections={[{ id: "terms", label: "Termin" }]} identity="PO" facts={() => "Supplier"} />
+            <section id="terms">Termin</section>
+        </div></main>,
+    );
+    const main = screen.getByRole("main");
+    Object.defineProperty(main, "scrollHeight", { value: 1800 });
+    Object.defineProperty(main, "clientHeight", { value: 800 });
+    Object.defineProperty(container.querySelector("header")!, "offsetHeight", { value: 200 });
+    fireEvent.scroll(main, { target: { scrollTop: 120 } });
+    expect(screen.getByRole("button", { name: "Tampilkan ringkasan" })).toBeDefined();
+});
+
 function editor() {
     render(
         <main>

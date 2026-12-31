@@ -27,6 +27,7 @@ The run procedure and the ask-first question are in `frontend-testing` → Brows
 | Form | Linked labels, keyboard order, visible focus, invalid message, submit and retry |
 | Table | Readable header and cells, horizontal overflow, sort, filter, pagination, sticky behavior |
 | Responsive | No clipped action, no dialog outside the viewport, large enough touch targets |
+| Collapsing sticky header | Check short and long pages. Verify the remaining scroll range stays above the expansion threshold (L702). |
 | Accessibility | Semantic role and name, dialog focus trap, Escape, contrast, screen-reader text |
 | Print | Only when the scope prints: A4 preview, repeated header, readable in grayscale |
 

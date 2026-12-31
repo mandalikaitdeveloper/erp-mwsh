@@ -91,7 +91,8 @@ export function PoDetailNavigation({ sections, identity, navigationLabel = "Bagi
         function sync() {
             if (!main || !header || !root) return;
             if (hasFacts && !pinned && !more) {
-                if (main.scrollTop > 112) setCompact(true);
+                // Keep enough scroll range after the expanded header disappears.
+                if (main.scrollTop > 112) setCompact((current) => current || main.scrollHeight - main.clientHeight > header.offsetHeight + 12);
                 else if (main.scrollTop < 12) setCompact(false);
             }
             if (selectedTop.current === main.scrollTop) return;
