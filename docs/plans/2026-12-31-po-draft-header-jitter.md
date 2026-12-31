@@ -57,5 +57,5 @@ Root cause: Scroll anchoring and header height changes can feed back into the co
 Fix: Disable anchoring within the PO detail and keep the summary expanded when the scroll range is too short.
 Test: Short-page regression failed first and passed after the fix. Both focused PO UI test files passed (119 tests).
 Verification: Web typecheck passed. Chrome fixture confirmed the anchoring behavior. Full gate was stopped at the user request.
-Review: See `docs/reviews/2026-12-31-po-draft-header-jitter-code-branch-r3.md`.
+Review: See `docs/reviews/2026-12-31-po-draft-header-jitter-code-branch-r4.md`.
 Related risks: Dynamic content can shift the reading position. The edit page shares the short-page guard. Its anchoring behavior is outside the reported scope.
