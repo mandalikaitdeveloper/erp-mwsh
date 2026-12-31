@@ -47,6 +47,13 @@ export const PoActionNoteSchema = z.string("Catatan wajib diisi")
   .pipe(z.string().min(1, "Catatan wajib diisi").max(500, "Catatan maksimal 500 karakter"));
 export type PoActionNoteDTO = z.infer<typeof PoActionNoteSchema>;
 
+// draft-move-panel BR11: the note key is required, but it may be empty. Only the service knows if the supplier stays, so it refuses an
+// empty note for another supplier with 400.
+export const PoActionOptionalNoteSchema = z.string("Catatan wajib diisi")
+  .transform((value) => withoutControlText(value).trim())
+  .pipe(z.string().max(500, "Catatan maksimal 500 karakter"));
+export type PoActionOptionalNoteDTO = z.infer<typeof PoActionOptionalNoteSchema>;
+
 // BR15: the reason of a merge or split is optional. Missing, null, and empty after the strip become null.
 export const PoActionReasonSchema = z.string().nullable().optional()
   .transform((value) => (value === undefined || value === null ? null : withoutControlText(value).trim() || null))

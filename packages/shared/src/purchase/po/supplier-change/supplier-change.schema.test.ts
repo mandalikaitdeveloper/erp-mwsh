@@ -63,9 +63,12 @@ describe("supplier change: request (api.md → Supplier change)", () => {
     expect(withTarget({ kind: "OTHER" })).toBe(false);
   });
 
-  test("the note is required, 1 to 500 characters after the strip (BR21, AC30)", () => {
-    for (const note of [undefined, null, "", "   ", "\u0007"]) {
+  test("the note key is required; an empty note parses, because only the service knows the current supplier (draft-move-panel BR11)", () => {
+    for (const note of [undefined, null]) {
       expect(RequestSupplierChangeSchema.safeParse({ ...base, note }).success).toBe(false);
+    }
+    for (const note of ["", "   ", "\u0007"]) {
+      expect(RequestSupplierChangeSchema.parse({ ...base, note }).note).toBe("");
     }
     expect(RequestSupplierChangeSchema.safeParse({ ...base, note: "a".repeat(501) }).success).toBe(false);
     expect(RequestSupplierChangeSchema.parse({ ...base, note: "  ok " }).note).toBe("ok");
@@ -86,8 +89,45 @@ describe("supplier change: request (api.md → Supplier change)", () => {
     expect(typeof RequestSupplierChangeFieldsSchema.extend).toBe("function");
     expect(typeof RequestSupplierChangePreviewFieldsSchema.extend).toBe("function");
     expect(Object.keys(RequestSupplierChangeFieldsSchema.shape).sort()).toEqual(
-      ["expected_version", "idempotency_key", "line_slugs", "note", "supplier_slug", "target"],
+      ["expected_version", "idempotency_key", "line_slugs", "lines", "note", "supplier_slug", "target"],
     );
+  });
+});
+
+describe("supplier change: lines with a quantity (draft-move-panel api.md → Request rules)", () => {
+  const line = { line_slug: "line-1", quantity: 3000 };
+  const issuesOf = (request: unknown) => RequestSupplierChangeSchema.safeParse(request).error?.issues ?? [];
+
+  test("lines replace line_slugs, with or without a target, in the write and in the preview (BR4, BR6)", () => {
+    expect(RequestSupplierChangeSchema.parse({ ...base, lines: [line] }).lines).toEqual([line]);
+    expect(RequestSupplierChangeSchema.safeParse({ ...base, lines: [line], target: { kind: "NEW" } }).success).toBe(true);
+    expect(RequestSupplierChangeSchema.safeParse({ ...base, lines: [line], target: { kind: "EXISTING", slug: "dpo-9", expected_version: 2 } }).success).toBe(true);
+    expect(RequestSupplierChangePreviewSchema.safeParse({ expected_version: 3, supplier_slug: "a", lines: [line] }).success).toBe(true);
+  });
+
+  test("lines hold 1 to 100 rows with unique slugs (S22)", () => {
+    const rows = (n: number) => slugs(n).map((line_slug) => ({ line_slug, quantity: 1 }));
+    expect(RequestSupplierChangeSchema.safeParse({ ...base, lines: rows(100) }).success).toBe(true);
+    expect(RequestSupplierChangeSchema.safeParse({ ...base, lines: rows(101) }).success).toBe(false);
+    expect(RequestSupplierChangeSchema.safeParse({ ...base, lines: [] }).success).toBe(false);
+    expect(issuesOf({ ...base, lines: [line, line] })[0]?.path).toEqual(["lines", 1, "line_slug"]);
+  });
+
+  test("AC6: a quantity is above 0 with at most 2 decimals, and the issue sits on its row", () => {
+    for (const quantity of [0, -1, 1.234, undefined, null, "3000"]) {
+      expect(issuesOf({ ...base, lines: [{ line_slug: "line-1", quantity }] })[0]?.path).toEqual(["lines", 0, "quantity"]);
+    }
+  });
+
+  test("lines together with line_slugs answer 400 on lines", () => {
+    expect(issuesOf({ ...base, lines: [line], line_slugs: ["line-1"] })[0]?.path).toEqual(["lines"]);
+    expect(RequestSupplierChangeSchema.safeParse({ ...base, lines: [line], line_slugs: null }).success).toBe(true);
+  });
+
+  test("AB2: a row is strict", () => {
+    for (const extra of [{ unit_price: 1 }, { priority: "PRIORITY" }, { recommendation_sign_off_id: "x" }]) {
+      expect(RequestSupplierChangeSchema.safeParse({ ...base, lines: [{ ...line, ...extra }] }).success).toBe(false);
+    }
   });
 });
 
