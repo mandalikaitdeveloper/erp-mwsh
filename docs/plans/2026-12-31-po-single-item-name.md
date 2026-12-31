@@ -49,9 +49,22 @@ Modules: [purchase/draft-po-management](../modules/purchase/draft-po-management/
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.6 | 3d813f82fe → 2f08d63b01 | `bun run --cwd packages/shared gate` | 0 | RED first; 3643 pass |
+| build | T2 | claude:opus-5.6 | 2f08d63b01 → 40a784f925 | `bun run test:serial` on `po.list-tab` and `po.list-estimate` | 0 | RED first; 14 pass |
+| build | T3 | claude:opus-5.6 | 40a784f925 → 020deb859b | `test:ui src/test/purchase/po/components` | 0 | RED first; 1257 pass |
+| self-review ARC | T1 | claude:opus-5.6 | – | additive optional field, object not strict | – | no finding |
+| self-review BE | T2 | claude:opus-5.6 | – | `backend-security-review` checklist | – | no finding |
+| self-review FE | T3 | claude:opus-5.6 | – | `frontend-security-review` checklist | – | no finding |
 
 ## Record
 
+Scoped verification (user, 2026-12-31: "hanya test bagian yang terdampak"):
+
+- Pass: the tests in the ledger, `verify-greps.ts` (no hit), and a type check of the 7 changed API and web files (0 errors).
+- Not completed: the full typecheck, conventions, parity, architecture tests, and full suites. They were stopped. CI must run them.
+- API arch test N1 failed once after 581 s, while a typecheck and a test suite ran beside it. No file was added under `src/modules/`. CI must confirm it.
+- No browser check ran.
+
 QA report: n/a — Fast tier
 
-Lessons: PENDING
+Lessons: none — L069 already covers the arch N1 run beside other suites
