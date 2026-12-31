@@ -48,6 +48,8 @@ Format: `docs/ai-development-flow.md` §7.
 | T1 RED | T1 | claude:claude-opus-5-6 | a60e3d326 | `bun test` on `item-opname.start.test.ts` | 1 | 22 pass, 1 fail: the BR7 test resolves |
 | T1 GREEN | T1 | claude:claude-opus-5-6 | a60e3d326 → bd73d6728 | same command; API typecheck | 0 | 23 pass; typecheck clean |
 | self-review BE | T1 | claude:claude-opus-5-6 | bd73d6728 | `bug-fix` checklist | 0 | cause fixed in the test; no production source changed |
+| review-CODE branch | 1 | codex:gpt-6.1-sol | 170ba69d9 | `codex exec -s read-only` | APPROVED, 0 high, 0 medium | [r1](../reviews/2026-12-31-stock-opname-start-fixed-date-code-branch-r1.md); one low finding rejected |
+| verify | branch | claude:claude-opus-5-6 | 170ba69d9 | full API suite, conventions, arch, typecheck, parity, `test:scripts`, `check:security` | 0 | 15,454 pass, 0 fail; the rest pass |
 
 ## Record
 
@@ -57,9 +59,9 @@ Bug: the stock opname test "keeps the date rule and the PJ rule of BR7" fails fr
 Root cause: the test used the fixed day `2026-12-31` as a future day against the real clock (`item-opname.start.test.ts:134`).
 Fix: the call gets a fixed `now` of 2026-12-30 (`bd73d6728`).
 Test: the same test failed before (22 pass, 1 fail) and passes after (23 pass). With the date guard off, it fails again.
-Verification: affected test file and API typecheck pass; the full gate follows in `branch-finish`.
+Verification: full API suite 15,454 pass, 0 fail; conventions, arch, typecheck, parity, script tests, and `check:security` pass at `170ba69d9`.
 Security: none — checked: the diff has one test file and docs; no route, query, permission, or production source.
-Review: PENDING
+Review: `docs/reviews/2026-12-31-stock-opname-start-fixed-date-code-branch-r1.md`, APPROVED
 Related risks: none found in the stock opname tests; no other test there asserts the date rule against the real clock.
 
 Lessons: L700 (L698 and L699 are in PR #1241)
