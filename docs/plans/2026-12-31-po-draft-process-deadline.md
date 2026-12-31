@@ -29,7 +29,7 @@ change is frontend only.
 2. `components/po-process-deadline.tsx`: one small text part with the tone color
    (`text-warning`, `text-destructive`; tokens from `styles.css`). The list `Nomor / Draf` cell,
    the mobile card, and the detail summary (`Fact` "Batas Ordered") render it.
-3. `docs/modules/purchase/ui.md`: one row for the deadline text.
+3. `docs/modules/purchase/draft-po-management/ui.md` (owns the PO list row state and the detail facts): the design decision and the Elements rows.
 
 ## Tasks
 
@@ -37,7 +37,7 @@ change is frontend only.
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | logic | `features/purchase/po/po-process-deadline.ts`, `test/purchase/po/po-process-deadline.test.ts` | `frontend-testing` | `bun run --cwd apps/web test:logic src/test/purchase/po/po-process-deadline.test.ts` (fails first) | – |
 | T2 | fe | FE | ui | `components/po-process-deadline.tsx`, `po-list-table.tsx`, `po-list-card.tsx`, `po-detail-summary.tsx`, a UI test | `frontend-ui` | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-process-deadline.test.tsx` (fails first) | T1 |
-| T3 | docs | FE (orchestrator) | docs | `docs/modules/purchase/ui.md` | `module-documentation` | `git diff --stat` shows the doc row | T2 |
+| T3 | docs | FE (orchestrator) | docs | `docs/modules/purchase/draft-po-management/ui.md` | `module-documentation` | `git diff --stat` shows the doc row | T2 |
 
 ## Execution Context
 
@@ -55,6 +55,11 @@ change is frontend only.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan | – | claude:opus | 2b5bfb08ff → 1378a02c67 | Plan stop (AskUserQuestion) | 0 | user approved 2026-12-31: Opus orchestrator, Sonnet code executor, Codex review, push + draft PR |
+| launch | T1–T2 | claude:opus | 1378a02c67 | orca worker-start ctx_24a582dfc9dc (run_f670d244849e) | 0 | spec /tmp/po-draft-deadline/specs/t1t2.md |
+| task | T1 | claude:sonnet | 1378a02c67 → 473d51d6cd | `bun run --cwd apps/web test:logic src/test/purchase/po/po-process-deadline.test.ts` | 0 | RED missing module; GREEN 15 passed; orchestrator rerun 15 passed; no lesson |
+| task | T2 | claude:sonnet | 473d51d6cd → 28e45307bb | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-process-deadline.test.tsx` | 0 | RED unresolved import; GREEN 9 passed; PO UI suite 1586 passed after the `created_at` fixture fix in po-card-selection.test.tsx (7 RangeError fails first; no lesson: a fixture gap of a new required read); web gate 0 |
+| security | T1–T2 | claude:sonnet | 28e45307bb → 98c63cadb0 | `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` | 0 | docs/reviews/2026-12-31-po-draft-process-deadline-security.md, PASS; first run 1 = evidence file missing (expected) |
 
 ## Record
 
