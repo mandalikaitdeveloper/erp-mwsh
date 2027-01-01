@@ -5,7 +5,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
-import { cleanupPaymentFixtures, readTerms, seedPaymentPo, todayFixture, type PaymentPoFixture } from "./payment.fixture.js";
+import { cleanupPaymentFixtures, openTermSlug, readTerms, seedPaymentPo, todayFixture, type PaymentPoFixture } from "./payment.fixture.js";
 
 const PREFIX = "ptt-rt";
 const base = (slug: string) => `/api/app/purchase/po/${slug}`;
@@ -33,7 +33,7 @@ afterAll(async () => {
 const headers = (token?: string) => ({ "content-type": "application/json", ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }) });
 const version = async (): Promise<number> => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
 const day = (): string => todayFixture().toISOString().slice(0, 10);
-const createBody = async (over: Record<string, unknown> = {}) => ({ amount: "600", paid_on: day(), expected_version: await version(), idempotency_key: randomUUID(), ...over });
+const createBody = async (over: Record<string, unknown> = {}) => ({ amount: "600", paid_on: day(), term_slug: await openTermSlug(po.id), expected_version: await version(), idempotency_key: randomUUID(), ...over });
 const postPayment = async (token: string | undefined, body: unknown, slug = po.slug) =>
     app.request(`${base(slug)}/payments`, { method: "POST", headers: headers(token), body: JSON.stringify(body) });
 // The cancel body needs an idempotency key (S11); a test that checks the key itself passes its own or uses `cancelRaw`.
@@ -138,11 +138,11 @@ describe("POST /:slug/payments", () => {
     test("AC12 and AB4: a payer with only the local pay key gets 403 on an import PO and nothing is stored", async () => {
         const importPo = await seedPaymentPo(`${PREFIX}-imp`, { source: "IMPORT" });
         const importVersion = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: importPo.id }, select: { version: true } })).version;
-        const res = await postPayment(localPayOnlyToken, { amount: "100", paid_on: day(), expected_version: importVersion, idempotency_key: randomUUID() }, importPo.slug);
+        const res = await postPayment(localPayOnlyToken, { amount: "100", paid_on: day(), term_slug: importPo.terms[0]!.slug, expected_version: importVersion, idempotency_key: randomUUID() }, importPo.slug);
         expect(res.status).toBe(403);
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: importPo.id } })).toBe(0);
         // The import payer is allowed on the import PO, and refused on the local PO.
-        const ok = await postPayment(importPayToken, { amount: "100", paid_on: day(), expected_version: importVersion, idempotency_key: randomUUID() }, importPo.slug);
+        const ok = await postPayment(importPayToken, { amount: "100", paid_on: day(), term_slug: importPo.terms[0]!.slug, expected_version: importVersion, idempotency_key: randomUUID() }, importPo.slug);
         expect(ok.status).toBe(201);
         expect((await postPayment(importPayToken, await createBody())).status).toBe(403);
         expect(await paymentCount()).toBe(0);

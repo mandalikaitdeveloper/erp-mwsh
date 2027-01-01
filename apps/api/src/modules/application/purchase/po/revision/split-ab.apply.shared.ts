@@ -259,7 +259,7 @@ export const applySplit = async (tx: Prisma.TransactionClient, input: SplitApply
         await tx.$executeRaw(Prisma.sql`
             UPDATE purchase_order_payment_terms AS t
             SET amount = v.amount, amount_idr = v.amount_idr, percent_of_total = v.percent_of_total, planned_amount = v.amount, planned_amount_idr = v.amount_idr,
-                updated_at = NOW() AT TIME ZONE 'UTC'
+                created_by_payment_id = NULL, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM (VALUES ${Prisma.join(termRows)}) AS v(slug, amount, amount_idr, percent_of_total)
             WHERE t.slug = v.slug AND t.po_id = ${po.id}
         `);

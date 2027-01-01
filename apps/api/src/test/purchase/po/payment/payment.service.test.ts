@@ -6,7 +6,7 @@ import { cancelPurchaseOrderPayment, isPaymentTotalGuardError, mapPaymentGuardEr
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
-    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, paymentFixtureSystem as system, payTermFixture, dayOf, readTerms, seedPaymentPo, todayFixture,
+    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, openTermSlug, paymentFixtureSystem as system, payTermFixture, dayOf, readTerms, seedPaymentPo, todayFixture,
     type PaymentPoFixture,
 } from "./payment.fixture.js";
 
@@ -20,7 +20,7 @@ const currentVersion = async (): Promise<number> => (await prisma.purchaseOrder.
 const pay = async (amount: string, extra: { paid_on?: Date; note?: string; key?: string; actor?: RequestUser; email?: string } = {}) =>
     (await recordPurchaseOrderPayment(po.slug, {
         amount, paid_on: extra.paid_on ?? todayFixture(), ...(extra.note === undefined ? {} : { note: extra.note }),
-        expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
+        term_slug: await openTermSlug(po.id), expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
     }, extra.actor ?? system, extra.email ?? ACTOR)).data;
 const poRow = () => prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id } });
 const view = (rows: Awaited<ReturnType<typeof readTerms>>) => rows.map((row) => [row.amount, row.paid, row.status]);
@@ -163,7 +163,7 @@ describe("recordPurchaseOrderPayment — refusals", () => {
     });
 
     test("an old expected_version is 409 STALE_PURCHASE_ORDER_VERSION and stores nothing", async () => {
-        await expect(recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: todayFixture(), expected_version: po.version + 7, idempotency_key: randomUUID() }, system, ACTOR))
+        await expect(recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version + 7, idempotency_key: randomUUID() }, system, ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" });
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
     });
@@ -175,7 +175,7 @@ describe("recordPurchaseOrderPayment — refusals", () => {
     });
 
     test("an unknown PO is 404", async () => {
-        await expect(recordPurchaseOrderPayment("missing-po", { amount: "100", paid_on: todayFixture(), expected_version: 1, idempotency_key: randomUUID() }, system, ACTOR))
+        await expect(recordPurchaseOrderPayment("missing-po", { amount: "100", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: 1, idempotency_key: randomUUID() }, system, ACTOR))
             .rejects.toMatchObject({ statusCode: 404 });
     });
 });
@@ -183,8 +183,8 @@ describe("recordPurchaseOrderPayment — refusals", () => {
 describe("recordPurchaseOrderPayment — idempotency (AB2, S11)", () => {
     test("the same key and the same request replays: one payment, one version bump, the same detail", async () => {
         const key = randomUUID();
-        const first = await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR);
-        const replay = await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR);
+        const first = await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key }, system, ACTOR);
+        const replay = await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key }, system, ACTOR);
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(1);
         expect(first.replayed).toBe(false);
         expect(replay.replayed).toBe(true);
@@ -195,8 +195,8 @@ describe("recordPurchaseOrderPayment — idempotency (AB2, S11)", () => {
 
     test("the same key with another amount, date, or note is 409 IDEMPOTENCY_CONFLICT", async () => {
         const key = randomUUID();
-        await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), note: "a", expected_version: po.version, idempotency_key: key }, system, ACTOR);
-        const base = { amount: "600", paid_on: todayFixture(), note: "a", expected_version: po.version, idempotency_key: key };
+        await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), note: "a", term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key }, system, ACTOR);
+        const base = { amount: "600", paid_on: todayFixture(), note: "a", term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key };
         for (const other of [{ amount: "601" }, { note: "b" }, { paid_on: new Date(todayFixture().getTime() - 86_400_000) }]) {
             await expect(recordPurchaseOrderPayment(po.slug, { ...base, ...other }, system, ACTOR))
                 .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
@@ -206,14 +206,14 @@ describe("recordPurchaseOrderPayment — idempotency (AB2, S11)", () => {
 
     test("the same key from another actor is a new request", async () => {
         const key = randomUUID();
-        await recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR);
-        await recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: todayFixture(), expected_version: po.version + 1, idempotency_key: key }, { ...system, email: "b@test.local" }, "b@test.local");
+        await recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key }, system, ACTOR);
+        await recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version + 1, idempotency_key: key }, { ...system, email: "b@test.local" }, "b@test.local");
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(2);
     });
 
     test("parallel calls with the same key and request make one payment and both succeed", async () => {
         const key = randomUUID();
-        const call = () => recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR);
+        const call = () => recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key }, system, ACTOR);
         const results = await Promise.allSettled(Array.from({ length: 6 }, call));
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(6);
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(1);
@@ -222,9 +222,9 @@ describe("recordPurchaseOrderPayment — idempotency (AB2, S11)", () => {
 
     test("a replay is checked before the PO status: a later cancel of the PO still returns the first result", async () => {
         const key = randomUUID();
-        await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR);
+        await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key }, system, ACTOR);
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
-        await expect(recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR)).resolves.toBeDefined();
+        await expect(recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key }, system, ACTOR)).resolves.toBeDefined();
     });
 });
 
@@ -444,7 +444,7 @@ describe("the stored terms always equal the allocation of the active payments", 
 
 describe("recordPurchaseOrderPayment — payment date and recorded_payment (Amendment 1)", () => {
     const recordOn = async (paidOn: Date) => recordPurchaseOrderPayment(po.slug, {
-        amount: "100", paid_on: paidOn, expected_version: await currentVersion(), idempotency_key: randomUUID(),
+        amount: "100", paid_on: paidOn, term_slug: await openTermSlug(po.id), expected_version: await currentVersion(), idempotency_key: randomUUID(),
     }, system, ACTOR);
 
     test("AC1b: a payment dated before the Jakarta day the PO was created is 422 at paid_on and nothing is stored; the creation day itself is accepted", async () => {
@@ -487,7 +487,7 @@ describe("recordPurchaseOrderPayment — payment date and recorded_payment (Amen
 
     test("a replay returns the same recorded_payment and writes nothing", async () => {
         const key = randomUUID();
-        const body = { amount: "2000", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key };
+        const body = { amount: "2000", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key };
         const first = await recordPurchaseOrderPayment(po.slug, body, system, ACTOR);
         const replay = await recordPurchaseOrderPayment(po.slug, body, system, ACTOR);
         expect(replay.replayed).toBe(true);
@@ -497,7 +497,7 @@ describe("recordPurchaseOrderPayment — payment date and recorded_payment (Amen
 
     test("S11: the first term is stored on the payment row, and a replay after the payment was cancelled returns the first answer", async () => {
         const key = randomUUID();
-        const body = { amount: "2000", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key };
+        const body = { amount: "2000", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: key };
         const first = await recordPurchaseOrderPayment(po.slug, body, system, ACTOR);
         const stored = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });
         expect(stored.first_term_slug).toBe(po.terms[0]!.slug);

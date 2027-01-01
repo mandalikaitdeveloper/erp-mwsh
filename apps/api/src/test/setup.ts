@@ -91,6 +91,8 @@ export async function resetDatabase(): Promise<void> {
   // Payment reminders restrict their PO, and a reminder notification restricts its reminder: after the notifications, before the PO (T18, L144).
   await prisma.purchaseOrderPaymentReminder.deleteMany();
   // Ledger payments restrict their PO and their legacy term (L144).
+  // A term that a payment created restricts that payment (po-payment-term BR6, L290).
+  await prisma.purchaseOrderPaymentTerm.updateMany({ data: { created_by_payment_id: null } });
   await prisma.purchaseOrderPayment.deleteMany();
   // Recommendation approval: unit events and allocations restrict their APPROVER sign-off row,
   // and an APPROVER row restricts its MAKER row (L144). Events, allocations, APPROVER rows, then MAKER rows.

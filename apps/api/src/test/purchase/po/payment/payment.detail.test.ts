@@ -6,7 +6,7 @@ import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { detail, list } from "../../../../modules/application/purchase/po/po.service.js";
 import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import {
-    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, paymentFixtureSystem as system, payTermFixture, seedPaymentPo, todayFixture,
+    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, openTermSlug, paymentFixtureSystem as system, payTermFixture, seedPaymentPo, todayFixture,
     type PaymentPoFixture,
 } from "./payment.fixture.js";
 
@@ -19,7 +19,7 @@ afterAll(async () => { await cleanupPaymentFixtures(PREFIX); });
 const day = (offset: number): Date => new Date(todayFixture().getTime() + offset * 86_400_000);
 const record = async (amount: string, paidOn: Date, note?: string) => {
     const version = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
-    return (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: paidOn, ...(note === undefined ? {} : { note }), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR)).data;
+    return (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: paidOn, ...(note === undefined ? {} : { note }), term_slug: await openTermSlug(po.id), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR)).data;
 };
 
 describe("PO detail — payment ledger fields", () => {
@@ -110,7 +110,7 @@ describe("PO detail — non-IDR PO", () => {
         const usd = await seedPaymentPo(`${PREFIX}-usd`, { amounts: [100, 50.5], rate: "16000" });
         try {
             const version = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: usd.id }, select: { version: true } })).version;
-            await recordPurchaseOrderPayment(usd.slug, { amount: "120", paid_on: todayFixture(), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR);
+            await recordPurchaseOrderPayment(usd.slug, { amount: "120", paid_on: todayFixture(), term_slug: usd.terms[0]!.slug, expected_version: version, idempotency_key: randomUUID() }, system, ACTOR);
             const data = await detail(usd.slug, system);
             // 120 USD: term 1 (100) closes, term 2 holds 20 of 50.5. IDR = round2(amount × 16.000).
             expect(data.payment_terms?.map((term) => [term.amount, term.amount_idr, term.planned_amount_idr, term.paid_amount, term.paid_amount_idr])).toEqual([

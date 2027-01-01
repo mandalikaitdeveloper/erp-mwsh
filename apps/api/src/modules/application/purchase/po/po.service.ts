@@ -353,7 +353,7 @@ export async function resolveDetail(
                 include: { corrections: { orderBy: { created_at: "asc" as const } } },
             },
             charges: { orderBy: { sort_order: "asc" as const }, include: { category: { select: { slug: true, name: true } } } },
-            payment_terms: { orderBy: { sort_order: "asc" as const } },
+            payment_terms: { orderBy: { sort_order: "asc" as const }, include: { created_by_payment: { select: { slug: true } } } },
             // The ledger rides with the PO in one query: the pinned term of a LEGACY row is a relation, not a lookup per row (D09).
             payments: { orderBy: [{ paid_on: "desc" as const }, { created_at: "desc" as const }], include: { legacy_term: { select: { sort_order: true } } } },
         },

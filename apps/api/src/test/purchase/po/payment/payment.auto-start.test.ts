@@ -5,7 +5,7 @@ import { legacyRm } from "../../../fixtures/legacy-rows.js";
 import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { startProductionOnFirstPayment } from "../../../../modules/application/purchase/internal/tracking-auto-start.shared.js";
 import {
-    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, dayOf, paymentFixtureSystem as system, seedPaymentPo, type PaymentPoFixture,
+    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, dayOf, openTermSlug, paymentFixtureSystem as system, seedPaymentPo, type PaymentPoFixture,
 } from "./payment.fixture.js";
 import { poItemFixture } from "../po-item.fixture.js";
 
@@ -89,7 +89,7 @@ const seedHistory = async (itemId: string, days: number): Promise<void> => {
 const currentVersion = async (): Promise<number> => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
 const pay = async (amount = "100", extra: { paid_on?: string; key?: string } = {}) =>
     recordPurchaseOrderPayment(po.slug, {
-        amount, paid_on: dayOf(extra.paid_on ?? PAID_ON), expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
+        amount, paid_on: dayOf(extra.paid_on ?? PAID_ON), term_slug: await openTermSlug(po.id), expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
     }, system, ACTOR);
 const productions = () => prisma.purchaseTrackingProduction.findMany({ where: { po_id: po.id }, include: { po_item: { select: { item_id: true } } } });
 const productionOf = async (itemId: string) => (await productions()).find((row) => row.po_item.item_id === itemId);
@@ -315,7 +315,7 @@ describe("first payment starts production (BR15, BR16)", () => {
         await pay("100", { key });
         const firstRows = await autoStarts();
 
-        const replay = await recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: dayOf(PAID_ON), expected_version: 1, idempotency_key: key }, system, ACTOR);
+        const replay = await recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: dayOf(PAID_ON), term_slug: po.terms[0]!.slug, expected_version: 1, idempotency_key: key }, system, ACTOR);
 
         expect(replay.replayed).toBe(true);
         expect(await autoStarts()).toHaveLength(firstRows.length);
@@ -390,7 +390,7 @@ describe("first payment starts production (BR15, BR16)", () => {
 
 describe("auto-start races (D12, D14, S11)", () => {
     const pays = (key: string, version: number, amount = "100") =>
-        recordPurchaseOrderPayment(po.slug, { amount, paid_on: dayOf(PAID_ON), expected_version: version, idempotency_key: key }, system, ACTOR);
+        recordPurchaseOrderPayment(po.slug, { amount, paid_on: dayOf(PAID_ON), term_slug: po.terms[0]!.slug, expected_version: version, idempotency_key: key }, system, ACTOR);
 
     test("two identical first-payment requests in parallel: one payment, one start per eligible item, one set of AUTO_START rows", async () => {
         await addItem(RM_B);
