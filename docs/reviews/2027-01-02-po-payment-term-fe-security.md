@@ -7,6 +7,7 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: delta 51addbe4d..eac973bd9 (one display condition, one space); no security effect
+Re-review: delta dd69f7553..2a41056b9 (term limit disables `Pindah`, resets it to `KEEP`, shows the 422 as React text); no new input, route, or permission; the server stays the authority for the limit; no security effect
 Status: PASS
 
 ## Entry points reviewed: 2 writes, 1 read (no route, service, or hook file changed)
