@@ -61,7 +61,7 @@ type PurchaseOrderInfiniteDocumentListProps = {
 };
 
 /**
- * The document list with its two side panels. The panels sit beside the rows, not in them: a reload, an empty list, or a failed
+ * The document list with its two dialogs. The panels sit beside the rows, not in them: a reload, an empty list, or a failed
  * read replaces the rows and keeps an open panel with its input.
  */
 export function PurchaseOrderInfiniteDocumentList(props: PurchaseOrderInfiniteDocumentListProps) {

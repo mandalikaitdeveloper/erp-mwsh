@@ -11,7 +11,7 @@ import { PoBlockerStrip, scrollToApproval, type PoBlockerMode } from "./po-block
 
 type PoDraftRequirementsProps = {
     po: ResponsePurchaseOrderDTO; canEdit: boolean; canSubmit: boolean;
-    /** Opens the side panel "Ubah Supplier" of a cause that asks for another supplier. Without it the action stays text. */
+    /** Opens the dialog "Ubah Supplier" of a cause that asks for another supplier. Without it the action stays text. */
     onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 };
 

@@ -3,7 +3,7 @@ import { MergePanel } from "../merge/components/merge-panel";
 import { MovePanel } from "../supplier-change/components/move-panel";
 import type { MergeOptions } from "../merge/use.merge";
 
-/** The side panel that a control opens, and the draft or drafts it acts on. */
+/** The dialog that a control opens, and the draft or drafts it acts on. */
 export type PurchaseOrderPanelTarget =
     | { kind: "move"; slug: string; /** The lines that start checked; without it, every line (U5). */ lines?: readonly string[] }
     | { kind: "merge"; /** The first slug is the main draft (BR14). */ slugs: readonly string[] };
@@ -17,7 +17,7 @@ interface PurchaseOrderActionPanelsProps extends Pick<MergeOptions, "refreshQuer
     onMerged?: (response: ResponseMergeDTO) => void;
 }
 
-/** The side panels "Ubah Supplier" and "Gabung Draft" of one screen (BR3). One is open at a time. */
+/** The dialogs "Ubah Supplier" and "Gabung Draft" of one screen (BR3). One is open at a time. */
 export function PurchaseOrderActionPanels({ request, onClose, onMerged, refreshQueryKeys, onRefreshResult }: PurchaseOrderActionPanelsProps) {
     if (request === null) return null;
     const shared = { opener: request.opener, onClose, refreshQueryKeys, onRefreshResult };

@@ -12,7 +12,7 @@ The base screens are PU2 ([draft-flexibility ui.md](../draft-flexibility/ui.md))
 | ID | Decision | Choice | Alternatives | Rule or source |
 |---|---|---|---|---|
 | U1 | Task | Purchase staff regroup open drafts before submit, a few times per day per buyer | – | README Purpose |
-| U2 | Container of both forms | A side panel (`Sheet`, right, `sm:max-w-3xl`, full width on a phone), as the sheet "Ubah PO" | The PU2 pages | user 2026-12-31. Deviation from DS-F04, see Known deviations |
+| U2 | Container of both forms | A centered dialog (`Dialog`, `sm:max-w-4xl`, at most 90% of the screen high; the whole screen on a phone). The header and the footer stay visible, and the body scrolls. "Panel" in this file means this dialog | The PU2 pages; a side panel (until 2027-01-01) | user 2027-01-01. Deviation from DS-F04, see Known deviations |
 | U3 | Row actions | One `DropdownMenu` with the tooltip "Pilih aksi" on a `DRAFT` row that the user may write. Every other row keeps the direct detail arrow | Three buttons per row | DS-G04, BR1, BR2 |
 | U4 | Panel state | React state of the screen that opens the panel. The URL does not change, so the list keeps its search and tab (AC3) | A URL param | BR3 |
 | U5 | Start values | From a menu: every line checked with its full quantity, no supplier. From an item row: only that line, or no line when it left the draft | No line checked | PU2 page behavior; ASSUMPTION-3 |
@@ -29,8 +29,10 @@ The base screens are PU2 ([draft-flexibility ui.md](../draft-flexibility/ui.md))
 
 ### Known deviations
 
-DS-F04: both panels hold line items. The user chose the panel (2026-12-31). The plan adds one row to `docs/DESIGN.md` → Known
-Deviations, as for the sheet "Ubah PO".
+DS-F04: both forms hold line items, and a `Dialog` is not for forms. The user chose a container over the current screen (2026-12-31)
+and a centered dialog (2027-01-01). `docs/DESIGN.md` → Known Deviations has one row for both.
+
+DS-O05: both dialogs ask "Buang perubahan?" before a close, because they hold line items.
 
 ## Screen flow
 
@@ -110,7 +112,7 @@ existing history text "Draft dipisah".
 
 ### Panel "Ubah Supplier"
 
-Floorplan: side panel form.
+Floorplan: dialog form (U2).
 
 ```wireframe
 Ubah Supplier @primary | DPO-001 · HELICONIA · IDR @muted | Tutup
@@ -150,7 +152,7 @@ or `lines.<n>.quantity`. A change of the lines or the supplier sets the destinat
 
 ### Panel "Gabung Draft"
 
-Floorplan: side panel form. The parts and the texts are the PU2 page "Gabung Draft"
+Floorplan: dialog form (U2). The parts and the texts are the PU2 page "Gabung Draft"
 ([PU2 ui.md](../draft-flexibility/ui.md#gabung-draft-purchasepomergedraftsslugmainslug)). These points change:
 
 ```wireframe

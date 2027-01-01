@@ -9,7 +9,7 @@ Depends on: [Draft PO flexibility (PU2)](../draft-flexibility/README.md), implem
 ## Purpose
 
 Purchase staff regroup Draft POs before submit. Today a supplier change and a split are two pages with two forms.
-This change combines them in one side panel, "Ubah Supplier". It also opens "Ubah Supplier" and "Gabung Draft" from the PO table.
+This change combines them in one dialog, "Ubah Supplier". It also opens "Ubah Supplier" and "Gabung Draft" from the PO table.
 
 ## Problem and impact
 
@@ -48,8 +48,8 @@ Service paths are under `apps/api/src/modules/application/purchase/po/`. Web pat
 
 ## Challenge (weak points of the request)
 
-1. A side panel with line items deviates from DS-F04. The user chose the panel (2026-12-31). The design records the deviation, as for "Ubah PO".
-2. The merge form has comparison tables. A side panel is narrower than the page. The user chose the panel (2026-12-31).
+1. A side panel with line items deviates from DS-F04. The user chose the panel (2026-12-31). The design records the deviation, as for "Ubah PO". Since 2027-01-01 the container is a dialog (user); DS-F04 also keeps forms out of a dialog, so the deviation stays.
+2. The merge form has comparison tables. A side panel is narrower than the page. The user chose the panel (2026-12-31). The dialog of 2027-01-01 is wider (896 px).
 3. One destination per save replaces the split into 10 parts. Three drafts need two saves. The user accepted this (2026-12-31).
 4. A divided quantity can fall under the MOQ. → BR9.
 
@@ -77,7 +77,7 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | The row menu "Pilih aksi" of a `DRAFT` PO holds "Detail", "Ubah Supplier", and "Gabung Draft", in this order. | user 2026-12-31 | UI | implemented |
 | BR2 | A row menu shows only the actions the user can run on that PO. When only "Detail" remains, the row keeps the direct detail link. | DS-G04; S05 | UI | implemented |
-| BR3 | "Ubah Supplier" and "Gabung Draft" open a side panel over the current screen, from the table and from the PO detail. | user 2026-12-31 | UI | implemented |
+| BR3 | "Ubah Supplier" and "Gabung Draft" open a centered dialog over the current screen, from the table and from the PO detail. | user 2026-12-31 (over the screen); user 2027-01-01 (dialog, was a side panel) | UI | implemented |
 | BR4 | One save of "Ubah Supplier" moves one or more lines to one destination draft. Each line has a move quantity above 0 and at most its ordered quantity. The rest stays in the origin draft. | user 2026-12-31 | service + UI | implemented |
 | BR5 | The supplier of the moved lines is the current supplier or another supplier that PU2 BR3 allows. | user 2026-12-31 | service + UI | implemented |
 | BR6 | The destination is a new draft or an existing compatible draft of the chosen supplier (PU2 BR2, BR7, BR22). This also holds for the current supplier. | user 2026-12-31 | service + UI | implemented |
@@ -163,6 +163,10 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR15.
 - ASSUMPTION-2: after a save, the panel closes and the user stays on the same screen. A toast names the destination draft, and the data reloads.
 - ASSUMPTION-3: the button on an item row of the PO detail stays. It opens the panel with that item selected.
 - ASSUMPTION-4: an old address of a removed page opens the PO detail or the PO list, not an error page.
+
+### Session 2027-01-01
+
+- Q: Which container do both forms use? → A: a centered popup form, not the panel from the right (user). Applied: BR3. In these docs, "panel" means this dialog.
 
 ## SOP decisions
 

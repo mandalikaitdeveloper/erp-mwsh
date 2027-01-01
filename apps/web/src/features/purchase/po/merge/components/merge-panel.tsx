@@ -232,7 +232,7 @@ function MergePanelBody({ po, initialSlugs, onClose, onMerged, refreshQueryKeys,
 }
 
 /**
- * The side panel "Gabung Draft" (draft-move-panel ui.md, BR14): the PU2 merge in a panel. Mount it to open it. The confirm dialog
+ * The dialog "Gabung Draft" (draft-move-panel ui.md, BR14): the PU2 merge in a panel. Mount it to open it. The confirm dialog
  * opens over it (U15). After a save it closes, and the screen under it stays (U12).
  */
 export function MergePanel({ slugs, opener, onClose, onMerged, refreshQueryKeys, onRefreshResult }: MergePanelProps) {
