@@ -119,10 +119,10 @@ Notes:
 - Team mode: team
 - Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
 - QA report: `docs/qa/2027-01-01-po-eta-lead-time.md` (black box AC1–AC19, white box BR1–BR10)
-- Contract SHA: PENDING
-- Fork SHA (track worktrees start here): PENDING
+- Contract SHA: `7c5b75070`
+- Fork SHA (track worktrees start here): the contract-lock ledger commit after `7c5b75070`
 - Base commit: `d284b821c` (origin/staging)
-- Environment per track: PENDING (be: two new databases and two free `REDIS_DB` indexes, not 8 or 9, which po-date-lock uses; fe: Vitest only)
+- Environment per track: be = worktree `../ERP-FLAMBOYAN-po-eta-lead-time-be`, dev DB `flamboyan_pel_be` (REDIS_DB 12), test DB `flamboyan_pel_be_test` (REDIS_DB 10), scoped serial test runs, no server; fe = worktree `../ERP-FLAMBOYAN-po-eta-lead-time-fe`, Vitest only, no database. Indexes 6 to 9 are used by other worktrees (checked 2027-01-02)
 
 ## Discovery
 
@@ -138,3 +138,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | self-review ARC | – | claude:opus | 84fa79e15 | plan checklist; task table 20 rows × 9 columns; `path:line` of N1–N5 read in the code (`po.schema.ts:535`, `:1000-1015`, `tracking-auto-start.shared.ts:10-11`, `:46-59`, `po-detail-items.tsx:88`, `po-lines-table.tsx:139`, `po-print.ts:61`, `:180`, `:268-275`); test globs of `test:logic` and `test:ui` checked (L120) | 0 | every field in `api.md` has a consumer in `ui.md`; BR1–BR10 and AC1–AC19 map to T4, T7, T8, T11, T12 Verifications; no path in two tracks |
 | review DESIGN+PLAN r1 | – | codex:gpt-6-luna high | f3e5e7f94 | two parallel read-only slices (design, plan) | 0 | A: REVISE, F1 medium (module status differs between README and ui/api/flow) accepted, fixed in the next commit (no lesson: wording drift); B: APPROVED, 0 findings. Records `/tmp/po-eta-lead-time/review/dp-r1-{A,B}.last` |
 | review DESIGN+PLAN r2 | – | codex:gpt-6-luna high | 71da8a0a0 | delta slice (f3e5e7f94..71da8a0a0) | 0 | APPROVED, 0 findings; F1 fixed. Record `/tmp/po-eta-lead-time/review/dp-r2-A.last` |
+| start bundle | – | user | 0899fb977 → 97e67c4cc | design + plan approved, mode 1 | – | user 2027-01-01 "Setuju, mode 1 Full"; base unchanged (`d284b821c`) |
+| build T4 | T4 | claude:opus | 97e67c4cc → 7c5b75070 | `bun test src/purchase/po/po.arrival-segments.schema.test.ts` RED (export missing) then GREEN 7 pass; `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | shared gate 3650 pass after R005 fix (type renamed to `PurchaseOrderArrivalSegmentSourceDTO`); parity 0 error; first typecheck exit 137 without the 8 GB heap (L067, no new lesson), rerun 3/3 green |
+| hand-off ARC → BE, FE | T6 | claude:opus | 7c5b75070 | contract SHA recorded | 0 | fork = this commit; track worktrees `-be`, `-fe` |
