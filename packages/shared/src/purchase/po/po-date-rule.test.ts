@@ -3,7 +3,9 @@ import { currentPeriodMonth } from "../../lib/period-month.js";
 import {
   PurchaseOrderNumberSchema,
   addToPoDefaultDate,
+  businessDayOf,
   isPurchaseOrderDateAllowed,
+  purchaseOrderDateRuleOf,
   resolvePurchaseOrderDateRule,
 } from "./po-date-rule.js";
 
@@ -106,6 +108,32 @@ describe("addToPoDefaultDate (BR4)", () => {
 
   test("uses the business day, not the UTC day, for the current month", () => {
     expect(iso(addToPoDefaultDate("2026-11", new Date("2026-11-24T20:00:00Z")))).toBe("2026-11-25");
+  });
+});
+
+describe("businessDayOf (po-date-lock BR1)", () => {
+  test("gives the Asia/Jakarta day at 10:00 WIB (AC1)", () => {
+    expect(iso(businessDayOf(new Date("2027-01-05T03:00:00Z")))).toBe("2027-01-05");
+  });
+
+  test("gives the Asia/Jakarta day, not the UTC day, at 02:30 WIB (AC3)", () => {
+    expect(iso(businessDayOf(new Date("2027-01-04T19:30:00Z")))).toBe("2027-01-05");
+  });
+
+  test("returns UTC midnight, the DATE column form", () => {
+    expect(businessDayOf(new Date("2027-01-04T19:30:00Z")).toISOString()).toBe("2027-01-05T00:00:00.000Z");
+  });
+});
+
+describe("purchaseOrderDateRuleOf (po-date-lock BR4, BR5)", () => {
+  test("is always UP_TO_MONTH of the current business month", () => {
+    expect(purchaseOrderDateRuleOf("2027-01")).toEqual({ kind: "UP_TO_MONTH", month: 1, year: 2027 });
+  });
+
+  test("allows a date in an earlier month and rejects a later month (AC8, AC9)", () => {
+    const rule = purchaseOrderDateRuleOf("2027-01");
+    expect(isPurchaseOrderDateAllowed(rule, new Date("2026-12-20T00:00:00Z"))).toBe(true);
+    expect(isPurchaseOrderDateAllowed(rule, new Date("2027-02-03T00:00:00Z"))).toBe(false);
   });
 });
 
