@@ -1378,3 +1378,55 @@ describe("purchase PO list scopes and search (T9)", () => {
         expect((await app.request(listPath("&scope=everything"), { headers: auth(allReadToken) })).status).toBe(400);
     });
 });
+
+describe("po-date-lock: the server owns the PO date (BR1, BR2, AB1)", () => {
+    const CREATED_AT = new Date("2027-01-05T03:00:00.000Z");
+    const writeToken = () => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: ACTOR });
+    const body = (poDate: string, extra: { idempotency_key: string } | { expected_version: number }) => JSON.stringify({
+        supplier_slug: SUP_SLUG,
+        po_date: poDate,
+        ...extra,
+        items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+    });
+    const storedDay = async (slug: string): Promise<string> =>
+        (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { po_date: true } })).po_date.toISOString().slice(0, 10);
+    const createDraftAt = async (poDate: string) => {
+        setSystemTime(CREATED_AT);
+        const response = await app.request("/api/app/purchase/po", {
+            method: "POST", headers: json(await writeToken()), body: body(poDate, { idempotency_key: crypto.randomUUID() }),
+        });
+        expect(response.status).toBe(201);
+        return PurchaseOrderEnvelopeSchema.parse(await response.json()).data;
+    };
+    const save = async (slug: string, poDate: string, version: number) =>
+        app.request(`/api/app/purchase/po/${slug}`, { method: "PUT", headers: json(await writeToken()), body: body(poDate, { expected_version: version }) });
+
+    test("AC4: a create with po_date 2026-12-20 stores the creation day", async () => {
+        const draft = await createDraftAt("2026-12-20");
+
+        expect(await storedDay(draft.slug)).toBe("2027-01-05");
+    });
+
+    test("AC5: a save with po_date 2027-01-02 keeps the stored PO date", async () => {
+        const draft = await createDraftAt("2027-01-05");
+        setSystemTime(new Date("2027-01-08T03:00:00.000Z"));
+
+        const response = await save(draft.slug, "2027-01-02", draft.version);
+
+        expect(response.status).toBe(200);
+        expect(await storedDay(draft.slug)).toBe("2027-01-05");
+    });
+
+    test("AC13: a save of a draft from before the release keeps its stored PO date", async () => {
+        const draft = await createDraftAt("2027-01-05");
+        await prisma.purchaseOrder.update({
+            where: { slug: draft.slug },
+            data: { po_date: new Date("2026-12-31T00:00:00.000Z"), created_at: new Date("2027-01-03T03:00:00.000Z") },
+        });
+
+        const response = await save(draft.slug, "2027-01-02", draft.version);
+
+        expect(response.status).toBe(200);
+        expect(await storedDay(draft.slug)).toBe("2026-12-31");
+    });
+});

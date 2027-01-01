@@ -1,15 +1,14 @@
 import { Prisma, type RecommendationSignOffScope, type RmPlanningGroup } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { ItemType } from "@prisma/client";
-import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import { businessDayOf } from "@erp/shared/purchase/po/po-date-rule";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { chunk } from "../../../../../lib/utils/chunk.js";
 import { changeRowUnitIdentityOf } from "../../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import { stageMessages } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { unitKeyOf } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
-import { workOrderMonthKey, type LockedWorkOrderRow } from "../../internal/purchase-order.shared.js";
+import type { LockedWorkOrderRow } from "../../internal/purchase-order.shared.js";
 import type { DraftCoreBody, DraftPoRequest } from "../po.service.js";
 import type { RateSnapshot } from "./recommendation-approval.classify.shared.js";
 import type { DraftPoSlot, PlanLine } from "./recommendation-approval.plan.shared.js";
@@ -180,15 +179,6 @@ export const snapshotRateOf = (
     currency: string,
 ): Prisma.Decimal | null => ({ USD: snapshot.usd_sell, CNY: snapshot.cny_sell, EUR: snapshot.eur_sell, JPY: snapshot.jpy_sell } as Record<string, Prisma.Decimal | null>)[currency] ?? null;
 
-/**
- * The PO date of a Draft PO (flow.md → Draft PO fields, A6): the default date of the WO month when every WO of the draft has
- * one month, otherwise the business today.
- */
-export const draftPoDateOf = (lines: readonly PlanLine[], now: Date = new Date()): Date => {
-    const months = [...new Set(lines.map((line) => workOrderMonthKey(line.month, line.year)))];
-    return addToPoDefaultDate(months.length === 1 ? (months[0] as string) : currentPeriodMonth(now), now);
-};
-
 /** What the draft core needs about the locked rows of one request, read once. */
 export type DraftPoBuildContext = {
     suppliers: ReadonlyMap<number, DraftPoRequest["supplier"]>;
@@ -203,7 +193,7 @@ export type DraftPoBuildContext = {
  * one allocation per line, and the rate snapshot of the WO approval for a non-IDR draft. A slot whose supplier row or price
  * row is not in the locked set cannot happen here (the supplier check of the approve skipped such a unit), so it throws.
  */
-export const draftPoRequestsOf = (slots: readonly DraftPoSlot[], context: DraftPoBuildContext, slugs: readonly string[], now: Date = new Date()): DraftPoRequest[] =>
+export const draftPoRequestsOf = (slots: readonly DraftPoSlot[], context: DraftPoBuildContext, slugs: readonly string[], now: Date): DraftPoRequest[] =>
     slots.map((slot, index): DraftPoRequest => {
         const supplier = context.suppliers.get(slot.supplierId);
         const prices = context.priceRowsBySupplier.get(slot.supplierId);
@@ -211,7 +201,7 @@ export const draftPoRequestsOf = (slots: readonly DraftPoSlot[], context: DraftP
         const foreign = slot.currency !== "IDR";
         const body: DraftCoreBody = {
             supplier_slug: supplier.slug,
-            po_date: draftPoDateOf(slot.lines, now),
+            po_date: businessDayOf(now),
             currency: slot.currency as DraftCoreBody["currency"],
             ...(foreign ? { exchange_rate: (context.rateOf(slot.currency) as Prisma.Decimal).toNumber(), exchange_rate_date: context.rateDate } : {}),
             items: slot.lines.map((line) => {
