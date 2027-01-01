@@ -2,11 +2,11 @@
 
 Plan: `docs/plans/2027-01-02-po-payment-term.md`. Self-review by the builder (FE). It never closes the CODE gate.
 
-Scope: apps/web/src/features/purchase/po, range d284b821c..9a3adc6e4
+Scope: apps/web/src/features/purchase/po, range d284b821c..eac973bd9
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: first pass; no security fix was necessary
+Re-review: delta 51addbe4d..eac973bd9 (one display condition, one space); no security effect
 Status: PASS
 
 ## Entry points reviewed: 2 writes, 1 read (no route, service, or hook file changed)
@@ -61,12 +61,10 @@ new fields to the request hash, and requires `new_term_due_date` when it creates
 
 ## Notes (not security findings)
 
-- N1: a created term has `planned_amount` 0. The terms card therefore also shows `Rencana Rp0` and the chip `Disesuaikan` on it
-  (`po-payment-term-row.tsx`, `adjusted`). `ui.md` names only the caption. Proposed fix, if SA agrees: set `adjusted` to false
-  when `created_by_payment_slug` is not null, and add one test.
-- N2: a server 422 on `new_term_due_date` maps to a field that shows only when the browser also needs a new term. The two use the
-  same allocation and `expected_version`, so a difference is not expected. Proposed fix, if wanted: show the message in the alert
-  line when the field is hidden.
+- N1: fixed in eac973bd9. SA accepted it on 2027-01-02 (`ui.md` Terms card row, commit 6bd423f14): a created term shows no
+  `Disesuaikan` chip. `Rencana Rp0` stays. The same commit restores the space after `Jatuh tempo`, which 9a3adc6e4 removed.
+- N2: rejected, no change (2027-01-02). The browser and the server use the same allocation and `expected_version`; a concurrent
+  change answers 409 stale first.
 - Visual check of the terms card and both dialogs: pending, it runs in the QA live run (T19).
 
 ## Checked, no issue
