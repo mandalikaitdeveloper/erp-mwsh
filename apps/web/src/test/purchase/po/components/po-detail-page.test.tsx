@@ -546,3 +546,37 @@ test("a failed background read with the cancel dialog open shows the load failur
     await waitFor(() => expect(within(dialog).queryByText("Gagal memuat PO.")).toBeNull());
     expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
 });
+
+// po-date-lock BR6 (AC11, AC12): `Tanggal Dibuat` is the Asia/Jakarta date and time of `created_at`, right after `Tanggal PO`.
+const documentFacts = async () => {
+    const group = await screen.findByRole("group", { name: "Dokumen" });
+    return [...group.querySelectorAll("dt")].map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+};
+
+test("shows Tanggal Dibuat with the Asia/Jakarta time right after Tanggal PO (AC11)", async () => {
+    detail.mockResolvedValue({ ...po, status: "DRAFT", po_date: new Date("2027-01-05T00:00:00.000Z"), created_at: new Date("2027-01-05T03:15:00.000Z") });
+    renderPage();
+
+    const facts = await documentFacts();
+    expect(facts.slice(0, 3).map(([label]) => label)).toEqual(["Supplier", "Tanggal PO", "Tanggal Dibuat"]);
+    expect(facts[1]?.[1]).toBe("5 Jan 2027");
+    expect(facts[2]?.[1]).toBe("5 Jan 2027, 10.15");
+});
+
+test("shows the PO date and the creation date apart on an ORDERED PO (AC12)", async () => {
+    detail.mockResolvedValue({ ...po, po_date: new Date("2026-12-20T00:00:00.000Z"), created_at: new Date("2026-12-28T02:00:00.000Z") });
+    renderPage();
+
+    const facts = Object.fromEntries(await documentFacts());
+    expect(facts["Tanggal PO"]).toBe("20 Des 2026");
+    expect(facts["Tanggal Dibuat"]).toBe("28 Des 2026, 09.00");
+});
+
+// The phone layout hides both date facts behind "lainnya" (ui.md); the class carries that rule.
+test("Tanggal Dibuat follows the Tanggal PO visibility", async () => {
+    renderPage();
+
+    await documentFacts();
+    const fact = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!;
+    expect(fact("Tanggal Dibuat").className).toBe(fact("Tanggal PO").className);
+});

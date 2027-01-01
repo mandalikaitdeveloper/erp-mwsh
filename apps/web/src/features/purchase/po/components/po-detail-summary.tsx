@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { cn, CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS, PURCHASE_ORDER_SOURCE_LABELS } from "../po.labels";
-import { poDetailDate } from "../po-detail-date";
+import { poCreatedAt, poDetailDate } from "../po-detail-date";
 import { poProcessDeadline, poProcessDeadlineText } from "../po-process-deadline";
 import { PoProcessDeadlineValue } from "./po-process-deadline";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
@@ -26,6 +26,7 @@ export function PurchaseOrderDetailSummary({ po, more, draftPreview }: { po: Res
                         <span className="block text-xs font-normal text-muted-foreground xl:ml-2 xl:inline">{po.supplier.code}</span>
                     </Fact>
                     <Fact label="Tanggal PO" className={more ? undefined : "hidden md:block"}>{poDetailDate(draftPreview?.date ?? po.po_date)}</Fact>
+                    <Fact label="Tanggal Dibuat" className={more ? undefined : "hidden md:block"}>{poCreatedAt(po.created_at)}</Fact>
                     {deadline && (
                         // A deadline that is near or past stays visible on mobile without the toggle.
                         <Fact label={poProcessDeadlineText(deadline).label} className={more || deadline.tone !== "normal" ? undefined : "hidden md:block"}>
