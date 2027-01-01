@@ -1,9 +1,9 @@
 # Payment per term
 
-Status: designed (plan pending)
+Status: planned ([plan](../../../plans/2027-01-02-po-payment-term.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/components/payment/`
 Base path: `/api/app/purchase/po/:slug/payments`
-Plans: pending
+Plans: [2027-01-02-po-payment-term](../../../plans/2027-01-02-po-payment-term.md)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 
 ## Purpose

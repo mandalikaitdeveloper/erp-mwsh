@@ -1,6 +1,6 @@
 # Payment per term — flow
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2027-01-02-po-payment-term.md))
 The allocation stays one pure function in `@erp/shared` (`payment/payment-allocation.ts`). The service writes its result; the
 dialog shows it as the preview (termin-tracking `flow.md#allocation`). This file lists only the changes.
 
@@ -106,12 +106,18 @@ The existing cancel, plus one step inside `reallocatePurchaseOrderTerms` (BR8):
 
 The history keeps the cancel (existing change row `PAYMENT_CANCELLED`).
 
-## `Ubah PO` interaction
+## `Ubah PO` and split A/B interaction
 
-`Ubah PO` re-bases the plan: the current amounts become the planned amounts (`amend.service.ts:801-804`). The same statement
-sets `created_by_payment_id = NULL`. A created term then is a planned term of the amended plan. A later cancel of its creating
-payment keeps it, like any planned term. The term lock of `Ubah PO` (paid terms keep amount, due date, and position) is
-unchanged.
+Two writers re-base the plan: the new amounts become the planned amounts.
+
+| Writer | Re-base statement | Change |
+|---|---|---|
+| `Ubah PO` | `amend.service.ts:801-804` | The same statement sets `created_by_payment_id = NULL` |
+| PO Revision split A/B (PO A) | `split-ab.apply.shared.ts:257-265` | The same statement sets `created_by_payment_id = NULL` |
+
+After a re-base, a created term is a planned term of the new plan. A later cancel of its creating payment keeps it, like any
+planned term. The term lock of `Ubah PO` (paid terms keep amount, due date, and position) is unchanged. Both writers call
+`reallocatePurchaseOrderTerms` after the re-base, so no created term at 0 is left.
 
 ## Concurrency and idempotency
 

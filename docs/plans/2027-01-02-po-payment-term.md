@@ -1,0 +1,155 @@
+# Plan: Payment per term
+
+Date: 2027-01-02 · Branch: `feature/po-payment-term` (flow §2.0) · Tier: Standard
+Modules: [purchase/po-payment-term](../modules/purchase/po-payment-term/README.md)
+
+## Change brief
+
+- `Catat Pembayaran` names its target: the earliest open term (`Untuk: Termin <n> · sisa <money>`). The request sends the
+  target; another term answers 422 `Lunasi Termin <n> dulu` ([README BR1, BR2](../modules/purchase/po-payment-term/README.md#business-rules)).
+- An amount below the target remainder asks `Tetap di termin ini` (default) or `Pindah ke termin berikutnya` (BR5). `Pindah`
+  on the last open term creates a new term with the remainder and a required due date (BR6). The preview shows the result (BR9).
+- The payment row stores its choice; a created term links to its payment. A replay after a cancel gives the same terms, and
+  the cancel of the creating payment removes the created term (BR7, BR8). Old payments keep their result (BR10).
+- Design: [ui.md](../modules/purchase/po-payment-term/ui.md), [api.md](../modules/purchase/po-payment-term/api.md),
+  [data.md](../modules/purchase/po-payment-term/data.md), [flow.md](../modules/purchase/po-payment-term/flow.md).
+- Schema change: yes. `PurchaseOrderPayment` and `PurchaseOrderPaymentTerm` (`apps/api/prisma/schema.prisma:2558-2630`) get one
+  nullable column each, one enum, one FK, one CHECK. Data-preserving; no backfill.
+- Non-goals: an edit of a recorded payment, the term plan of the approval and `Ubah PO`, the PO remaining guard (BR3), the
+  production start at the first payment (termin-tracking BR15), the payment reminder rules.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. One holder holds every position (team mode).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan.99 | T1–T3 | Ready stop passed; SA hand-off note in the README `## Ready` | ARC (mikaeladityan.99) |
+| ARC | mikaeladityan.99 | T4–T7, T17–T18 | Start bundle approved, `self-review ARC` row, contract SHA (T5). Records: module docs `implemented`, PRD row `qa` (T17) | BE, FE (mikaeladityan.99); after T18: QA |
+| BE | mikaeladityan.99 | T8–T11 | `be` tasks in the ledger, affected tests and API type check green, security evidence, track merged into the branch | ARC (records) |
+| FE | mikaeladityan.99 | T12–T16 | `fe` tasks in the ledger, affected tests and web type check green, security evidence, track merged into the branch | ARC (records) |
+| QA | mikaeladityan.99 | T19–T22 | CODE branch review `APPROVED`, QA report PASS, live QA on the branch, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/po-payment-term/README.md`, `docs/modules/purchase/po-payment-term/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`692f47c9b`); design commit `85de4542a` | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready`; next ARC. SA stops | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_po_payment_term_choice/migration.sql`, `packages/shared/src/enums.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.payment-term-choice.schema.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D11, D13, H01, H06 | See N1. Migration in two phases (`orchestrator` O4; `migrate diff` when `migrate dev` refuses, L085); the CHECK by hand. New schema cases fail first: the request refuses a missing `term_slug` and an unknown `remainder_choice`; parses `MOVE` with `new_term_due_date`; the term and payment response parse with and without the new fields. `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy` and `migrate status`; `bunx prisma generate`; `bun run --cwd apps/api test:migration`; `cd packages/shared && bun test src/purchase/po/po.payment-term-choice.schema.test.ts`; `bun run --cwd packages/shared gate`; `bun run check:parity --strict`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` exits non-zero only in the callers that N8 lists; T4 records the real list from this draft-lock typecheck in the hand-off (L566) | T3 |
+| T5 | contract | ARC | shared contract | `packages/shared/src/purchase/po/payment/payment-allocation.ts`, `packages/shared/src/purchase/po/payment/payment-allocation.test.ts` | `backend-testing` | R013, T11 | See N2. New cases fail first, one per AC3–AC6, AC8, AC10, AC11, AC14 on the pure function: KEEP underpay stays open; MOVE to the next open term; MOVE to the created term; MOVE with the pending payment reports `new_term`; MOVE without a created term and not pending keeps the money; spill underpay stays open; `null` keeps the old rule; a created term with no opener reports 0; IDR total kept. Existing cases stay green unchanged. `cd packages/shared && bun test src/purchase/po/payment/`; `bun run --cwd packages/shared gate`; typecheck as T4 | T4 |
+| T6 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `references/plan-checks.md` greps, every field in `api.md` has a consumer in `ui.md` | T3 |
+| T7 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA (T5 commit) in `Execution Context`; next BE and FE. ARC stops until T11 and T16 | T5, T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `apps/api/src/modules/application/purchase/po/revision/split-ab.apply.shared.ts`, `apps/api/src/test/setup.ts`, `apps/api/src/test/purchase/po/payment/payment.fixture.ts`, `apps/api/src/test/purchase/payment/payment.fixture.ts`, `apps/api/src/test/purchase/po/payment/payment.term-choice.reallocate.test.ts`, the api callers of N8 |  `backend-database`, `backend-endpoint`, `backend-testing` | D09, D11, D13, D14, T11 | See N3. New cases fail first against the test database: AC10 (cancel removes the created term, Termin 2 open at Rp 10.000.000), AC11 (KEEP replay after a cancel), AC14 (a PO with `null`-choice payments keeps every term value after a reallocate), a cancel with a document on the created term answers 400 `PAYMENT_TERM_HAS_DOCUMENTS` and stores nothing, `Ubah PO` and split A/B clear `created_by_payment_id`, the detail shows `created_by_payment_slug` and `remainder_choice`. `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/payment/ src/test/purchase/po/amend/ src/test/purchase/po/revision/`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/payment-term/payment-term.service.ts`, `apps/api/src/test/purchase/po/payment/payment.term-choice.record.test.ts`, `apps/api/src/test/purchase/po/payment/` (existing callers of the record request) | `backend-endpoint`, `backend-testing` | D13, D14, S11, T11 | See N4. New cases fail first: AC2 (target Termin 2 while Termin 1 open → 422 `Lunasi Termin 1 dulu`, nothing stored), a closed and an unknown `term_slug` → 422, AC3, AC4, AC5, AC6 (Termin 3 Rp 3.000.000 due 2027-03-01, `created_by_payment_id` set), AC7 (no due date → 422 on `new_term_due_date`), a due date before `paid_on` → 422, AC8, AC9, an exact payment stores `KEEP`, a replay with the same key creates no second term, a different `remainder_choice` under the same key → 409 `IDEMPOTENCY_CONFLICT`, a held PO lock test: a record waits for a cancel and then answers 409 stale (L381). 401 and 403 cases stay. `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/po/po.routes.test.ts`; api typecheck as T8; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | S05, S11, D13, D14 | Affected tests and api typecheck green; security evidence file `docs/reviews/2027-01-02-po-payment-term-be-security.md`; ledger row `self-review BE` | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/po-payment-term-be` merged into the branch with `git merge --no-ff` (O7); next ARC for records. BE stops | T10 |
+| T12 | fe | FE | form, api-client | `apps/web/src/features/purchase/po/payment-form.schema.ts`, `apps/web/src/features/purchase/po/payment-preview.ts`, `apps/web/src/test/purchase/po/payment-preview.test.ts`, `apps/web/src/test/purchase/po/payment-form.schema.test.ts`, the web callers of N8 | `frontend-forms`, `frontend-api-client`, `frontend-testing` | FF02, FA01 | See N5. New cases fail first: the target helper returns Termin 1 and its remainder (AC1); `needsRemainderChoice` is true only for 0 < amount < remainder; the preview with KEEP reads `Dibayar Sebagian, sisa Rp 6.000.000` (AC12); with MOVE reads `menjadi Rp 16.000.000` (AC13); MOVE on the last term adds `Termin 3 (baru)` with the due date or `jatuh tempo belum diisi` (AC6); `toPaymentRequest` sends `term_slug`, the choice (`KEEP` when not asked), and the due date only when needed. `bun run --cwd apps/web test:logic src/test/purchase/po`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | T7 |
+| T13 | fe | FE | ui | `apps/web/src/features/purchase/po/components/payment/record-payment-dialog.tsx`, `apps/web/src/features/purchase/po/components/payment/payment-remainder-choice.tsx`, `apps/web/src/test/purchase/po/components/record-payment-dialog.test.tsx` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | DS-N01, DS-M, F001 | See N6. New UI cases fail first: AC1 (the line `Untuk: Termin 1 · sisa Rp 10.000.000`, no term picker), AC12 (radio shows with `Tetap di termin ini` checked at Rp 4.000.000; hidden at Rp 10.000.000 and Rp 12.000.000, AC8), AC13, AC7 (`Pindah` on the last term shows `Jatuh Tempo Termin Baru`; submit without it shows the field error and sends nothing), a 422 `Lunasi Termin 1 dulu` shows in the alert line (AC2). `bun run --cwd apps/web test:ui src/test/purchase/po`; web typecheck as T12 | T12 |
+| T14 | fe | FE | ui | `apps/web/src/features/purchase/po/components/term-documents/po-payment-term-row.tsx`, `apps/web/src/features/purchase/po/components/payment/cancel-payment-dialog.tsx`, `apps/web/src/test/purchase/po/components/po-payment-terms-card.test.tsx`, `apps/web/src/test/purchase/po/components/cancel-payment-dialog.test.tsx` | `frontend-ui`, `frontend-testing` | F001 | New UI cases fail first: the caption `Termin tambahan dari sisa pembayaran` shows only with `created_by_payment_slug`; the cancel dialog adds `Termin 3 (tambahan) ikut dihapus.` only for the creating payment (AC10). `bun run --cwd apps/web test:ui src/test/purchase/po`; web typecheck as T12; visual: PO detail terms card and both dialogs (T19) | T13 |
+| T15 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web typecheck green; security evidence file `docs/reviews/2027-01-02-po-payment-term-fe-security.md`; each `ui.md` `Elements` row, `States` row, and permission matrix line checked against the component (L230); ledger row `self-review FE` | T14 |
+| T16 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/po-payment-term-fe` merged into the branch with `git merge --no-ff` (O7); next ARC. FE stops | T15 |
+| T17 | docs | ARC | docs | `docs/modules/purchase/po-payment-term/`, `docs/modules/purchase/termin-tracking/README.md` (BR6 and BR7 note), `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Status `implemented` in the module docs; PRD row `qa` with `Next: QA`; termin-tracking BR6 and BR7 name po-payment-term BR5 and BR6 for new payments; the Postman `Catat Pembayaran` body shows the three new fields (text edit, no re-serialize); `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T11, T16 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T17 |
+| T19 | qa | QA | black box | `docs/qa/2027-01-02-po-payment-term.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC14 with negative and boundary cases; live QA in the Orca browser by a Haiku subagent at 1440 px and 368 px on a PO with two open terms of Rp 10.000.000 in the QA database; every row PASS | T18 |
+| T20 | qa | QA | white box | `docs/qa/2027-01-02-po-payment-term.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR10 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status; QA final review round `APPROVED` | T19, T20 |
+| T22 | qa | QA | hand-off | `docs/qa/2027-01-02-po-payment-term.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (push + draft PR + CI), end stop to the user | T21 |
+
+Notes:
+- N1 (T4): `schema.prisma:2558-2580` (`PurchaseOrderPaymentTerm`) gets `created_by_payment_id String? @unique` and the relation
+  to `PurchaseOrderPayment` with `onDelete: Restrict`; `:2600-2630` (`PurchaseOrderPayment`) gets
+  `remainder_choice PurchaseOrderPaymentRemainderChoice?` and the back relation. The enum goes near `:180`. The CHECK
+  `purchase_order_payments_remainder_choice_check` is added by hand (`data.md` → Changes). `enums.ts:257-258` gets
+  `PURCHASE_ORDER_PAYMENT_REMAINDER_CHOICE` and `PurchaseOrderPaymentRemainderChoiceEnumSchema` with its DTO (R005). The request
+  (`po.schema.ts:457-463`) adds `term_slug: z.string().trim().min(1).max(255)`, `remainder_choice` optional, and
+  `new_term_due_date: zDate.optional()`. The payment response (`:480-495`) adds `remainder_choice` nullable optional; the term
+  response (`:571-578`) adds `created_by_payment_slug: z.string().nullable().optional()`. Both response fields are optional
+  (L212). No path under `apps/api/src/` (L338).
+- N2 (T5): `payment-allocation.ts:96-170` follows `flow.md` → Allocation. `AllocationInput` adds the option
+  `pending_payment_key?: string`. The existing step that moves a remainder (`:140-156`) becomes one helper used for the next
+  open term and for the created term. Callers today: `purchase-order.shared.ts:72`, `payment-term.service.ts:95-96`,
+  `payment-preview.ts:36-37` (and their tests `payment-allocation.test.ts`, `payment.service.test.ts`,
+  `split-ab.apply.test.ts`). The new inputs are optional, so each caller compiles unchanged until T8, T9, and T12.
+- N3 (T8): `reallocatePurchaseOrderTerms` (`purchase-order.shared.ts:65-102`) passes `created_by_payment_key` and
+  `remainder_choice`. Before its single UPDATE (`:90-97`) it collects the created terms with allocated amount 0, refuses
+  with 400 `PAYMENT_TERM_HAS_DOCUMENTS` when one has an active document (message of `amend.service.ts:777-789`), and deletes
+  them. The re-base statements (`amend.service.ts:801-804`, `split-ab.apply.shared.ts:257-265`) also set
+  `created_by_payment_id = NULL`. The detail payload (`purchase-order.mapper.shared.ts:153-160`, `:365-380`) selects the
+  creating payment slug and the choice, and maps them. The test cleanups (`setup.ts:94`, `po/payment/payment.fixture.ts:91`,
+  `purchase/payment/payment.fixture.ts:165`) clear `created_by_payment_id` before they delete payments (L290). The other
+  payment deletes (`po.routes.test.ts`, `po-discount.fixture.ts`, `po.service.test.ts`, `term-document.fixture.ts`,
+  `po.supplier-payable.test.ts`, `po-item.fixture.ts`, `revision.read.test.ts`, `amend.service.test.ts`,
+  `split-ab.apply.test.ts`) delete only rows of their own suppliers, which never have a created term; T8 reruns them.
+  T8 first fixes the api type errors of N8, so its api typecheck is green.
+- N4 (T9): `recordPurchaseOrderPayment` (`payment-term.service.ts:105-196`) follows `flow.md` → Record a payment, steps 2–6.
+  The request hash (`:122`) adds the three fields after the `KEEP` default. `firstTouchedTermSlug` (`:81-100`) passes the new
+  inputs. The target check runs after the amount guard (`:141-145`) and before the insert (`:146`). Every existing test that
+  posts a payment adds `term_slug` (the first open term).
+- N5 (T12): `createPaymentFormSchema` (`payment-form.schema.ts:33-44`) extends the request with the form values;
+  `toPaymentRequest` (`:48-53`) takes the target slug. `runAllocation` (`payment-preview.ts:14-41`) passes
+  `created_by_payment_key` (term `created_by_payment_slug`), each payment `remainder_choice`, the new choice, and
+  `pending_payment_key: "~new"`. `buildPaymentPreview` (`:52-71`) adds the `new_term` row.
+- N6 (T13): `record-payment-dialog.tsx` is 215 lines. The radio group, its helper lines, and the due date field go into a new
+  `payment-remainder-choice.tsx` so the dialog stays under 400 lines. The target line goes under the `DialogHeader`
+  (`:172-180`). The due date picker disables days before `Tanggal Bayar`. Colors from `src/styles.css` tokens only.
+- N8 (lock callers): `term_slug` is required, so the draft-lock typecheck fails where a typed body or a converter builds the
+  record request (L121, L568). Grep hits: api `apps/api/src/test/purchase/po/payment/` (service, race, notification, auto-start,
+  detail, routes), `apps/api/src/test/purchase/payment/payment.routes.test.ts`, `apps/api/src/test/purchase/po/po.routes.test.ts`,
+  `apps/api/src/test/purchase/po/term-document/term-document.service.test.ts`, `apps/api/src/test/purchase/po/amend/amend.service.test.ts`;
+  web `payment-form.schema.ts:48-53` (`toPaymentRequest` return type), `apps/web/src/test/purchase/po/payment-form.schema.test.ts`,
+  `po.service.test.ts`, `use.po.test.tsx`, `components/po-detail-payment-banner.test.tsx`, `components/record-payment-dialog.test.tsx`.
+  T8 fixes the api hits and T12 the web hits first, each as the first step of its track. A plain JSON body compiles and
+  answers 400 only after T9; T9 adds `term_slug` to those bodies. The migration test
+  `apps/api/src/test/migration/po-payment-ledger.migration.test.ts` names existing constraints only; T4 reruns it (L148).
+- N7 (merge order): `feature/po-date-created-day` and `feature/po-eta-lead-time` also change `po.schema.ts` and `po.service.ts`.
+  The branch that merges into `staging` later merges `staging` first and resolves the adjacent lines (`branch-finish` §2, L151).
+  The migration timestamp must sort after every migration on `staging` at that time (L138).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC holder (orchestrator session) | `feature/po-payment-term` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/enums.ts`, `packages/shared/src/purchase/po/` (T4, T5) | `apps/web/`, `apps/api/src/` |
+| be | BE holder (Sonnet executor) | `feature/po-payment-term-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/test/` (the files of T8, T9) | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE holder (Sonnet executor) | `feature/po-payment-term-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/` | `apps/api/`, `packages/` |
+| docs | ARC holder (orchestrator session) | `feature/po-payment-term`, after the tracks merge | `docs/modules/`, `docs/prd/README.md`, Postman collection, the plan ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (orchestrator session, Haiku for live QA) | `feature/po-payment-term`, after the records commit | `docs/qa/2027-01-02-po-payment-term.md`, its review records in `docs/reviews/`, the plan ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: PENDING
+- Transport: `orca` (this session has an Orca terminal; same as po-date-lock)
+- Orchestrator: this session (claude:opus)
+- Doc author: this session (claude:opus)
+- Doc reviewer: codex:gpt-6-luna, effort high (`CODEX_HOME=~/.codex`, read-only)
+- Main executor (contract): this session (claude:opus)
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (user 2027-01-02: roster "Sama")
+- Per-position fields: `SA executor = claude:opus (this session); Contract executor = claude:opus (this session); be run shape = one Sonnet worker per large task (T8, then T9), worktree; fe run shape = one Sonnet worker, worktree; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
+- Code reviewer: codex:gpt-6-luna, effort high
+- Review cap: 5
+- Finish: push + draft PR + CI check
+- GitHub tracking: no
+- Team mode: team
+- Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
+- QA report: `docs/qa/2027-01-02-po-payment-term.md` (black box AC1–AC14, white box BR1–BR10)
+- Contract SHA: PENDING
+- Fork SHA: PENDING
+- Base commit: `d284b821c` (origin/staging)
+- Environment per track: PENDING (O3: contract and be databases, `REDIS_DB` indexes checked against every `.env`)
+
+## Discovery
+
+The module README holds the discovery: [README](../modules/purchase/po-payment-term/README.md).
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | 692f47c9b → 85de4542a | SA part A checklist (`feature-design` step 6) | 0 | README `## Ready` hand-off note: every answer in the docs, A1 and A2 as ASSUMPTION rows, AC1–AC14 testable, `ui.md` has the Screen design decisions table |
+| self-review ARC | – | claude:opus | 85de4542a → this commit | plan checklist; `references/plan-checks.md` greps (required field callers L121 L568, payment deletes L290, constraint-name lists L148, `_count` L501: none); task table 22 rows × 9 columns; `path:line` of N1–N8 read in the code; test globs of `test:logic` and `test:ui` checked (L120) | 0 | every field in `api.md` has a consumer in `ui.md`; BR1–BR10 and AC1–AC14 map to T4, T5, T8, T9, T12–T14 Verifications; no path in two tracks; split A/B re-base found by caller grep and added to `flow.md` |

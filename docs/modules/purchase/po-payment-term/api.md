@@ -1,6 +1,6 @@
 # Payment per term — API
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2027-01-02-po-payment-term.md))
 Delta on two existing endpoints and on the PO detail read. No new endpoint, no new permission key.
 
 | Method | Path | Permission | Change | Rule |

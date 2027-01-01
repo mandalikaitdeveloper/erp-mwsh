@@ -1,6 +1,6 @@
 # Payment per term — UI
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2027-01-02-po-payment-term.md))
 Delta on the existing PO detail: the `Catat Pembayaran` dialog, the terms card, and the `Batalkan Pembayaran` dialog. No new
 route, no new screen, no new list.
 
