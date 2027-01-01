@@ -1,6 +1,6 @@
 # PO arrival estimate by lead time segments
 
-Status: planned ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
+Status: implemented ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Plans: [2027-01-01-po-eta-lead-time](../../../plans/2027-01-01-po-eta-lead-time.md)
@@ -77,7 +77,7 @@ estimate.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Reader of the PO | See the master lead time and the segment days of each item line | existing PO `read` key of the PO category | PO category | idea |
+| Reader of the PO | See the master lead time and the segment days of each item line | existing PO `read` key of the PO category | PO category | implemented |
 | Purchase with tracking write | Enter production days and shipping transit days on PO Tracking | existing tracking keys (termin-tracking) | PO category | implemented (unchanged) |
 
 No new permission key.
@@ -91,15 +91,15 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | The item line keeps the master lead time (`item_suppliers.lead_time` of the PO supplier) and its `Estimasi Tiba` = PO date + master lead time as the global estimate. | user 2027-01-01 ("Itu tetap ada jadi itu estimasi global"; Q "Dua-duanya") | service | implemented (unchanged) |
-| BR2 | Below the global estimate, the PO detail shows four segments in days: `Approval`, `Menunggu Pembayaran`, `Produksi`, `Pengiriman`, the total, and `Estimasi Tiba Rinci` (D4). Each segment names its source: `Aktual`, `Input Purchase`, `Histori`, `Batas Ordered`, `Jatuh Tempo`, `Tanpa termin`, or empty. | user 2027-01-01 ("tampilkan berapa hari"; Q "Tahap sendiri") | service + UI | idea |
-| BR3 | D1 = the Asia/Jakarta day of `ordered_at` (`Aktual`), at least D0. Before `ORDERED`: D0 + 7 (`Batas Ordered`). | user 2027-01-01 ("Batas Ordered H+7"); `po-process-deadline.ts:6`; imported rows have `ordered_at` before `created_at` | service | idea |
-| BR4 | D2 = the actual start of the production row of the item (`Aktual`; the first payment date, termin-tracking BR15). Before it: the later of the due date of the first payment term (lowest `sort_order`) and D1 (`Jatuh Tempo`). A PO without terms: D1. | user 2027-01-01 ("produksi langsung jalan ketika ada payment") | service | idea |
-| BR5 | D3 = the actual finish of the production row (`Aktual`). Else D2 + `production_days` of the row (`Input Purchase`; also the value of the automatic start). Else D2 + the history of the PO supplier × item: `ROUND(AVG(actual finish − actual start))` over all finished rows, as termin-tracking BR16 (`Histori`). Else empty with the note "Menunggu estimasi produksi dari Purchase". | user 2027-01-01 (history, Q "Semua data"); termin-tracking BR16–BR18 | service | idea |
-| BR6 | D4 = the ATA (`arrived_on`) of the shipment of the item (`Aktual`). Else its ETA (`eta_date` = ship date + transit days, `Input Purchase`). Else D3 + the history of the PO supplier: `ROUND(AVG(arrived_on − shipped_on))` over all arrived shipments of the supplier (`Histori`). Else empty with the note "Menunggu estimasi pengiriman dari Purchase". | user 2027-01-01 ("gunakan hasil ATA"; Q "Per supplier"; Q "Semua data") | service | idea |
-| BR7 | When D3 or D4 is empty, the total and `Estimasi Tiba Rinci` are empty. The global estimate of BR1 stays. Exception: an item with an ATA shows `Estimasi Tiba Rinci` = ATA and total = ATA − D0, also when D3 is empty; Produksi and Pengiriman then stay empty. | user 2027-01-01 ("kalau tidak ada yaudah kosongi kasih keterangan") | service + UI | idea |
-| BR8 | An item in two or more shipments uses the latest date over its shipments, each with its ATA, else its ETA. A shipment without an ETA adds no date. | ASSUMPTION A1 | service | idea |
-| BR9 | On the PO print, the small detail text under each item name shows the global date, `LT <n> hari`, and `Rinci <date>` when `Estimasi Tiba Rinci` exists, joined by ` · ` (today it shows the global date only, `po-print.ts:180`). The header field `Estimated Arrival Date` keeps the global date. The print shows no segment. | user 2027-01-01 (Q "Ringkas: hari + tanggal"; the print goes to the supplier) | UI (print) | idea |
-| BR10 | A segment that comes out below 0 from stored dates shows 0; the total stays D4 − D0. | ASSUMPTION A3 | service | idea |
+| BR2 | Below the global estimate, the PO detail shows four segments in days: `Approval`, `Menunggu Pembayaran`, `Produksi`, `Pengiriman`, the total, and `Estimasi Tiba Rinci` (D4). Each segment names its source: `Aktual`, `Input Purchase`, `Histori`, `Batas Ordered`, `Jatuh Tempo`, `Tanpa termin`, or empty. | user 2027-01-01 ("tampilkan berapa hari"; Q "Tahap sendiri") | service + UI | implemented |
+| BR3 | D1 = the Asia/Jakarta day of `ordered_at` (`Aktual`), at least D0. Before `ORDERED`: D0 + 7 (`Batas Ordered`). | user 2027-01-01 ("Batas Ordered H+7"); `po-process-deadline.ts:6`; imported rows have `ordered_at` before `created_at` | service | implemented |
+| BR4 | D2 = the actual start of the production row of the item (`Aktual`; the first payment date, termin-tracking BR15). Before it: the later of the due date of the first payment term (lowest `sort_order`) and D1 (`Jatuh Tempo`). A PO without terms: D1. | user 2027-01-01 ("produksi langsung jalan ketika ada payment") | service | implemented |
+| BR5 | D3 = the actual finish of the production row (`Aktual`). Else D2 + `production_days` of the row (`Input Purchase`; also the value of the automatic start). Else D2 + the history of the PO supplier × item: `ROUND(AVG(actual finish − actual start))` over all finished rows, as termin-tracking BR16 (`Histori`). Else empty with the note "Menunggu estimasi produksi dari Purchase". | user 2027-01-01 (history, Q "Semua data"); termin-tracking BR16–BR18 | service | implemented |
+| BR6 | D4 = the ATA (`arrived_on`) of the shipment of the item (`Aktual`). Else its ETA (`eta_date` = ship date + transit days, `Input Purchase`). Else D3 + the history of the PO supplier: `ROUND(AVG(arrived_on − shipped_on))` over all arrived shipments of the supplier (`Histori`). Else empty with the note "Menunggu estimasi pengiriman dari Purchase". | user 2027-01-01 ("gunakan hasil ATA"; Q "Per supplier"; Q "Semua data") | service | implemented |
+| BR7 | When D3 or D4 is empty, the total and `Estimasi Tiba Rinci` are empty. The global estimate of BR1 stays. Exception: an item with an ATA shows `Estimasi Tiba Rinci` = ATA and total = ATA − D0, also when D3 is empty; Produksi and Pengiriman then stay empty. | user 2027-01-01 ("kalau tidak ada yaudah kosongi kasih keterangan") | service + UI | implemented |
+| BR8 | An item in two or more shipments uses the latest date over its shipments, each with its ATA, else its ETA. A shipment without an ETA adds no date. | ASSUMPTION A1 | service | implemented |
+| BR9 | On the PO print, the small detail text under each item name shows the global date, `LT <n> hari`, and `Rinci <date>` when `Estimasi Tiba Rinci` exists, joined by ` · ` (today it shows the global date only, `po-print.ts:180`). The header field `Estimated Arrival Date` keeps the global date. The print shows no segment. | user 2027-01-01 (Q "Ringkas: hari + tanggal"; the print goes to the supplier) | UI (print) | implemented |
+| BR10 | A segment that comes out below 0 from stored dates shows 0; the total stays D4 − D0. | ASSUMPTION A3 | service | implemented |
 
 ## Acceptance criteria
 
@@ -132,8 +132,8 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR10.
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Cross-category read | An actor without the read key of the PO category requests the detail | 403 or 404 as today; no segment data leaks | S05 | existing route tests | implemented |
-| AB2 | History of another supplier | The history of supplier A changes the estimate of a PO of supplier B | The history query filters on the PO supplier (and the item for production) | BR5, BR6 | service test (AC8, AC12) | idea |
-| AB3 | Slow detail | A PO with many items runs one history query per item | One grouped query per source for all items of the PO (D09) | C10 | service test (query count) | idea |
+| AB2 | History of another supplier | The history of supplier A changes the estimate of a PO of supplier B | The history query filters on the PO supplier (and the item for production) | BR5, BR6 | service test (AC8, AC12) | implemented |
+| AB3 | Slow detail | A PO with many items runs one history query per item | One grouped query per source for all items of the PO (D09) | C10 | service test (query count) | implemented |
 
 ## Coverage
 

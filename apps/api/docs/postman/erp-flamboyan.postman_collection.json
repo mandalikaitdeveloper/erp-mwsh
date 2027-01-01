@@ -23637,7 +23637,7 @@
                     "{{purchase_po_slug}}"
                   ]
                 },
-                "description": "Returns viewer_can_decide (boolean, detail only): true when the caller may approve or request a correction now (PENDING_APPROVAL, approve key of the PO category, not the creator or the submitter; receipt flow BR11). Recommendation approval: adds has_recommendation_lines and one optional PO-level map recommendation_lines, keyed by the line slug: priority and source_units[] (unit label, WO ids). The line schema is strict, so the fields do not sit on the line. Additive."
+                "description": "Returns viewer_can_decide (boolean, detail only): true when the caller may approve or request a correction now (PENDING_APPROVAL, approve key of the PO category, not the creator or the submitter; receipt flow BR11). Recommendation approval: adds has_recommendation_lines and one optional PO-level map recommendation_lines, keyed by the line slug: priority and source_units[] (unit label, WO ids). The line schema is strict, so the fields do not sit on the line. Additive. po-eta-lead-time (detail only, additive): each item line adds lead_time_days (the master lead time of the PO supplier, or null) and arrival_segments: { approval {days, source ACTUAL|ORDER_DEADLINE}, payment_wait {days, source ACTUAL|TERM_DUE|NO_TERM}, production and shipping {days, source ACTUAL|PURCHASE_INPUT|HISTORY, or both null}, total_days, estimated_arrival_date }."
               },
               "response": []
             },

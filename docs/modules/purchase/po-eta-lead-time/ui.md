@@ -1,6 +1,6 @@
 # PO arrival estimate by lead time segments — UI
 
-Status: planned ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
+Status: implemented ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
 Delta on the existing PO detail and PO print. No new route, no new screen, no new list.
 
 ## Screen design decisions
@@ -37,7 +37,7 @@ shipping estimates on PO Tracking (existing screens, no change).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Cetak (existing) | planned (delta) |
+| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Cetak (existing) | implemented (delta) |
 
 `<category>` is `local`, `import`, or `fragrance`, the category of the PO supplier.
 
