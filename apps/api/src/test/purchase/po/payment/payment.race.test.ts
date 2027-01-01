@@ -49,7 +49,7 @@ async function withHeldLock<T>(contenders: () => Array<Promise<T>>, waiters: num
     return settled;
 }
 
-const record = async (amount: string, version: number) => (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), term_slug: await openTermSlug(po.id), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR)).data;
+const record = async (amount: string, version: number, remainder_choice?: "KEEP" | "MOVE") => (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), term_slug: await openTermSlug(po.id), expected_version: version, idempotency_key: randomUUID(), remainder_choice }, system, ACTOR)).data;
 
 describe("payment races (AB3, AB5)", () => {
     test("AB3: two payments of 2.000 on a payable of 3.000 — one succeeds, one is refused, the total never exceeds the payable", async () => {
@@ -103,7 +103,7 @@ describe("payment races (AB3, AB5)", () => {
         const first = await record("1000", po.version);
         const firstSlug = (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
         const cancelled = await cancelPurchaseOrderPayment(po.slug, firstSlug, { note: "Salah", expected_version: first.version, idempotency_key: randomUUID() }, system, ACTOR);
-        await record("500", cancelled.data.version);
+        await record("500", cancelled.data.version, "MOVE");
         expect((await readTerms(po.id)).map((row) => [row.amount, row.paid, row.status])).toEqual([["500.00", "500.00", "PAID"], ["1500.00", "0.00", "UNPAID"], ["1000.00", "0.00", "UNPAID"]]);
     });
 

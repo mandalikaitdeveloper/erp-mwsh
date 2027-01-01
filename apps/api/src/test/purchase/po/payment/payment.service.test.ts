@@ -17,10 +17,10 @@ beforeEach(async () => { po = await seedPaymentPo(PREFIX); });
 afterAll(async () => { await cleanupPaymentFixtures(PREFIX); });
 
 const currentVersion = async (): Promise<number> => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
-const pay = async (amount: string, extra: { paid_on?: Date; note?: string; key?: string; actor?: RequestUser; email?: string } = {}) =>
+const pay = async (amount: string, extra: { paid_on?: Date; note?: string; key?: string; actor?: RequestUser; email?: string; remainder_choice?: "KEEP" | "MOVE" } = {}) =>
     (await recordPurchaseOrderPayment(po.slug, {
         amount, paid_on: extra.paid_on ?? todayFixture(), ...(extra.note === undefined ? {} : { note: extra.note }),
-        term_slug: await openTermSlug(po.id), expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
+        remainder_choice: extra.remainder_choice, term_slug: await openTermSlug(po.id), expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
     }, extra.actor ?? system, extra.email ?? ACTOR)).data;
 const poRow = () => prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id } });
 const view = (rows: Awaited<ReturnType<typeof readTerms>>) => rows.map((row) => [row.amount, row.paid, row.status]);
@@ -37,13 +37,13 @@ describe("recordPurchaseOrderPayment — allocation", () => {
         expect(payment.request_hash).toMatch(/^[0-9a-f]{64}$/);
     });
 
-    test("AC2: 1.500 closes term 1, closes term 2 at 500, and term 3 becomes 1.500", async () => {
+    test("AC2: 1.500 closes term 1 and stays on term 2, which stays open (po-payment-term BR4)", async () => {
         await pay("1500");
-        expect(view(await readTerms(po.id))).toEqual([["1000.00", "1000.00", "PAID"], ["500.00", "500.00", "PAID"], ["1500.00", "0.00", "UNPAID"]]);
+        expect(view(await readTerms(po.id))).toEqual([["1000.00", "1000.00", "PAID"], ["1000.00", "500.00", "UNPAID"], ["1000.00", "0.00", "UNPAID"]]);
     });
 
-    test("AC3: 600 closes term 1 at 600, term 2 becomes 1.400 with its old due date, term 3 stays 1.000", async () => {
-        await pay("600");
+    test("AC3: 600 with MOVE closes term 1 at 600, term 2 becomes 1.400 with its old due date, term 3 stays 1.000", async () => {
+        await pay("600", { remainder_choice: "MOVE" });
         expect(view(await readTerms(po.id))).toEqual([["600.00", "600.00", "PAID"], ["1400.00", "0.00", "UNPAID"], ["1000.00", "0.00", "UNPAID"]]);
         const second = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: po.terms[1]!.id } });
         expect(second.due_date.getTime()).toBe(po.terms[1]!.due_date.getTime());
@@ -74,14 +74,14 @@ describe("recordPurchaseOrderPayment — allocation", () => {
     });
 
     test("percent_of_total follows the current amounts and stays positive", async () => {
-        await pay("600");
+        await pay("600", { remainder_choice: "MOVE" });
         const rows = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
         expect(rows.map((row) => row.percent_of_total.toFixed(2))).toEqual(["20.00", "46.67", "33.33"]);
     });
 
     test("AC14: a USD PO at 15.555,55 keeps the IDR total; term 1 closes at 60,00 (933.333,00) and term 2 becomes 140,00 (2.177.777,00)", async () => {
         po = await seedPaymentPo(PREFIX, { amounts: [100, 100], rate: "15555.55" });
-        await pay("60");
+        await pay("60", { remainder_choice: "MOVE" });
         const rows = await readTerms(po.id);
         expect(rows).toEqual([
             { amount: "60.00", paid: "60.00", status: "PAID", idr: "933333.00", paid_idr: "933333.00" },
@@ -94,14 +94,14 @@ describe("recordPurchaseOrderPayment — allocation", () => {
     test("the term IDR total of the PO does not change when a remainder moves", async () => {
         po = await seedPaymentPo(PREFIX, { amounts: [100, 100, 100], rate: "15555.55" });
         const before = (await readTerms(po.id)).reduce((sum, row) => sum + Number(row.idr), 0);
-        await pay("33.33");
+        await pay("33.33", { remainder_choice: "MOVE" });
         const after = (await readTerms(po.id)).reduce((sum, row) => sum + Number(row.idr), 0);
         expect(after).toBeCloseTo(before, 2);
     });
 
     test("legacy pin: a PAID term behind an UNPAID term stays paid after a new payment", async () => {
         await payTermFixture(po.slug, po.terms[1]!.slug, ACTOR);
-        await pay("500");
+        await pay("500", { remainder_choice: "MOVE" });
         // Term 1 closes at 500 and moves 500 to the next OPEN term (term 3); term 2 stays paid at 1.000.
         expect(view(await readTerms(po.id))).toEqual([["500.00", "500.00", "PAID"], ["1000.00", "1000.00", "PAID"], ["1500.00", "0.00", "UNPAID"]]);
         expect((await poRow()).payment_status).toBe("PARTIALLY_PAID");
@@ -233,12 +233,12 @@ describe("cancelPurchaseOrderPayment", () => {
         (await cancelPurchaseOrderPayment(extra.slug ?? po.slug, paymentSlug, { note, expected_version: extra.version ?? await currentVersion(), idempotency_key: randomUUID() }, system, ACTOR)).data;
     const slugOf = async (amount: string) => (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id, amount } })).slug;
 
-    test("AC8: cancelling 600 reallocates 1.400 — term 1 paid 1.000, term 2 closes at 400, term 3 becomes 1.600; the row stays with its note", async () => {
-        await pay("600");
+    test("AC8: cancelling 600 replays 1.400 — term 1 paid 1.000, term 2 stays open with 400; the row stays with its note", async () => {
+        await pay("600", { remainder_choice: "MOVE" });
         await pay("1400");
         expect(view(await readTerms(po.id))).toEqual([["600.00", "600.00", "PAID"], ["1400.00", "1400.00", "PAID"], ["1000.00", "0.00", "UNPAID"]]);
         const detail = await cancel(await slugOf("600"), "Dobel input");
-        expect(view(await readTerms(po.id))).toEqual([["1000.00", "1000.00", "PAID"], ["400.00", "400.00", "PAID"], ["1600.00", "0.00", "UNPAID"]]);
+        expect(view(await readTerms(po.id))).toEqual([["1000.00", "1000.00", "PAID"], ["1000.00", "400.00", "UNPAID"], ["1000.00", "0.00", "UNPAID"]]);
         expect(detail.payment_status).toBe("PARTIALLY_PAID");
         const row = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id, amount: "600" } });
         expect(row).toMatchObject({ status: "CANCELLED", cancel_note: "Dobel input", cancelled_by: ACTOR });
@@ -304,7 +304,7 @@ describe("cancelPurchaseOrderPayment", () => {
     });
 
     test.each(["DRAFT", "PENDING_APPROVAL", "CANCELLED"] as const)("a %s PO refuses a cancel with 422 and changes nothing", async (status) => {
-        await pay("600");
+        await pay("600", { remainder_choice: "MOVE" });
         const slug = await slugOf("600");
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status } });
         const before = await poRow();
@@ -352,7 +352,7 @@ describe("amend interaction (BR13, AC15)", () => {
         amendPurchaseOrder(po.slug, { idempotency_key: randomUUID(), ...body } as Parameters<typeof amendPurchaseOrder>[1], system, ACTOR);
 
     test("AC15: a term closed at 600 refuses an amount change with PAID_PAYMENT_TERM_AMOUNT_LOCKED", async () => {
-        await pay("600");
+        await pay("600", { remainder_choice: "MOVE" });
         await expect(amend({
             expected_version: await currentVersion(), reason: "Ubah",
             payment_terms: [
@@ -393,7 +393,7 @@ describe("amend interaction (BR13, AC15)", () => {
     });
 
     test("amend re-bases the plan: a later cancel recomputes from the amended plan", async () => {
-        await pay("600");
+        await pay("600", { remainder_choice: "MOVE" });
         // Terms are now 600 / 1.400 / 1.000. The amend moves 200 from term 3 to term 2: planned becomes 600 / 1.600 / 800.
         const result = await amend({
             expected_version: await currentVersion(), reason: "Geser 200",
@@ -411,7 +411,7 @@ describe("amend interaction (BR13, AC15)", () => {
     });
 
     test("the PO payment status after an amend follows amounts", async () => {
-        await pay("600");
+        await pay("600", { remainder_choice: "MOVE" });
         const result = await amend({
             expected_version: await currentVersion(), reason: "Geser",
             payment_terms: [
@@ -426,7 +426,7 @@ describe("amend interaction (BR13, AC15)", () => {
 
 describe("the stored terms always equal the allocation of the active payments", () => {
     test("after a mix of payments, a cancel, and a replay", async () => {
-        await pay("700");
+        await pay("700", { remainder_choice: "MOVE" });
         await pay("1300");
         await pay("250");
         const rows = await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id } });
@@ -435,7 +435,7 @@ describe("the stored terms always equal the allocation of the active payments", 
         const active = await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
         const expected = allocatePurchaseOrderPayments({
             terms: terms.map((term) => ({ key: term.id, planned_amount: term.planned_amount.toFixed(2), planned_amount_idr: term.planned_amount_idr.toFixed(2) })),
-            payments: active.map((row) => ({ id: row.id, source: row.source, amount: row.amount.toFixed(2), paid_on: row.paid_on.toISOString().slice(0, 10), created_at: row.created_at.toISOString(), legacy_term_key: row.legacy_term_id })),
+            payments: active.map((row) => ({ id: row.id, source: row.source, amount: row.amount.toFixed(2), paid_on: row.paid_on.toISOString().slice(0, 10), created_at: row.created_at.toISOString(), legacy_term_key: row.legacy_term_id, remainder_choice: row.remainder_choice })),
             exchange_rate: "1.000000",
         });
         expect(terms.map((term) => [term.amount.toFixed(2), term.paid_amount.toFixed(2)])).toEqual(expected.terms.map((term) => [term.amount, term.paid_amount]));

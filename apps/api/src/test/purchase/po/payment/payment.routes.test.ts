@@ -75,7 +75,8 @@ describe("POST /:slug/payments", () => {
         expect(json.data).toMatchObject({ slug: po.slug, payment_status: "PARTIALLY_PAID", payment_summary: { total_amount: 3000, paid_amount: 1500, remaining_amount: 1500 } });
         expect(json.data.payments).toHaveLength(1);
         expect(json.data.payments[0]).toMatchObject({ amount: 1500, note: "Transfer", source: "MANUAL", status: "ACTIVE", created_by: "ptt-pay@test.local" });
-        expect((await readTerms(po.id)).map((row) => [row.amount, row.paid])).toEqual([["1000.00", "1000.00"], ["500.00", "500.00"], ["1500.00", "0.00"]]);
+        // po-payment-term BR4: money past the target stays on the next term, which stays open.
+        expect((await readTerms(po.id)).map((row) => [row.amount, row.paid])).toEqual([["1000.00", "1000.00"], ["1000.00", "500.00"], ["1000.00", "0.00"]]);
         expect(await activityRows("Pembayaran Purchase Order dicatat")).toBe(1);
     });
 

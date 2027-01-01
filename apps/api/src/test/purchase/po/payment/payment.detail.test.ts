@@ -17,15 +17,15 @@ beforeEach(async () => { po = await seedPaymentPo(PREFIX); });
 afterAll(async () => { await cleanupPaymentFixtures(PREFIX); });
 
 const day = (offset: number): Date => new Date(todayFixture().getTime() + offset * 86_400_000);
-const record = async (amount: string, paidOn: Date, note?: string) => {
+const record = async (amount: string, paidOn: Date, note?: string, remainder_choice?: "KEEP" | "MOVE") => {
     const version = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
-    return (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: paidOn, ...(note === undefined ? {} : { note }), term_slug: await openTermSlug(po.id), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR)).data;
+    return (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: paidOn, ...(note === undefined ? {} : { note }), term_slug: await openTermSlug(po.id), expected_version: version, idempotency_key: randomUUID(), remainder_choice }, system, ACTOR)).data;
 };
 
 describe("PO detail — payment ledger fields", () => {
     test("fills the four term fields, the summary, and the payments newest first (paid_on DESC, created_at DESC)", async () => {
-        await record("600", day(-3), "Tahap 1");
-        await record("400", day(-1));
+        await record("600", day(-3), "Tahap 1", "MOVE");
+        await record("400", day(-1), undefined, "MOVE");
         await record("200", day(-1), "Sore");
         const data = await detail(po.slug, system);
 
