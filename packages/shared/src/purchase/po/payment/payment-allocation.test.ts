@@ -253,3 +253,114 @@ describe("allocatePurchaseOrderPayments (flow.md#allocation)", () => {
     expect(() => allocatePurchaseOrderPayments({ terms: terms("1000"), payments: [manual("abc")], exchange_rate: "1" })).toThrow();
   });
 });
+
+// po-payment-term (docs/modules/purchase/po-payment-term/flow.md#allocation): the remainder choice and created terms.
+// Terms of the README examples: Termin 1 Rp 10.000.000, Termin 2 Rp 10.000.000 (last).
+describe("remainder choice and created terms (po-payment-term BR4–BR8, BR10)", () => {
+  const M = (millions: number): string => `${millions}000000.00`;
+  const two = (): AllocationTermInput[] => terms(M(10), M(10));
+  const created = (by: string): AllocationTermInput => ({ key: "t3", planned_amount: "0.00", planned_amount_idr: "0.00", created_by_payment_key: by });
+  const run = (termInputs: AllocationTermInput[], payments: AllocationPaymentInput[], extra: { pending_payment_key?: string; exchange_rate?: string } = {}) =>
+    allocatePurchaseOrderPayments({ terms: termInputs, payments, exchange_rate: extra.exchange_rate ?? "1", ...(extra.pending_payment_key === undefined ? {} : { pending_payment_key: extra.pending_payment_key }) });
+
+  it("AC3: KEEP of Rp 4.000.000 keeps Termin 1 open with the remainder, Termin 2 unchanged", () => {
+    const result = run(two(), [manual(M(4), { remainder_choice: "KEEP" })]);
+    expect(summary(result)).toEqual([{ amount: M(10), paid: M(4), closed: false }, { amount: M(10), paid: "0.00", closed: false }]);
+    expect(result.new_term).toBeNull();
+  });
+
+  it("AC4: a second KEEP payment of Rp 6.000.000 closes Termin 1 with two payments", () => {
+    const first = manual(M(4), { remainder_choice: "KEEP" });
+    const second = manual(M(6), { remainder_choice: "KEEP" });
+    const result = run(two(), [first, second]);
+    expect(summary(result)).toEqual([{ amount: M(10), paid: M(10), closed: true }, { amount: M(10), paid: "0.00", closed: false }]);
+    expect(result.terms[0]!.closing_payment_id).toBe(second.id);
+  });
+
+  it("AC5: MOVE of Rp 4.000.000 closes Termin 1 at Rp 4.000.000 and Termin 2 becomes Rp 16.000.000", () => {
+    const result = run(two(), [manual(M(4), { remainder_choice: "MOVE" })]);
+    expect(summary(result)).toEqual([{ amount: M(4), paid: M(4), closed: true }, { amount: M(16), paid: "0.00", closed: false }]);
+  });
+
+  it("AC6: MOVE on the last term fills the term that the payment created", () => {
+    const first = manual(M(10), { remainder_choice: "KEEP" });
+    const moving = manual(M(7), { remainder_choice: "MOVE" });
+    const result = run([...two(), created(moving.id)], [first, moving]);
+    expect(summary(result)).toEqual([
+      { amount: M(10), paid: M(10), closed: true },
+      { amount: M(7), paid: M(7), closed: true },
+      { amount: M(3), paid: "0.00", closed: false },
+    ]);
+    expect(result.new_term).toBeNull();
+  });
+
+  it("AC6: MOVE on the last term of the pending payment reports the new term and closes the target", () => {
+    const first = manual(M(10), { remainder_choice: "KEEP" });
+    const moving = manual(M(7), { remainder_choice: "MOVE" });
+    const result = run(two(), [first, moving], { pending_payment_key: moving.id });
+    expect(summary(result)).toEqual([{ amount: M(10), paid: M(10), closed: true }, { amount: M(7), paid: M(7), closed: true }]);
+    expect(result.new_term).toEqual({ payment_key: moving.id, amount: M(3), amount_idr: M(3) });
+  });
+
+  it("MOVE on the last term without a created term and not pending keeps the money on the term", () => {
+    const result = run(two(), [manual(M(10), { remainder_choice: "KEEP" }), manual(M(7), { remainder_choice: "MOVE" })]);
+    expect(summary(result)).toEqual([{ amount: M(10), paid: M(10), closed: true }, { amount: M(10), paid: M(7), closed: false }]);
+    expect(result.new_term).toBeNull();
+  });
+
+  it("AC8: money past the target that underpays a later term keeps that term open for KEEP and MOVE", () => {
+    for (const choice of ["KEEP", "MOVE"] as const) {
+      const result = run(terms(M(10), M(10), M(10)), [manual(M(12), { remainder_choice: choice })]);
+      expect(summary(result)).toEqual([
+        { amount: M(10), paid: M(10), closed: true },
+        { amount: M(10), paid: M(2), closed: false },
+        { amount: M(10), paid: "0.00", closed: false },
+      ]);
+    }
+  });
+
+  it("BR10: a payment without a choice keeps the rule from before the release", () => {
+    const moved = run(two(), [manual(M(4))]);
+    expect(summary(moved)).toEqual([{ amount: M(4), paid: M(4), closed: true }, { amount: M(16), paid: "0.00", closed: false }]);
+    const spilled = run(terms(M(10), M(10), M(10)), [manual(M(12), { remainder_choice: null })]);
+    expect(summary(spilled)).toEqual([
+      { amount: M(10), paid: M(10), closed: true },
+      { amount: M(2), paid: M(2), closed: true },
+      { amount: M(18), paid: "0.00", closed: false },
+    ]);
+  });
+
+  it("AC10: without its creating payment a created term stays at 0 and the remainder is back on Termin 2", () => {
+    const result = run([...two(), created("cancelled-payment")], [manual(M(10), { remainder_choice: "KEEP" })]);
+    expect(summary(result)).toEqual([
+      { amount: M(10), paid: M(10), closed: true },
+      { amount: M(10), paid: "0.00", closed: false },
+      { amount: "0.00", paid: "0.00", closed: true },
+    ]);
+  });
+
+  it("AC11: after the cancel of the second KEEP payment Termin 1 is open with Rp 4.000.000 paid", () => {
+    const result = run(two(), [manual(M(4), { remainder_choice: "KEEP" })]);
+    expect(summary(result)[0]).toEqual({ amount: M(10), paid: M(4), closed: false });
+  });
+
+  it("AC15: after a cancel a later KEEP payment replays on the earliest open term", () => {
+    const first = manual(M(4), { remainder_choice: "MOVE" });
+    const second = manual(M(5), { remainder_choice: "KEEP" });
+    expect(summary(run(two(), [first, second]))).toEqual([{ amount: M(4), paid: M(4), closed: true }, { amount: M(16), paid: M(5), closed: false }]);
+    expect(summary(run(two(), [second]))).toEqual([{ amount: M(10), paid: M(5), closed: false }, { amount: M(10), paid: "0.00", closed: false }]);
+  });
+
+  it("keeps the IDR total when a remainder moves into a created term", () => {
+    const first = manual("1000.00", { remainder_choice: "KEEP" });
+    const moving = manual("700.00", { remainder_choice: "MOVE" });
+    const plan = [
+      { key: "t1", planned_amount: "1000.00", planned_amount_idr: "15000.00" },
+      { key: "t2", planned_amount: "1000.00", planned_amount_idr: "15000.00" },
+      created(moving.id),
+    ];
+    const result = run(plan, [first, moving], { exchange_rate: "15" });
+    expect(sumCents(result.terms.map((term) => term.amount_idr))).toBe(sumCents(["30000.00"]));
+    expect(result.terms[2]).toMatchObject({ amount: "300.00", amount_idr: "4500.00" });
+  });
+});
