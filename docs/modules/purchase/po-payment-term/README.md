@@ -1,9 +1,10 @@
 # Payment per term
 
-Status: ready (discovery)
+Status: designed (plan pending)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/components/payment/`
 Base path: `/api/app/purchase/po/:slug/payments`
-Plans: none yet
+Plans: pending
+Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 
 ## Purpose
 
@@ -122,4 +123,8 @@ QA scope: report needed: black box AC1–AC14, white box BR1–BR10.
 
 ## Ready
 
-Ready: 2027-01-02, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA (`ui.md` requirements).
+Ready: 2027-01-02, user — the Definition of Ready holds (`feature-discovery` step 7).
+
+SA hand-off (2027-01-02, mikaeladityan.99): part A self-review passed — every answer is in the docs, no invented rule, each AC
+is testable, `ui.md` has the Screen design decisions before its `Elements`, and every permission matrix cell is filled. Open
+questions for `ARC`: none. SA executor: this session (Opus). Next: ARC.
