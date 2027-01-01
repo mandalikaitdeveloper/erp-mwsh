@@ -6,7 +6,7 @@ Scope: apps/api/src/modules/application/purchase, apps/api/prisma, packages/shar
 Skill: backend-security-review
 Findings: F1 (medium, S22, D10), F2 (low, S14); both fixed
 Remediation: F1 fixed in adc26af2c; F2 fixed in bb8d3af11
-Re-review: F1 and F2 checked again at bb8d3af11; `check:security` output is below.
+Re-review: F1 and F2 checked again at bb8d3af11; `check:security --base d284b821c` gives `security-quality: PASS (54 changed files, 2 security scope(s))`
 
 ## Disposition
 
