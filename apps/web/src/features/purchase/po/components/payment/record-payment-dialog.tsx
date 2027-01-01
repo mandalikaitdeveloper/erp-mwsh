@@ -20,7 +20,8 @@ import { notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "@/features/purchase/po/payment-form.schema";
-import { buildPaymentPreview, needsRemainderChoice, paymentTargetTerm, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
+import { buildPaymentPreview, needsNewTerm, needsRemainderChoice, paymentTargetTerm, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
+import { PaymentRemainderChoice } from "./payment-remainder-choice";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
 import { usePayloadIdempotencyKey, termDocumentPayloadId } from "@/features/purchase/po/use-payload-idempotency-key";
@@ -62,9 +63,13 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const notify = useSetAtom(notificationAtom);
     // A12: a payment is not dated before the day the PO was created (Asia/Jakarta); today is always valid then.
     const createdDay = useMemo(() => poCreatedDayInJakarta(po.created_at), [po.created_at]);
-    const schema = useMemo(() => createPaymentFormSchema(createdDay), [createdDay]);
-    const form = useForm<PaymentFormValues>({ resolver: zodResolver(schema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "", remainder_choice: "KEEP" } });
+    // BR1, BR2: the earliest open term of the loaded PO; the server refuses any other target.
     const target = useMemo(() => paymentTargetTerm(po), [po]);
+    const schema = useMemo(() => createPaymentFormSchema(createdDay, (values) => {
+        const amount = parsePaymentAmount(values.amount);
+        return amount !== null && values.remainder_choice === "MOVE" && needsRemainderChoice(amount, target) && needsNewTerm(po, amount, values.paid_on);
+    }), [createdDay, po, target]);
+    const form = useForm<PaymentFormValues>({ resolver: zodResolver(schema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "", remainder_choice: "KEEP" } });
     const [draft, setDraft] = useState<PaymentDocumentDraft>(EMPTY_PAYMENT_DOCUMENT);
     const [docErrors, setDocErrors] = useState<PaymentDocumentErrors>({});
     const [message, setMessage] = useState<string | null>(null);
@@ -78,10 +83,17 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const remaining = po.payment_summary?.remaining_amount;
     const amountText = useWatch({ control: form.control, name: "amount" });
     const paidOn = useWatch({ control: form.control, name: "paid_on" });
+    const choice = useWatch({ control: form.control, name: "remainder_choice" });
+    const dueDate = useWatch({ control: form.control, name: "new_term_due_date" });
     const decimalAmount = parsePaymentAmount(amountText ?? "");
+    const asksChoice = decimalAmount !== null && needsRemainderChoice(decimalAmount, target);
+    const newTerm = useMemo(
+        () => asksChoice && decimalAmount !== null && paidOn !== "" && needsNewTerm(po, decimalAmount, paidOn),
+        [asksChoice, po, decimalAmount, paidOn],
+    );
     const preview = useMemo(
-        () => (decimalAmount === null || !paidOn ? null : buildPaymentPreview(po, decimalAmount, paidOn)),
-        [po, decimalAmount, paidOn],
+        () => (decimalAmount === null || !paidOn ? null : buildPaymentPreview(po, decimalAmount, paidOn, { choice: asksChoice ? choice : "KEEP", dueDate: newTerm ? dueDate : undefined })),
+        [po, decimalAmount, paidOn, asksChoice, choice, newTerm, dueDate],
     );
 
     const rejection = outcome.postReplayRejection ?? outcome.firstSendFailure;
@@ -143,7 +155,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
             return;
         }
         if (amount === null || target === null) return;
-        const body = toPaymentRequest(values, po.version, { termSlug: target.slug, asksChoice: needsRemainderChoice(amount, target), needsDueDate: false });
+        const body = toPaymentRequest(values, po.version, { termSlug: target.slug, asksChoice: needsRemainderChoice(amount, target), needsDueDate: needsNewTerm(po, amount, values.paid_on) });
         try {
             const result = await outcome.submit({ body });
             if (result.sent) afterSave(result.response);
@@ -185,11 +197,13 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
                 {remaining === undefined && <Alert variant="destructive"><AlertDescription className="text-xs">Data pembayaran PO belum dimuat. Muat ulang halaman.</AlertDescription></Alert>}
                 <Form methods={form} onSubmit={save} className="flex flex-col gap-3">
                     {!saved && <>
+                        {target !== null && <p className="text-xs font-bold tabular-nums">{`Untuk: Termin ${target.number} · sisa ${formatCurrencyAmount(Number(target.remaining), po.currency)}`}</p>}
                         <div className="flex items-end gap-2">
                             <InputForm name="amount" control={form.control} label="Nominal" inputMode="decimal" autoComplete="off" disabled={readOnly} error={form.formState.errors.amount} />
                             <Button type="button" variant="outline" size="sm" disabled={readOnly || noPayment} onClick={() => form.setValue("amount", toInputText(remaining ?? 0), { shouldValidate: true })}>Bayar Lunas</Button>
                         </div>
                         <DatePickerForm name="paid_on" control={form.control} label="Tanggal Bayar" disabled={readOnly} error={form.formState.errors.paid_on} isDateDisabled={(date) => { const day = format(date, "yyyy-MM-dd"); return day > todayInJakarta() || day < createdDay; }} />
+                        {asksChoice && target !== null && decimalAmount !== null && <PaymentRemainderChoice form={form} po={po} target={target} amount={decimalAmount} paidOn={paidOn} needsNewTerm={newTerm} disabled={readOnly} />}
                         <TextareaForm name="note" control={form.control} label="Catatan" maxLength={500} disabled={readOnly} error={form.formState.errors.note} />
                         {preview !== null && preview.length > 0 && <section aria-label="Pratinjau alokasi" className="flex flex-col gap-1.5 rounded-md border border-border p-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Pratinjau alokasi</p>
