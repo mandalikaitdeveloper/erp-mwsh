@@ -112,9 +112,11 @@ describe("POPaymentTermsCard created term (po-payment-term BR6)", () => {
         const created = within(rowOf("Termin 2"));
         expect(created.getByText(CAPTION)).toBeDefined();
         expect(created.queryByText("Disesuaikan")).toBeNull();
-        expect(created.getByText("Rencana Rp0")).toBeDefined();
+        expect(created.queryByText(/^Rencana/)).toBeNull();
         expect(rowOf("Termin 2").textContent).toContain("Jatuh tempo 1/4/2027");
-        expect(within(rowOf("Termin 1")).getByText("Disesuaikan")).toBeDefined();
+        const adjusted = within(rowOf("Termin 1"));
+        expect(adjusted.getByText("Disesuaikan")).toBeDefined();
+        expect(adjusted.getByText("Rencana Rp1.000")).toBeDefined();
     });
 
     test("shows no caption on planned terms", () => {

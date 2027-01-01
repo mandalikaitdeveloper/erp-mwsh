@@ -22,7 +22,8 @@ const termStatusLabel = (term: PurchaseOrderPaymentTermResponseDTO): "Lunas" | "
 export function POPaymentTermRow({ poSlug, term, index, corrected, currency, documentActionsEnabled, documentPermission, onAddDocument }: RowProps) {
     const documents = term.documents ?? [];
     const label = termStatusLabel(term);
-    const adjusted = term.planned_amount !== undefined && term.planned_amount !== term.amount;
+    // A term that a payment created has no plan (planned_amount 0), so it is never "adjusted".
+    const adjusted = term.created_by_payment_slug == null && term.planned_amount !== undefined && term.planned_amount !== term.amount;
     return <div className="flex flex-col gap-2 rounded-md border border-border px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -36,7 +37,7 @@ export function POPaymentTermRow({ poSlug, term, index, corrected, currency, doc
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-black tabular-nums">{formatCurrencyAmount(term.amount, currency)}</span>
                 {adjusted && <span className="text-[11px] tabular-nums text-muted-foreground">Rencana {formatCurrencyAmount(term.planned_amount ?? 0, currency)}</span>}
-                {adjusted && term.created_by_payment_slug == null && <Badge variant="outline" className="border-warning/25 bg-warning/10 text-[9px] font-black uppercase text-warning">Disesuaikan</Badge>}
+                {adjusted && <Badge variant="outline" className="border-warning/25 bg-warning/10 text-[9px] font-black uppercase text-warning">Disesuaikan</Badge>}
                 <span className={label === "Lunas" ? "text-[10px] font-black text-success" : label === "Dibayar Sebagian" ? "text-[10px] font-black text-info" : "text-[10px] font-black text-muted-foreground"}>{label}</span>
                 {label === "Dibayar Sebagian" && <span className="text-[11px] tabular-nums text-muted-foreground">Dibayar {formatCurrencyAmount(term.paid_amount ?? 0, currency)}</span>}
             </div>
