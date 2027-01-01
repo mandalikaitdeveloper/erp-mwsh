@@ -106,20 +106,19 @@ describe("RecordPaymentDialog preview rows of AC1 to AC4 (T14)", () => {
         expect(screen.queryByText("Termin 3")).toBeNull();
     });
 
-    test("AC2: 1.500 closes term 1, closes term 2 at 500, and term 3 becomes 1.500", () => {
+    test("po-payment-term BR4: 1.500 closes term 1 and leaves the rest on term 2", () => {
         renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
         type("1.500");
         expect(rowText("Termin 1")).toContain("Rp1.000 → Lunas");
-        expect(rowText("Termin 2")).toContain("Rp500 → Lunas, termin menjadi Rp500");
-        expect(rowText("Termin 3")).toContain("bertambah Rp500 dari termin sebelumnya, menjadi Rp1.500");
+        expect(rowText("Termin 2")).toContain("Rp500 → Dibayar Sebagian, sisa Rp500");
+        expect(screen.queryByText("Termin 3")).toBeNull();
     });
 
-    test("AC3: 600 closes term 1 at 600 and term 2 becomes 1.400", () => {
+    test("po-payment-term BR5: 600 stays on term 1 by default", () => {
         renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
         type("600");
-        expect(rowText("Termin 1")).toContain("Rp600 → Lunas, termin menjadi Rp600");
-        expect(rowText("Termin 2")).toContain("bertambah Rp400 dari termin sebelumnya, menjadi Rp1.400");
-        expect(screen.queryByText("Termin 3")).toBeNull();
+        expect(rowText("Termin 1")).toContain("Rp600 → Dibayar Sebagian, sisa Rp400");
+        expect(screen.queryByText("Termin 2")).toBeNull();
     });
 
     test("AC4: 600 on the last open term leaves 400", () => {
@@ -159,7 +158,7 @@ describe("RecordPaymentDialog save", () => {
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Transfer BCA" } });
         fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-        expect(submit.mock.calls).toEqual([[{ body: { amount: "2000", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3 } }]]);
+        expect(submit.mock.calls).toEqual([[{ body: { amount: "2000", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3, term_slug: "pot-2", remainder_choice: "KEEP" } }]]);
         expect(store.get(notificationAtom)).toMatchObject({ message: "Pembayaran dicatat" });
     });
 

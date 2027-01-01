@@ -20,7 +20,7 @@ import { notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "@/features/purchase/po/payment-form.schema";
-import { buildPaymentPreview, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
+import { buildPaymentPreview, needsRemainderChoice, paymentTargetTerm, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
 import { usePayloadIdempotencyKey, termDocumentPayloadId } from "@/features/purchase/po/use-payload-idempotency-key";
@@ -63,7 +63,8 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     // A12: a payment is not dated before the day the PO was created (Asia/Jakarta); today is always valid then.
     const createdDay = useMemo(() => poCreatedDayInJakarta(po.created_at), [po.created_at]);
     const schema = useMemo(() => createPaymentFormSchema(createdDay), [createdDay]);
-    const form = useForm<PaymentFormValues>({ resolver: zodResolver(schema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "" } });
+    const form = useForm<PaymentFormValues>({ resolver: zodResolver(schema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "", remainder_choice: "KEEP" } });
+    const target = useMemo(() => paymentTargetTerm(po), [po]);
     const [draft, setDraft] = useState<PaymentDocumentDraft>(EMPTY_PAYMENT_DOCUMENT);
     const [docErrors, setDocErrors] = useState<PaymentDocumentErrors>({});
     const [message, setMessage] = useState<string | null>(null);
@@ -141,8 +142,10 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
             form.setError("amount", { type: "validate", message: `Nominal melebihi sisa pembayaran PO (${formatRemaining(remaining)})` });
             return;
         }
+        if (amount === null || target === null) return;
+        const body = toPaymentRequest(values, po.version, { termSlug: target.slug, asksChoice: needsRemainderChoice(amount, target), needsDueDate: false });
         try {
-            const result = await outcome.submit({ body: toPaymentRequest(values, po.version) });
+            const result = await outcome.submit({ body });
             if (result.sent) afterSave(result.response);
         } catch { /* The outcome layer holds the result; the rejection effect shows it. */ }
     });
@@ -163,7 +166,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const busy = outcome.isSaving || upload.isPending;
     const failure = outcome.status === "failure" ? poFailureMessage(outcome.error) : null;
     const readOnly = uncertain || busy;
-    const noPayment = remaining === undefined || remaining <= 0;
+    const noPayment = remaining === undefined || remaining <= 0 || target === null;
     const shownMessage = message ?? failure;
 
     return <>

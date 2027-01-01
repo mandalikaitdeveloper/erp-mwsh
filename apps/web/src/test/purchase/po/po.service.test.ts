@@ -181,7 +181,7 @@ describe("purchasePoService", () => {
         const expected = po({ payment_status: "PARTIALLY_PAID" });
         apiFetchMock.mockResolvedValue(expected as never);
         const isCurrent = () => true;
-        const body = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 2, idempotency_key: KEY };
+        const body = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 2, idempotency_key: KEY, term_slug: "pot-1" };
 
         const result = await poService.recordPurchaseOrderPayment("po/1", body, isCurrent);
 
@@ -193,7 +193,7 @@ describe("purchasePoService", () => {
 
     test("recordPurchaseOrderPayment propagates a server rejection", async () => {
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(422, "Nominal melebihi sisa pembayaran PO (3.000,00)"));
-        await expect(poService.recordPurchaseOrderPayment("po-a", { amount: "3000.01", paid_on: "2027-03-05", expected_version: 2, idempotency_key: KEY }))
+        await expect(poService.recordPurchaseOrderPayment("po-a", { amount: "3000.01", paid_on: "2027-03-05", expected_version: 2, idempotency_key: KEY, term_slug: "pot-1" }))
             .rejects.toMatchObject({ status: 422 });
     });
 

@@ -386,7 +386,7 @@ describe("useActionPurchaseOrder", () => {
     });
 });
 
-const PAYMENT_BODY = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3 };
+const PAYMENT_BODY = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3, term_slug: "pot-1" };
 const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
 
 describe("useFormPurchaseOrderPayment", () => {
