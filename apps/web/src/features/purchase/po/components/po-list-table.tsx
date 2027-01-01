@@ -68,7 +68,7 @@ export function PurchaseOrderListTable({
     /** The selection the list owns, so the table and the mobile cards share it. */
     selection?: RowSelectionState;
     onSelectionChange?: Dispatch<SetStateAction<RowSelectionState>>;
-    /** Opens a side panel of the list (BR3). Without it a row keeps the detail link, and the toolbar has no "Gabungkan". */
+    /** Opens a dialog of the list (BR3). Without it a row keeps the detail link, and the toolbar has no "Gabungkan". */
     onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 }) {
     const { hasAll } = usePermissions();

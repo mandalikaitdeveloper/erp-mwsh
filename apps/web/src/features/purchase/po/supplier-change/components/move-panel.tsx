@@ -13,7 +13,7 @@ export interface MovePanelProps extends Pick<SupplierChangeOptions, "refreshQuer
 }
 
 /**
- * The side panel "Ubah Supplier" (draft-move-panel ui.md): it moves a quantity per line to a draft of the current or another
+ * The dialog "Ubah Supplier" (draft-move-panel ui.md): it moves a quantity per line to a draft of the current or another
  * supplier, or changes the supplier of the whole draft. Mount it to open it. After a save it closes, and the screen under it stays (U12).
  */
 export function MovePanel({ slug, lines, opener, onClose, refreshQueryKeys, onRefreshResult }: MovePanelProps) {

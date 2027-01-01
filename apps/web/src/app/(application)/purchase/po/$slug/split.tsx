@@ -10,7 +10,7 @@ import { SplitSearchSchema } from "@/features/purchase/po/split/split-search";
 
 export const Route = createFileRoute("/(application)/purchase/po/$slug/split")({
     validateSearch: (search) => parseListSearch(SplitSearchSchema, search),
-    // The page "Pisah Draft" is gone: the side panel "Ubah Supplier" of the detail replaces it (draft-move-panel ui.md → Screens).
+    // The page "Pisah Draft" is gone: the dialog "Ubah Supplier" of the detail replaces it (draft-move-panel ui.md → Screens).
     // The write check of the draft category is on the page, once the PO shows its real category (UX only, FS01).
     beforeLoad: ({ context, params, search }) => {
         if (search.kind !== "priority") throw redirect({ to: "/purchase/po/$slug", params: { slug: params.slug }, replace: true });
