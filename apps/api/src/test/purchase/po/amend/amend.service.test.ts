@@ -475,7 +475,7 @@ describe("amendPurchaseOrder — negotiated rate", () => {
         const results = await Promise.allSettled([
             amend(po.slug, { expected_version: po.version, reason: "Kurs", exchange_rate: 16000,
                 payment_terms: [{ slug: po.terms[0]!.slug, amount: 0.75, due_date: "2026-11-01" }, { slug: po.terms[1]!.slug, amount: 0.75, due_date: "2026-12-01" }] }),
-            recordPurchaseOrderPayment(po.slug, { amount: "0.75", paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
+            recordPurchaseOrderPayment(po.slug, { amount: "0.75", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
         ]);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const rejected = results.find((result) => result.status === "rejected");
@@ -499,7 +499,7 @@ describe("amendPurchaseOrder — concurrency", () => {
         const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
         const results = await Promise.allSettled([
             amend(po.slug, { expected_version: po.version, reason: "ETA", expected_delivery_date: "2026-11-05" }),
-            recordPurchaseOrderPayment(po.slug, { amount: "10000", paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
+            recordPurchaseOrderPayment(po.slug, { amount: "10000", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
         ]);
         expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
         const rejected = results.find((r) => r.status === "rejected");

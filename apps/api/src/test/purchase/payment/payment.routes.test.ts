@@ -182,7 +182,7 @@ describe("recording a payment from the page keeps the PO rules (BR10, BR18, BR19
     const pay = (token: string, amount: string) => app.request(`/api/app/purchase/po/${po.slug}/payments`, {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ amount, paid_on: todayFixture().toISOString().slice(0, 10), expected_version: po.version, idempotency_key: randomUUID() }),
+        body: JSON.stringify({ amount, paid_on: todayFixture().toISOString().slice(0, 10), term_slug: po.terms[0]!.slug, expected_version: po.version, idempotency_key: randomUUID() }),
     });
     const paymentCount = () => prisma.purchaseOrderPayment.count({ where: { po_id: po.id } });
     const poNumber = async () => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { po_number: true } })).po_number!;

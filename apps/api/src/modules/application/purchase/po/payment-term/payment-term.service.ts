@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../../../config/prisma.js";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PURCHASE_ORDER_PAYMENT_TERM_LIMIT, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
@@ -65,6 +65,77 @@ const assertItemPo = async (tx: Prisma.TransactionClient, poId: string): Promise
 
 const isoDay = (value: Date): string => value.toISOString().slice(0, 10);
 
+type StoredTerm = Prisma.PurchaseOrderPaymentTermGetPayload<object>;
+type StoredPayment = Prisma.PurchaseOrderPaymentGetPayload<object>;
+
+/** The key of the payment that the record path runs before it exists. */
+const PENDING_PAYMENT_KEY = "~new";
+
+const toTermInput = (term: StoredTerm): AllocationTermInput => ({
+    key: term.id, planned_amount: term.planned_amount.toFixed(2), planned_amount_idr: term.planned_amount_idr.toFixed(2),
+    created_by_payment_key: term.created_by_payment_id,
+});
+
+const toPaymentInput = (payment: StoredPayment): AllocationPaymentInput => ({
+    id: payment.id, source: payment.source, amount: payment.amount.toFixed(2), paid_on: isoDay(payment.paid_on),
+    created_at: payment.created_at.toISOString(), legacy_term_key: payment.legacy_term_id, remainder_choice: payment.remainder_choice,
+});
+
+const refuseTerm = (message: string): never => {
+    throw new ValidationError(message, undefined, 422, "PAYMENT_TERM_NOT_PAYABLE");
+};
+
+const refuseNewTermDue = (message: string): never => {
+    throw new ValidationError(message, [{ path: ["new_term_due_date"], message }]);
+};
+
+const refuseTermLimit = (): never => {
+    const message = `Maksimal ${PURCHASE_ORDER_PAYMENT_TERM_LIMIT} termin pembayaran; pilih Tetap di termin ini`;
+    throw new ValidationError(message, [{ path: ["remainder_choice"], message }]);
+};
+
+/**
+ * po-payment-term BR2, BR5, BR6 (flow.md → Record a payment, steps 2–4). The target is the earliest open term; another
+ * `term_slug` is 422. An amount that reaches the target remainder stores `KEEP`. A run with the pending payment says
+ * whether the choice needs a new term; that term needs a due date on or after `paidOn`, and the PO must be below the term
+ * limit. `terms` are in `sort_order`.
+ */
+const planPayment = (
+    po: { exchange_rate: Prisma.Decimal },
+    terms: readonly StoredTerm[],
+    payments: readonly StoredPayment[],
+    request: { amount: Prisma.Decimal; paidOn: Date; termSlug: string; choice: "KEEP" | "MOVE"; newTermDue: Date | null },
+): { choice: "KEEP" | "MOVE"; newTerm: { due: Date; amount: string } | null } => {
+    const exchange_rate = po.exchange_rate.toFixed(6);
+    const termInputs = terms.map(toTermInput);
+    const paymentInputs = payments.map(toPaymentInput);
+    const current = allocatePurchaseOrderPayments({ terms: termInputs, payments: paymentInputs, exchange_rate });
+    const targetIndex = current.terms.findIndex((term) => !term.closed);
+    const namedIndex = terms.findIndex((term) => term.slug === request.termSlug);
+    if (namedIndex < 0) refuseTerm("Termin tidak ditemukan");
+    if (current.terms[namedIndex]!.closed) refuseTerm(`Termin ${namedIndex + 1} sudah lunas`);
+    if (namedIndex !== targetIndex) refuseTerm(`Lunasi Termin ${targetIndex + 1} dulu`);
+    const target = current.terms[targetIndex]!;
+    const remainder = new Prisma.Decimal(target.amount).sub(target.paid_amount);
+    const choice = request.amount.greaterThanOrEqualTo(remainder) ? "KEEP" : request.choice;
+    const planned = allocatePurchaseOrderPayments({
+        terms: termInputs,
+        payments: [...paymentInputs, {
+            id: PENDING_PAYMENT_KEY, source: "MANUAL", amount: request.amount.toFixed(2), paid_on: isoDay(request.paidOn),
+            legacy_term_key: null, remainder_choice: choice,
+        }],
+        exchange_rate,
+        pending_payment_key: PENDING_PAYMENT_KEY,
+    });
+    if (planned.new_term === null) return { choice, newTerm: null };
+    if (request.newTermDue === null) return refuseNewTermDue("Jatuh tempo termin baru wajib diisi");
+    if (terms.length >= PURCHASE_ORDER_PAYMENT_TERM_LIMIT) return refuseTermLimit();
+    if (request.newTermDue.getTime() < request.paidOn.getTime()) {
+        return refuseNewTermDue("Jatuh tempo termin baru tidak boleh sebelum tanggal bayar");
+    }
+    return { choice, newTerm: { due: request.newTermDue, amount: planned.new_term.amount } };
+};
+
 const manualPaymentOrder = (left: AllocationPaymentInput, right: AllocationPaymentInput): number => {
     if (left.paid_on !== right.paid_on) return left.paid_on < right.paid_on ? -1 : 1;
     if (left.created_at !== right.created_at) return (left.created_at ?? "") < (right.created_at ?? "") ? -1 : 1;
@@ -83,14 +154,11 @@ const firstTouchedTermSlug = async (
 ): Promise<string | null> => {
     const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
     const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
-    const inputs: AllocationPaymentInput[] = payments.map((payment) => ({
-        id: payment.id, source: payment.source, amount: payment.amount.toFixed(2), paid_on: isoDay(payment.paid_on),
-        created_at: payment.created_at.toISOString(), legacy_term_key: payment.legacy_term_id,
-    }));
+    const inputs = payments.map(toPaymentInput);
     const target = inputs.find((input) => input.id === paymentId);
     if (target === undefined) return null;
     const earlier = inputs.filter((input) => input.id !== paymentId && (input.source === "LEGACY" || manualPaymentOrder(input, target) < 0));
-    const termInputs: AllocationTermInput[] = terms.map((term) => ({ key: term.id, planned_amount: term.planned_amount.toFixed(2), planned_amount_idr: term.planned_amount_idr.toFixed(2) }));
+    const termInputs = terms.map(toTermInput);
     const exchange_rate = po.exchange_rate.toFixed(6);
     const without = allocatePurchaseOrderPayments({ terms: termInputs, payments: earlier, exchange_rate });
     const withPayment = allocatePurchaseOrderPayments({ terms: termInputs, payments: [...earlier, target], exchange_rate });
@@ -119,7 +187,13 @@ export const recordPurchaseOrderPayment = async (
         // The business day is the Asia/Jakarta day of the input (BE-SEC-02); a date-only input keeps its day.
         const paidOn = jakartaDay(body.paid_on);
         const note = body.note === undefined || body.note === "" ? null : body.note;
-        const requestHash = hashRequest({ amount: amount.toFixed(2), paid_on: paidOn.toISOString().slice(0, 10), note });
+        // BR5, BR6: an absent choice is KEEP; the three new fields are part of the request (S11).
+        const requestedChoice = body.remainder_choice ?? "KEEP";
+        const newTermDue = body.new_term_due_date === undefined ? null : jakartaDay(body.new_term_due_date);
+        const requestHash = hashRequest({
+            amount: amount.toFixed(2), paid_on: isoDay(paidOn), note,
+            term_slug: body.term_slug, remainder_choice: requestedChoice, new_term_due_date: newTermDue === null ? null : isoDay(newTermDue),
+        });
         const existing = await tx.purchaseOrderPayment.findUnique({
             where: { po_id_created_by_idempotency_key: { po_id: po.id, created_by: actorEmail, idempotency_key: body.idempotency_key } },
             select: { slug: true, first_term_slug: true, request_hash: true },
@@ -141,20 +215,36 @@ export const recordPurchaseOrderPayment = async (
         if (paidOn.getTime() < jakartaDay(po.created_at).getTime()) {
             throw new ValidationError(PAID_BEFORE_PO_CREATED_MESSAGE, [{ path: ["paid_on"], message: PAID_BEFORE_PO_CREATED_MESSAGE }]);
         }
-        const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } });
-        const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" }, select: { amount: true } });
+        const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+        const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
         const remaining = terms.reduce((sum, term) => sum.add(term.amount), new Prisma.Decimal(0))
             .sub(payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0)));
         if (amount.greaterThan(remaining)) {
             const message = `Nominal melebihi sisa pembayaran PO (${formatIdMoney(Prisma.Decimal.max(remaining, 0))})`;
             throw new ValidationError(message, [{ path: ["amount"], message }]);
         }
+        const plan = planPayment(po, terms, payments, { amount, paidOn, termSlug: body.term_slug, choice: requestedChoice, newTermDue });
         const payment = await tx.purchaseOrderPayment.create({
             data: {
                 slug: makeSlug("pay"), po_id: po.id, amount, amount_idr: round2(amount.mul(po.exchange_rate)), paid_on: paidOn, note,
                 source: "MANUAL", idempotency_key: body.idempotency_key, request_hash: requestHash, created_by: actorEmail,
+                remainder_choice: plan.choice,
             },
         });
+        let createdTerm: { slug: string; due_date: string; amount: string } | undefined;
+        if (plan.newTerm !== null) {
+            // BR6: the created term is outside the plan (planned 0); the reallocation below writes its amount. The PO row
+            // lock makes `max + 1` free.
+            const slug = makeSlug("pot");
+            await tx.purchaseOrderPaymentTerm.create({
+                data: {
+                    slug, po_id: po.id, sort_order: terms.at(-1)!.sort_order + 1, due_date: plan.newTerm.due,
+                    planned_amount: 0, planned_amount_idr: 0, amount: 0, amount_idr: 0, percent_of_total: 0.01,
+                    created_by_payment_id: payment.id,
+                },
+            });
+            createdTerm = { slug, due_date: isoDay(plan.newTerm.due), amount: plan.newTerm.amount };
+        }
         const { paymentStatus, paidTotal, termTotal } = await reallocatePurchaseOrderTerms(tx, po);
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version },
@@ -171,6 +261,8 @@ export const recordPurchaseOrderPayment = async (
                 after: {
                     version: po.version + 1, payment_slug: payment.slug, amount: amount.toFixed(2), paid_on: paidOn.toISOString().slice(0, 10),
                     payment_status: paymentStatus, paid_total: paidTotal.toFixed(2), term_total: termTotal.toFixed(2),
+                    term_slug: body.term_slug, remainder_choice: plan.choice,
+                    ...(createdTerm === undefined ? {} : { created_term: createdTerm }),
                 },
             },
         });
@@ -232,7 +324,7 @@ export const cancelPurchaseOrderPayment = async (
             },
         });
         if (cancelled.count !== 1) throw new ConflictError("Pembayaran sudah dibatalkan", "PAYMENT_ALREADY_CANCELLED");
-        const { paymentStatus, paidTotal, termTotal } = await reallocatePurchaseOrderTerms(tx, po);
+        const { paymentStatus, paidTotal, termTotal, removedTerms } = await reallocatePurchaseOrderTerms(tx, po);
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version },
             data: { payment_status: paymentStatus, version: po.version + 1, updated_by: actorEmail },
@@ -245,6 +337,7 @@ export const cancelPurchaseOrderPayment = async (
                 after: {
                     version: po.version + 1, payment_slug: payment.slug, amount: payment.amount.toFixed(2),
                     payment_status: paymentStatus, paid_total: paidTotal.toFixed(2), term_total: termTotal.toFixed(2),
+                    ...(removedTerms.length === 0 ? {} : { removed_terms: removedTerms }),
                 },
             },
         });

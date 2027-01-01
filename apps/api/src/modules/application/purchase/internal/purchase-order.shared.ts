@@ -58,22 +58,56 @@ export const paymentStatusByAmount = (
 const isoDay = (value: Date): string => value.toISOString().slice(0, 10);
 
 /**
+ * po-payment-term BR8: delete the created terms that no active payment fills. A term with an active document blocks the
+ * write (same message as the amend). `terms` are in `sort_order`.
+ */
+const deleteDormantCreatedTerms = async <T extends { id: string; slug: string; created_by_payment_id: string | null }>(
+    tx: Prisma.TransactionClient,
+    poId: string,
+    terms: ReadonlyArray<T>,
+    allocated: ReadonlyArray<{ key: string; amount: string }>,
+): Promise<ReadonlyArray<T>> => {
+    const emptyKeys = new Set(allocated.filter((term) => term.amount === "0.00").map((term) => term.key));
+    const dormant = terms.filter((term) => term.created_by_payment_id !== null && emptyKeys.has(term.id));
+    if (dormant.length === 0) return [];
+    const withDocuments = await tx.purchaseOrderPaymentTermDocument.findMany({
+        where: { po_id: poId, term_slug: { in: dormant.map((term) => term.slug) }, deleted_at: null },
+        select: { term_slug: true }, distinct: ["term_slug"],
+    });
+    if (withDocuments.length > 0) {
+        const positions = withDocuments.map((row) => terms.findIndex((term) => term.slug === row.term_slug) + 1).sort((left, right) => left - right);
+        throw new BadRequestError(`Termin ${positions.join(", ")} masih memiliki dokumen; hapus dokumennya terlebih dahulu`, "PAYMENT_TERM_HAS_DOCUMENTS");
+    }
+    const ids = dormant.map((term) => term.id);
+    await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: poId, id: { in: ids } } });
+    return dormant;
+};
+
+/**
  * Run the shared payment allocation over the terms and the active payments of a PO and write the result to the term rows
  * (flow.md#allocation). The caller holds the PO row lock (D14) and sets `payment_status` and the version. Every writer of
  * term amounts or payments calls this: payment create, payment cancel, and the amend (BR9, BR13).
+ * A created term that no active payment fills is deleted (po-payment-term BR8); an active document on it refuses the run.
  */
 export const reallocatePurchaseOrderTerms = async (
     tx: Prisma.TransactionClient,
     po: { id: string; exchange_rate: Prisma.Decimal },
-): Promise<{ paymentStatus: "UNPAID" | "PAID" | "PARTIALLY_PAID"; paidTotal: Prisma.Decimal; termTotal: Prisma.Decimal }> => {
+): Promise<{
+    paymentStatus: "UNPAID" | "PAID" | "PARTIALLY_PAID"; paidTotal: Prisma.Decimal; termTotal: Prisma.Decimal;
+    /** The created terms that this run deleted, as stored before the run (po-payment-term BR8, S14). */
+    removedTerms: Array<{ slug: string; sort_order: number; due_date: string; amount: string }>;
+}> => {
     // One client runs the whole transaction: the reads go one after the other.
     const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
     const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
     const result = allocatePurchaseOrderPayments({
-        terms: terms.map((term) => ({ key: term.id, planned_amount: term.planned_amount.toFixed(2), planned_amount_idr: term.planned_amount_idr.toFixed(2) })),
+        terms: terms.map((term) => ({
+            key: term.id, planned_amount: term.planned_amount.toFixed(2), planned_amount_idr: term.planned_amount_idr.toFixed(2),
+            created_by_payment_key: term.created_by_payment_id,
+        })),
         payments: payments.map((payment) => ({
             id: payment.id, source: payment.source, amount: payment.amount.toFixed(2), paid_on: isoDay(payment.paid_on),
-            created_at: payment.created_at.toISOString(), legacy_term_key: payment.legacy_term_id,
+            created_at: payment.created_at.toISOString(), legacy_term_key: payment.legacy_term_id, remainder_choice: payment.remainder_choice,
         })),
         exchange_rate: po.exchange_rate.toFixed(6),
     });
@@ -81,9 +115,12 @@ export const reallocatePurchaseOrderTerms = async (
         throw new Error(`Payments of PO ${po.id} exceed the term total by ${result.unallocated_amount}`);
     }
     const paymentById = new Map(payments.map((payment) => [payment.id, payment]));
-    if (result.terms.length > 0) {
+    const dormant = await deleteDormantCreatedTerms(tx, po.id, terms, result.terms);
+    const dormantIds = new Set(dormant.map((term) => term.id));
+    const kept = result.terms.filter((allocated) => !dormantIds.has(allocated.key));
+    if (kept.length > 0) {
         // One statement writes every term (D09). paid_at and paid_by follow the payment that closed the term.
-        const rows = result.terms.map((allocated) => {
+        const rows = kept.map((allocated) => {
             const closer = allocated.closing_payment_id === null ? undefined : paymentById.get(allocated.closing_payment_id);
             return Prisma.sql`(${allocated.key}::text, ${allocated.amount}::numeric, ${allocated.amount_idr}::numeric, ${allocated.paid_amount}::numeric, ${allocated.paid_amount_idr}::numeric, ${allocated.percent_of_total}::numeric, ${closer === undefined ? "UNPAID" : "PAID"}::"PurchaseOrderPaymentTermStatus", ${closer?.created_at.toISOString() ?? null}::timestamp, ${closer?.created_by ?? null}::text)`;
         });
@@ -98,7 +135,8 @@ export const reallocatePurchaseOrderTerms = async (
     }
     const paidTotal = payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0));
     const termTotal = result.terms.reduce((sum, term) => sum.add(term.amount), new Prisma.Decimal(0));
-    return { paymentStatus: paymentStatusByAmount(paidTotal, termTotal), paidTotal, termTotal };
+    const removedTerms = dormant.map((term) => ({ slug: term.slug, sort_order: term.sort_order, due_date: isoDay(term.due_date), amount: term.amount.toFixed(2) }));
+    return { paymentStatus: paymentStatusByAmount(paidTotal, termTotal), paidTotal, termTotal, removedTerms };
 };
 
 export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseOrderAction, PermissionKey>> = {
