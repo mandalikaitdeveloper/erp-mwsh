@@ -20,6 +20,7 @@ import {
   PurchaseOrderPaymentTermStatusEnumSchema,
   PurchaseOrderPaymentRecordStatusEnumSchema,
   PurchaseOrderPaymentSourceEnumSchema,
+  PurchaseOrderPaymentRemainderChoiceEnumSchema,
   PurchaseOrderTermDocumentTypeEnumSchema,
   PurchaseOrderRevisionTypeEnumSchema,
 } from "../../enums.js";
@@ -460,6 +461,12 @@ export const RequestPurchaseOrderPaymentCreateSchema = z.object({
   note: z.string().trim().max(500, "Catatan pembayaran maksimal 500 karakter").optional(),
   expected_version: z.number().int().positive(),
   idempotency_key: z.uuid("Idempotency key harus UUID"),
+  // po-payment-term BR1, BR2: the target term that the dialog named; the server refuses any term but the earliest open one.
+  term_slug: z.string().trim().min(1, "Termin tujuan wajib diisi").max(255),
+  // BR5: the remainder choice of an underpayment; the server reads an absent value as KEEP.
+  remainder_choice: PurchaseOrderPaymentRemainderChoiceEnumSchema.optional(),
+  // BR6: the due date of the new term, required by the server only when MOVE needs a new term.
+  new_term_due_date: zDate.optional(),
 }).strict();
 export type RequestPurchaseOrderPaymentCreateDTO = z.input<typeof RequestPurchaseOrderPaymentCreateSchema>;
 
@@ -492,6 +499,8 @@ export const PurchaseOrderPaymentResponseSchema = z.object({
   cancel_note: z.string().nullable(),
   cancelled_by: z.string().nullable(),
   cancelled_at: zDate.nullable(),
+  // po-payment-term BR7, BR10, additive (L212): the stored choice; null for LEGACY rows and rows from before the release.
+  remainder_choice: PurchaseOrderPaymentRemainderChoiceEnumSchema.nullable().optional(),
 }).strict();
 export type PurchaseOrderPaymentResponseDTO = z.infer<typeof PurchaseOrderPaymentResponseSchema>;
 
@@ -575,6 +584,8 @@ export const PurchaseOrderPaymentTermResponseSchema = z.object({
   // Payment ledger (termin tracking S1), additive: absent until the service fills them (L212).
   planned_amount: z.number().optional(), planned_amount_idr: z.number().optional(),
   paid_amount: z.number().optional(), paid_amount_idr: z.number().optional(),
+  // po-payment-term BR6, BR8, additive (L212): the slug of the payment that created the term; null for a planned term.
+  created_by_payment_slug: z.string().nullable().optional(),
 }).strict();
 export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPaymentTermResponseSchema>;
 
