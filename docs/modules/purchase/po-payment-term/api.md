@@ -70,8 +70,9 @@ The checks run in this order, inside the transaction, after the PO row lock. The
 | 7 | `term_slug` is a closed term | 422 | `PAYMENT_TERM_NOT_PAYABLE` | `Termin <n> sudah lunas` | BR2 |
 | 8 | `term_slug` is a later term than the earliest open term | 422 | `PAYMENT_TERM_NOT_PAYABLE` | `Lunasi Termin <n> dulu` (`<n>` is the earliest open term) | BR2 |
 | 9 | `MOVE` needs a new term and `new_term_due_date` is absent | 422 | `new_term_due_date` | `Jatuh tempo termin baru wajib diisi` | BR6 |
-| 10 | `new_term_due_date` is before `paid_on` | 422 | `new_term_due_date` | `Jatuh tempo termin baru tidak boleh sebelum tanggal bayar` | A2 |
-| 11 | A cancel removes a created term that has an active document | 400 | `PAYMENT_TERM_HAS_DOCUMENTS` | `Termin <n> masih memiliki dokumen; hapus dokumennya terlebih dahulu` | BR8 |
+| 10 | `MOVE` needs a new term and the PO already has `PURCHASE_ORDER_PAYMENT_TERM_LIMIT` (20) terms | 422 | `remainder_choice` | `Maksimal 20 termin pembayaran; pilih Tetap di termin ini` | BR6; the 20-term limit of the PO and `Ubah PO` (S22) |
+| 11 | `new_term_due_date` is before `paid_on` | 422 | `new_term_due_date` | `Jatuh tempo termin baru tidak boleh sebelum tanggal bayar` | A2 |
+| 12 | A cancel removes a created term that has an active document | 400 | `PAYMENT_TERM_HAS_DOCUMENTS` | `Termin <n> masih memiliki dokumen; hapus dokumennya terlebih dahulu` | BR8 |
 
 `<n>` is the 1-based position of the term in `sort_order`. Rows 6–8 store nothing. `new_term_due_date` is ignored when no new
 term is needed; it is still part of the request hash. Row 11 reuses the message, code, and status of the amend check (`amend.service.ts:777-789`, `BadRequestError`).
