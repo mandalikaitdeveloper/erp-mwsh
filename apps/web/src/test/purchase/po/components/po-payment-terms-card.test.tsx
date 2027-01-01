@@ -90,6 +90,25 @@ describe("POPaymentTermsCard summary and term rows (AC1–AC3, AC7)", () => {
     });
 });
 
+describe("POPaymentTermsCard created term (po-payment-term BR6)", () => {
+    const CAPTION = "Termin tambahan dari sisa pembayaran";
+
+    test("shows the caption only on a term that a payment created", () => {
+        const po = buildLedgerPurchaseOrder({
+            terms: [{ amount: 1000, paid_amount: 1000 }, { amount: 700, planned_amount: 1000, paid_amount: 700 }, { amount: 300, planned_amount: 0, created_by_payment_slug: "pay-2" }],
+            payments: [{ amount: 1000, paid_on: "2027-03-01" }, { amount: 700, paid_on: "2027-03-02" }],
+        });
+        render(<POPaymentTermsCard {...props(po)} />);
+        expect(screen.getAllByText(CAPTION)).toHaveLength(1);
+        expect(within(rowOf("Termin 3")).getByText(CAPTION)).toBeDefined();
+    });
+
+    test("shows no caption on planned terms", () => {
+        render(<POPaymentTermsCard {...props(afterPartialPayment())} />);
+        expect(screen.queryByText(CAPTION)).toBeNull();
+    });
+});
+
 describe("POPaymentTermsCard Catat Pembayaran (AC11, AC12)", () => {
     test("is one header button that opens the dialog", () => {
         const onRecordPayment = vi.fn();
