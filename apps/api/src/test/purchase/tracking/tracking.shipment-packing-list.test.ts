@@ -222,8 +222,9 @@ describe("Terima Fisik still asks for the SJ (AC17)", () => {
 describe("after Terima Fisik (AC14, AB5, BR9)", () => {
     test("AC14, AB5: an ETA or document change answers 409, and the ETA and the documents stay", async () => {
         const { po, destination } = await setup();
-        const { shipment } = await create(po, destination, packingList(), { shipped_on: "2026-12-01", transit_days: 10 });
-        await prisma.purchaseTrackingShipment.update({ where: { slug: shipment.slug }, data: { arrived_on: day("2026-12-11") } });
+        // BR39: the ship date is not before the PO date (the seed day) and not after today, so the test uses today.
+        const { shipment } = await create(po, destination, packingList(), { shipped_on: jakartaDate(), transit_days: 10 });
+        await prisma.purchaseTrackingShipment.update({ where: { slug: shipment.slug }, data: { arrived_on: day(jakartaDate(10)) } });
         const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug } });
 
         await expect(update(po, shipment.slug, shipment.revision, undefined, { transit_days: 12, note: "ETA revisi" })).rejects.toMatchObject({ statusCode: 409, code: "SHIPMENT_ALREADY_RECEIVED" });
