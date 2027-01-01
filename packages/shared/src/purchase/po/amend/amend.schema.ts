@@ -4,6 +4,7 @@ import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { SupplierCurrency } from "../../../enums.js";
 import {
   PurchaseExchangeRateSchema,
+  PURCHASE_ORDER_PAYMENT_TERM_LIMIT,
   PurchaseOrderChargeInputSchema,
   PurchasePositiveMoneySchema,
   PurchaseQuantitySchema,
@@ -94,7 +95,7 @@ export const RequestPurchaseOrderAmendBaseSchema = z.object({
   items: z.array(AmendItemSchema).min(1).max(200)
     .superRefine(uniqueBy((row) => row.item_slug, "item_slug", "Item PO tidak boleh duplikat")).optional(),
   charges: z.array(PurchaseOrderChargeInputSchema).max(20, "Maksimal 20 biaya tambahan").optional(),
-  payment_terms: z.array(AmendPaymentTermSchema).max(20, "Maksimal 20 termin pembayaran")
+  payment_terms: z.array(AmendPaymentTermSchema).max(PURCHASE_ORDER_PAYMENT_TERM_LIMIT, `Maksimal ${PURCHASE_ORDER_PAYMENT_TERM_LIMIT} termin pembayaran`)
     .superRefine(uniqueBy((row) => row.slug, "slug", "Identitas termin pembayaran tidak boleh duplikat")).optional(),
   // No default: an omitted flag keeps its stored value (BR14).
   no_additional_charges: z.boolean().optional(),
