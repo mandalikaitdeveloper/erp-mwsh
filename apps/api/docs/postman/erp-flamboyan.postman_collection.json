@@ -25057,14 +25057,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"amount\": \"2000.00\",\n  \"paid_on\": \"2026-12-11\",\n  \"note\": \"Transfer termin 1\",\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"amount\": \"2000.00\",\n  \"paid_on\": \"2026-12-11\",\n  \"note\": \"Transfer termin 1\",\n  \"term_slug\": \"{{purchase_payment_term_slug}}\",\n  \"remainder_choice\": \"KEEP\",\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "Catat satu pembayaran supplier dengan nominal; server mengalokasikan ke termin terbuka paling awal (lebih bayar melunasi termin berikutnya, kurang bayar pindah ke termin berikutnya). Requires purchase:po:{category}:pay. Body strict; amount > 0 dengan 2 desimal, maksimum sisa pembayaran PO; paid_on tidak setelah hari ini. Returns 201 with the PO detail and recorded_payment (slug, first_term_slug), 401, 403, 404, 409 (STALE_PURCHASE_ORDER_VERSION, idempotency key with another payload, or PAYMENT_TOTAL_EXCEEDED), or 422 (paid_on after today or before the PO creation day). A replay with the same key and payload returns 201 with the current detail and the stored recorded_payment."
+                "description": "Catat satu pembayaran supplier dengan nominal; server mengalokasikan ke termin terbuka paling awal (lebih bayar melunasi termin berikutnya). po-payment-term: term_slug wajib = termin terbuka paling awal (selain itu 422 PAYMENT_TERM_NOT_PAYABLE); remainder_choice KEEP (default, kurang bayar tetap di termin) atau MOVE (sisa pindah ke termin berikutnya, atau termin baru dengan new_term_due_date wajib bila termin terakhir; maksimal 20 termin). Requires purchase:po:{category}:pay. Body strict; amount > 0 dengan 2 desimal, maksimum sisa pembayaran PO; paid_on tidak setelah hari ini. Returns 201 with the PO detail and recorded_payment (slug, first_term_slug), 401, 403, 404, 409 (STALE_PURCHASE_ORDER_VERSION, idempotency key with another payload, or PAYMENT_TOTAL_EXCEEDED), or 422 (paid_on after today or before the PO creation day). A replay with the same key and payload returns 201 with the current detail and the stored recorded_payment."
               },
               "response": []
             },

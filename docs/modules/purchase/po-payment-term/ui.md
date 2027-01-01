@@ -1,6 +1,6 @@
 # Payment per term — UI
 
-Status: planned ([plan](../../../plans/2027-01-02-po-payment-term.md))
+Status: implemented ([plan](../../../plans/2027-01-02-po-payment-term.md))
 Delta on the existing PO detail: the `Catat Pembayaran` dialog, the terms card, and the `Batalkan Pembayaran` dialog. No new
 route, no new screen, no new list.
 
@@ -37,7 +37,7 @@ Entry point: a holder of the category `pay` key opens the PO detail and uses `Ca
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Catat Pembayaran, Batalkan Pembayaran (`purchase:po:<category>:pay`) | planned (delta) |
+| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Catat Pembayaran, Batalkan Pembayaran (`purchase:po:<category>:pay`) | implemented (delta) |
 
 `<category>` is `local`, `import`, or `fragrance`, the category of the PO supplier.
 

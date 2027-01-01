@@ -1,6 +1,6 @@
 # Payment per term — data
 
-Status: planned ([plan](../../../plans/2027-01-02-po-payment-term.md))
+Status: implemented ([plan](../../../plans/2027-01-02-po-payment-term.md))
 One migration on two existing tables. Both new columns are nullable. No backfill: no stored row changes (BR10).
 
 ```mermaid

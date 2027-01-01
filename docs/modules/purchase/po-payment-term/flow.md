@@ -1,6 +1,6 @@
 # Payment per term — flow
 
-Status: planned ([plan](../../../plans/2027-01-02-po-payment-term.md))
+Status: implemented ([plan](../../../plans/2027-01-02-po-payment-term.md))
 The allocation stays one pure function in `@erp/shared` (`payment/payment-allocation.ts`). The service writes its result; the
 dialog shows it as the preview (termin-tracking `flow.md#allocation`). This file lists only the changes.
 
