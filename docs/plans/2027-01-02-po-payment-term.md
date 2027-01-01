@@ -121,7 +121,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: PENDING
+- Execution mode: `1` (Full execution; user 2027-01-02, start bundle)
 - Transport: `orca` (this session has an Orca terminal; same as po-date-lock)
 - Orchestrator: this session (claude:opus)
 - Doc author: this session (claude:opus)
@@ -155,3 +155,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | self-review ARC | – | claude:opus | 85de4542a → this commit | plan checklist; `references/plan-checks.md` greps (required field callers L121 L568, payment deletes L290, constraint-name lists L148, `_count` L501: none); task table 22 rows × 9 columns; `path:line` of N1–N8 read in the code; test globs of `test:logic` and `test:ui` checked (L120) | 0 | every field in `api.md` has a consumer in `ui.md`; BR1–BR10 and AC1–AC14 map to T4, T5, T8, T9, T12–T14 Verifications; no path in two tracks; split A/B re-base found by caller grep and added to `flow.md` |
 | review DESIGN+PLAN r1 | – | codex:gpt-6-luna high | 5c749b6ec | two parallel read-only slices (design, plan) | 0 | A: REVISE, F1 medium (a replay after a cancel does not keep the stored target) accepted: BR7 now says the target is history and BR2 holds in the replay; AC15 added; flow.md note. B: REVISE, F1 medium (T8 and T9 both own the api caller files) accepted: T8 owns every N8 caller, T9 only its two files. No lesson: both are design gaps the review loop exists for. Records `/tmp/po-payment-term/review/dp-r1-{A,B}.last` |
 | review DESIGN+PLAN r2 | – | codex:gpt-6-luna high | 9484f8fb6 | delta slice (5c749b6ec..9484f8fb6) | 0 | APPROVED, 0 findings; both r1 findings fixed. Record `/tmp/po-payment-term/review/dp-r2-A.last` |
+| start bundle | – | user | d01649590 → this commit | design + plan approved, mode 1 | – | user 2027-01-02 "Setuju, mode 1 Full"; base unchanged (`d284b821c`) |
