@@ -94,7 +94,7 @@ Test files: `po.arrival-segments.chain.test.ts`, `po.arrival-segments.detail.tes
 | WB19 | BR10 | `apps/api/src/modules/application/purchase/internal/po-arrival-segments.shared.ts:66` | the wire schema refuses a negative value | `po.arrival-segments.schema.test.ts` → "po-eta-lead-time: arrival segments on the PO detail item line (api.md)" → "refuses a negative day count, a fraction, and an unknown source (BR10)" | PASS |  |
 
 N1 (BR8): the AC17 test puts the later date first in the shipment list, so it did not fail when the code took the first shipment (Q1).
-`beda01ac7` adds two tests: a later ATA in the second shipment, and the tie rule. A "take the first arrival" mutation fails both, and a mutation without the tie branch fails the tie test (`/tmp/po-eta-lead-time/q-tests.log`).
+`beda01ac7` adds two tests: a later ATA in the second shipment, and the tie rule. A "take the first arrival" mutation fails both, and a mutation without the tie branch fails the tie test (`.design-board/qa/po-eta-lead-time/q-tests.log`).
 
 ## Security review
 
