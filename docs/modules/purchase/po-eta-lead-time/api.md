@@ -1,6 +1,6 @@
 # PO arrival estimate by lead time segments — API
 
-Status: planned
+Status: planned ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
 Delta on one existing endpoint. No new endpoint, no new permission key, no migration.
 
 | Method | Path | Permission | Change | Rule |

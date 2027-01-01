@@ -1,6 +1,6 @@
 # PO arrival estimate by lead time segments — flow
 
-Status: planned
+Status: planned ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
 Read-only computation on the PO detail read. No state, no job, no write.
 
 ## Sources per item line

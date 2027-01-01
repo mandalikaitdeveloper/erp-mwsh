@@ -1,6 +1,6 @@
 # PO arrival estimate by lead time segments — UI
 
-Status: planned
+Status: planned ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
 Delta on the existing PO detail and PO print. No new route, no new screen, no new list.
 
 ## Screen design decisions

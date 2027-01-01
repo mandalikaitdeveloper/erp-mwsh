@@ -1,9 +1,9 @@
 # PO arrival estimate by lead time segments
 
-Status: designed
+Status: planned ([plan](../../../plans/2027-01-01-po-eta-lead-time.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
-Plans: none yet
+Plans: [2027-01-01-po-eta-lead-time](../../../plans/2027-01-01-po-eta-lead-time.md)
 
 ## Purpose
 
