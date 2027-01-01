@@ -119,10 +119,10 @@ Notes:
 - Team mode: team
 - Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
 - QA report: `docs/qa/2027-01-01-po-date-lock.md` (black box AC1–AC14, white box BR1–BR8)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `f0467fb83`
+- Fork SHA (track worktrees start here): `f0467fb83`
 - Base commit: `d284b821c` (origin/staging)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track: be = worktree `../ERP-FLAMBOYAN-po-date-created-day-be`, dev DB `flamboyan_pdl_be` (REDIS_DB 9), test DB `flamboyan_pdl_be_test` (REDIS_DB 8), scoped serial test runs, no server; fe = worktree `../ERP-FLAMBOYAN-po-date-created-day-fe`, Vitest only, no database
 
 ## Ledger
 
@@ -133,3 +133,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | self-review SA | – | claude:opus | b8c502c3b → 338f05395 | SA part A checklist (`feature-design` step 6) | 0 | README `## Ready` hand-off note: every answer in the docs, A1–A4 as ASSUMPTION rows, AC1–AC14 testable, `ui.md` has the Screen design decisions table |
 | review DESIGN+PLAN r1 | – | codex:gpt-6-luna high | fb64e4345 | two parallel read-only slices (design, plan) | 0 | APPROVED both, 0 findings: [A](../reviews/2027-01-01-po-date-lock-design-plan-r1-A.md), [B](../reviews/2027-01-01-po-date-lock-design-plan-r1-B.md) |
 | self-review ARC | – | claude:opus | fb64e4345 | plan checklist, `references/plan-checks.md` greps (L568 HTTP callers, L212 additive lock, L246 removal after merge, L234 replaced tests) | 0 | every endpoint in api.md has a consumer; BR1–BR8 and AC1–AC14 map to T7, T8, T11, T12 Verifications; no path in two tracks |
+| build T4 | T4 | claude:opus | d6fa83917 → f0467fb83 | `bun test src/purchase/po/po-date-rule.test.ts` RED (import of `businessDayOf` fails) then GREEN 26 pass; `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web --force` | 0 | shared gate 3648 pass; parity 0 error; first typecheck run exit 2 in the new worktree, forced rerun 3/3 green (cause not confirmed; no lesson) |
+| hand-off ARC → BE, FE | T6 | claude:opus | f0467fb83 | contract SHA recorded | 0 | fork SHA f0467fb83; track worktrees `-be`, `-fe` |
