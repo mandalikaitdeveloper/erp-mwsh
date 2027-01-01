@@ -1417,6 +1417,33 @@ describe("po-date-lock: the server owns the PO date (BR1, BR2, AB1)", () => {
         expect(await storedDay(draft.slug)).toBe("2027-01-05");
     });
 
+    test("AC7: submit and approve of a December-WO draft dated 2027-01-05 succeed with a POL20270105 number", async () => {
+        const december = await fixture.createWorkOrder(rmItem.id, 12, 2026, 100);
+        setSystemTime(CREATED_AT);
+        const token = await writeToken();
+        const created = await app.request("/api/app/purchase/po", {
+            method: "POST", headers: json(token),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG, idempotency_key: crypto.randomUUID(),
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 4, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: december.id, allocated_qty: 4 }] }],
+            }),
+        });
+        expect(created.status).toBe(201);
+        const draft = PurchaseOrderEnvelopeSchema.parse(await created.json()).data;
+        const order = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:order"], is_system: false, email: ACTOR });
+        const approver = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "approver@po-route.test" });
+
+        const submitted = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST", headers: json(order), body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
+        });
+        expect(submitted.status).toBe(200);
+        const pending = (await submitted.json()).data;
+        const approved = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, approveRequestInit(approver, { expected_version: pending.version }));
+
+        expect(approved.status).toBe(200);
+        expect((await approved.json()).data.po_number).toStartWith("POL20270105");
+    });
+
     test("AC13: a save of a draft from before the release keeps its stored PO date", async () => {
         const draft = await createDraftAt("2027-01-05");
         await prisma.purchaseOrder.update({

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { splitDraft, previewSplit } from "../../../../modules/application/purchase/po/split/split.service.js";
@@ -169,6 +169,27 @@ describe("a split by lines and quantity (BR10, BR11; AC16)", () => {
         expect(originRow.total_amount.toString()).toBe("18000000");
         expect(created.total_amount.toString()).toBe("12000000");
         expect(created.payment_terms.map((term) => term.amount.toString())).toEqual(["6000000", "6000000"]);
+    });
+
+    test("po-date-lock AC10, AC14, BR4, BR8: a split of a December-WO draft on 2027-01-08 succeeds and copies the origin PO date", async () => {
+        setSystemTime(new Date("2027-01-08T03:00:00.000Z"));
+        try {
+            const { supplier, items } = await setup();
+            const wo = await createWorkOrder(items[0]!.id, 10_000, { month: 12, year: 2026 });
+            const origin = await seedDraft(supplier.id, [
+                { itemId: items[0]!.id, unitId: items[0]!.unitId, ordered: 10_000, allocations: [{ woId: wo.id, qty: 10_000 }] },
+            ], { poDate: new Date("2027-01-05T00:00:00.000Z"), source: "FORECAST_WORK_ORDER" });
+
+            const result = await splitDraft(origin.slug, bodyOf({
+                kind: "LINES", keep: [lineQty(itemOf(origin, 0), 0)], parts: [{ lines: [lineQty(itemOf(origin, 0), 10_000)] }],
+            }), ACTOR_USER, ACTOR);
+
+            const created = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: result.created[0]!.slug } });
+            expect(created.po_date.toISOString().slice(0, 10)).toBe("2027-01-05");
+            expect(created.created_at.toISOString().slice(0, 10)).toBe("2027-01-08");
+        } finally {
+            setSystemTime();
+        }
     });
 
     test("a part can leave the origin with no line when every part takes its rest: the origin stays a draft", async () => {

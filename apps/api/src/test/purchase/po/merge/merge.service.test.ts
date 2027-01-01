@@ -396,15 +396,12 @@ describe("BR19: the result passes the PO date rule", () => {
         return { main, other };
     };
 
-    test("a main draft whose po_date is outside the WO month of the merged lines is refused with a po_date field error and nothing changes", async () => {
+    test("po-date-lock AC10, BR4: a main draft whose po_date is outside the WO month of the merged lines merges", async () => {
         const { main, other } = await seedPair(new Date(Date.UTC(YEAR, 1, 10)));
-        const before = await stateOf([main, other]);
 
-        const error = await runMerge([main, other], main).then(() => null, (thrown: unknown) => thrown as { statusCode: number; message: string; details: Array<{ path: string[] }> });
+        const result = await runMerge([main, other], main);
 
-        expect(error).toMatchObject({ statusCode: 422, message: expect.stringContaining("Tanggal PO harus di bulan WO") });
-        expect(error!.details.map((row) => row.path)).toEqual([["po_date"]]);
-        expect(await stateOf([main, other])).toEqual(before);
+        expect(result.main).toMatchObject({ slug: main.slug, line_count: 2 });
     });
 
     test("a main draft whose po_date is in the WO month of the merged lines merges", async () => {
