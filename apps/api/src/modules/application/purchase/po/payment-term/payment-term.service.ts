@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../../../config/prisma.js";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PURCHASE_ORDER_PAYMENT_TERM_LIMIT, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
@@ -89,10 +89,16 @@ const refuseNewTermDue = (message: string): never => {
     throw new ValidationError(message, [{ path: ["new_term_due_date"], message }]);
 };
 
+const refuseTermLimit = (): never => {
+    const message = `Maksimal ${PURCHASE_ORDER_PAYMENT_TERM_LIMIT} termin pembayaran; pilih Tetap di termin ini`;
+    throw new ValidationError(message, [{ path: ["remainder_choice"], message }]);
+};
+
 /**
  * po-payment-term BR2, BR5, BR6 (flow.md → Record a payment, steps 2–4). The target is the earliest open term; another
  * `term_slug` is 422. An amount that reaches the target remainder stores `KEEP`. A run with the pending payment says
- * whether the choice needs a new term; that term needs a due date on or after `paidOn`. `terms` are in `sort_order`.
+ * whether the choice needs a new term; that term needs a due date on or after `paidOn`, and the PO must be below the term
+ * limit. `terms` are in `sort_order`.
  */
 const planPayment = (
     po: { exchange_rate: Prisma.Decimal },
@@ -123,6 +129,7 @@ const planPayment = (
     });
     if (planned.new_term === null) return { choice, newTermDue: null };
     if (request.newTermDue === null) return refuseNewTermDue("Jatuh tempo termin baru wajib diisi");
+    if (terms.length >= PURCHASE_ORDER_PAYMENT_TERM_LIMIT) return refuseTermLimit();
     if (request.newTermDue.getTime() < request.paidOn.getTime()) {
         return refuseNewTermDue("Jatuh tempo termin baru tidak boleh sebelum tanggal bayar");
     }

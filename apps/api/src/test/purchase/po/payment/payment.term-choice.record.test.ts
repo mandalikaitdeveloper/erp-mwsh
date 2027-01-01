@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { randomUUID } from "node:crypto";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { PURCHASE_ORDER_PAYMENT_TERM_LIMIT } from "@erp/shared/purchase/po/po.schema";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment, type RecordPaymentInput } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { TEST_SUPERADMIN_ID } from "../../../setup.js";
@@ -251,6 +252,39 @@ describe("idempotency (S11)", () => {
         const { remainder_choice: _dropped, ...withoutChoice } = input;
 
         expect((await record(withoutChoice)).replayed).toBe(true);
+    });
+});
+
+describe("term limit (BR6, S22)", () => {
+    const LIMIT_MESSAGE = `Maksimal ${PURCHASE_ORDER_PAYMENT_TERM_LIMIT} termin pembayaran; pilih Tetap di termin ini`;
+
+    /** A PO that already holds the term limit; every term but the last is paid, so the last one is the target. */
+    const seedFullPo = async (): Promise<string> => {
+        po = await seedPaymentPo(PREFIX, { amounts: Array.from({ length: PURCHASE_ORDER_PAYMENT_TERM_LIMIT }, () => 1000) });
+        await pay(String((PURCHASE_ORDER_PAYMENT_TERM_LIMIT - 1) * 1000));
+        return termSlug(PURCHASE_ORDER_PAYMENT_TERM_LIMIT);
+    };
+
+    test("a MOVE that needs one term more is 422 on remainder_choice and stores nothing", async () => {
+        const target = await seedFullPo();
+        const version = await currentVersion();
+
+        await expect(pay("500", { term_slug: target, remainder_choice: "MOVE", new_term_due_date: dayOf("2027-07-01") })).rejects.toMatchObject({
+            statusCode: 422, message: LIMIT_MESSAGE, details: [{ path: ["remainder_choice"], message: LIMIT_MESSAGE }],
+        });
+
+        expect(await paymentRows()).toHaveLength(1);
+        expect(await termRows()).toHaveLength(PURCHASE_ORDER_PAYMENT_TERM_LIMIT);
+        expect(await currentVersion()).toBe(version);
+    });
+
+    test("KEEP on the same PO succeeds", async () => {
+        const target = await seedFullPo();
+
+        await pay("500", { term_slug: target, remainder_choice: "KEEP" });
+
+        expect(await paymentRows()).toHaveLength(2);
+        expect(await termRows()).toHaveLength(PURCHASE_ORDER_PAYMENT_TERM_LIMIT);
     });
 });
 
