@@ -176,11 +176,11 @@ describe("detail — number_change_block (BR6)", () => {
     });
 });
 
-describe("detail — po_date_rule (BR2, BR3)", () => {
-    test("a PO whose lines draw from one WO month is locked to that month", async () => {
+describe("detail — po_date_rule (po-date-lock BR4, BR5)", () => {
+    test("a PO whose lines draw from one WO month is not locked to that month", async () => {
         const po = await orderedPo(isoDate("2026-10-15"), [woLine(RM_OCT, woOct)]);
 
-        expect((await detail(po.slug, system)).po_date_rule).toEqual({ kind: "WO_MONTH", month: 10, year: 2026 });
+        expect((await detail(po.slug, system)).po_date_rule).toEqual({ kind: "UP_TO_MONTH", month: 11, year: 2026 });
     });
 
     test("a free PO accepts every month up to the current business month", async () => {

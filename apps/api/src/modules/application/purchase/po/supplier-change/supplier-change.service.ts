@@ -7,7 +7,6 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../../li
 import type { RequestUser } from "../../../../../types/index.js";
 import {
     assertPurchaseExchangeRate,
-    assertPurchaseOrderDateAllowed,
     assertPurchaseOrderPermission,
     assertPurchaseTotalsWithinBounds,
     calculatePurchaseOrderTotals,
@@ -21,7 +20,6 @@ import {
     toMoneyNumber,
     toNumber,
     toUnitPriceNumber,
-    workOrderMonthKey,
 } from "../../internal/purchase-order.shared.js";
 import { linePriority } from "../../internal/purchase-order-priority.shared.js";
 import { assertNoRefusingBlockers, partitionBlockers, poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
@@ -479,26 +477,6 @@ const moveAndJoinLines = async (tx: Db, moved: readonly DraftLine[], target: Tar
 };
 
 /**
- * BR19: every resulting draft passes the PO date rule of its own lines (`po-date-rule.ts`). One query reads the WO months of all
- * result drafts. The refusal keeps the text of the rule and names the draft.
- */
-const assertResultPoDates = async (tx: Db, drafts: ReadonlyArray<{ id: string; label: string; poDate: Date }>): Promise<void> => {
-    const allocations = await tx.pOWorkOrderAllocation.findMany({
-        where: { po_item: { po_id: { in: drafts.map((draft) => draft.id) } } },
-        select: { po_item: { select: { po_id: true } }, work_order: { select: { month: true, year: true } } },
-    });
-    for (const draft of drafts) {
-        const months = allocations.filter((row) => row.po_item?.po_id === draft.id).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
-        try {
-            assertPurchaseOrderDateAllowed(months, draft.poDate);
-        } catch (error) {
-            if (error instanceof ValidationError) throw new ValidationError(`${draft.label}: ${error.message}`, error.details);
-            throw error;
-        }
-    }
-};
-
-/**
  * The new destination of a move (draft-move-panel flow.md → New destination draft). With the current supplier it is a copy of the
  * origin header with its charges, as in a split. With another supplier it copies the header except supplier, currency, rate, and charges.
  */
@@ -649,12 +627,8 @@ const applyMove = async (tx: Db, change: LockedChange, actorEmail: string, facts
     const linePrices = new Map(landed.map(({ line, slug }) => [slug, plan.prices.get(line.slug) ?? ZERO] as const));
     const targetAfter = await recomputeDraft(tx, { poId: destination.id, actorEmail, linePrices, bumpVersion: target !== null });
 
-    // BR19: the PO date rule of the origin and of the target, before the other save rules (as in `po.service.ts`).
+    // The PO date of the destination, which the one-active-PO rule reads. No PO date rule applies here (po-date-lock BR4).
     const poDate = targetPo?.po_date ?? po.po_date;
-    await assertResultPoDates(tx, [
-        { id: po.id, label: po.po_number ?? po.slug, poDate: po.po_date },
-        { id: destination.id, label: target?.label ?? NEW_DRAFT_LABEL, poDate },
-    ]);
     if (targetAfter.source !== "MANUAL") {
         await assertDestinationItems(tx, landed, { id: destination.id, poDate, wasUnderRule: targetPo !== undefined && targetPo.source !== "MANUAL" });
     }
