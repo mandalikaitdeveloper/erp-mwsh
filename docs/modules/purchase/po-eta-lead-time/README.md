@@ -99,7 +99,7 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 | BR7 | When D3 or D4 is empty, the total and `Estimasi Tiba Rinci` are empty. The global estimate of BR1 stays. Exception: an item with an ATA shows `Estimasi Tiba Rinci` = ATA and total = ATA − D0, also when D3 is empty; Produksi and Pengiriman then stay empty. | user 2027-01-01 ("kalau tidak ada yaudah kosongi kasih keterangan") | service + UI | implemented |
 | BR8 | An item in two or more shipments uses the latest date over its shipments, each with its ATA, else its ETA. A shipment without an ETA adds no date. | ASSUMPTION A1 | service | implemented |
 | BR9 | On the PO print, the small detail text under each item name shows the global date, `LT <n> hari`, and `Rinci <date>` when `Estimasi Tiba Rinci` exists, joined by ` · ` (today it shows the global date only, `po-print.ts:180`). The header field `Estimated Arrival Date` keeps the global date. The print shows no segment. | user 2027-01-01 (Q "Ringkas: hari + tanggal"; the print goes to the supplier) | UI (print) | implemented |
-| BR10 | A segment that comes out below 0 from stored dates shows 0; the total stays D4 − D0. | ASSUMPTION A3 | service | implemented |
+| BR10 | A segment that comes out below 0 from stored dates shows 0. The total is D4 − D0, not the sum of the shown segments, and at least 0. | ASSUMPTION A3 | service | implemented |
 
 ## Acceptance criteria
 
@@ -171,7 +171,7 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR10.
 - ASSUMPTION A1: an item in two or more shipments uses the latest date over its shipments (BR8). The start bundle shows it.
 - Q (design): How does the item table show the segments? → A: always visible, with a reworked, tidy layout: a full-width segment strip under each item row. (user: "2 rombak saja dan pastikan rapih dengan baik")
 - Note: the earlier ASSUMPTION A2 (old `rm_id` line) is void: the detail read refuses a PO with an `rm_id` line (`po.service.ts:362`, items BR3).
-- ASSUMPTION A3: a segment below 0 from stored dates shows 0 (BR10). The start bundle shows it.
+- ASSUMPTION A3: a segment below 0 from stored dates shows 0 (BR10). The total is D4 − D0 and at least 0: an ATA before the created day shows `Total 0 hari`. The start bundle shows it.
 
 ## Ready
 

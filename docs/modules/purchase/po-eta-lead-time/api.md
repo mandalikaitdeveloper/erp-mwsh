@@ -23,7 +23,7 @@ Additive only (H06). Both fields are optional in `@erp/shared` (`packages/shared
 | `arrival_segments.payment_wait` | `{ days: int ≥ 0, source: "ACTUAL" \| "TERM_DUE" \| "NO_TERM" }` | D2 − D1 | BR4, BR10 |
 | `arrival_segments.production` | `{ days: int ≥ 0 \| null, source: "ACTUAL" \| "PURCHASE_INPUT" \| "HISTORY" \| null }` | D3 − D2; both `null` when no source | BR5, BR10 |
 | `arrival_segments.shipping` | `{ days: int ≥ 0 \| null, source: "ACTUAL" \| "PURCHASE_INPUT" \| "HISTORY" \| null }` | D4 − D3; both `null` when no source or D3 is empty | BR6, BR7, BR10 |
-| `arrival_segments.total_days` | int ≥ 0, nullable | D4 − D0; `null` when D4 is empty | BR7 |
+| `arrival_segments.total_days` | int ≥ 0, nullable | D4 − D0, at least 0; `null` when D4 is empty | BR7, BR10 |
 | `arrival_segments.estimated_arrival_date` | `zDate`, nullable | D4 (`Estimasi Tiba Rinci`) | BR7, BR8 |
 
 The sources are one exported enum schema (`PurchaseOrderArrivalSegmentSourceSchema`), not a Prisma enum, so `check:parity`
