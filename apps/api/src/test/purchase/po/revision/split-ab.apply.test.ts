@@ -216,6 +216,17 @@ describe("AC34, BR24, BR25, BR26, BR27: the approve with both documents", () => 
     });
 });
 
+describe("po-date-lock BR8: the PO date of a revision split", () => {
+    test("po-date-lock BR8: a revision split gives PO B the PO date of PO A", async () => {
+        const po = await seed();
+
+        await approve(po.po_slug, await requestSplit(po.po_id, po.po_slug, po.po_item_slugs[0]!, 3000));
+
+        expect((await poOf(po.po_id)).po_date).toEqual(day("2027-01-10"));
+        expect((await childOf(po.po_id)).po_date).toEqual(day("2027-01-10"));
+    });
+});
+
 describe("AC35, BR26: a later split takes the next letter", () => {
     test("a second split of A gives -C", async () => {
         const po = await seed();
