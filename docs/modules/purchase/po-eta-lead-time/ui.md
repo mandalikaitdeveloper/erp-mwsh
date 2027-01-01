@@ -16,7 +16,7 @@ From `frontend-design`. Each row names the choice and its reason.
 | Segment content | Read-only fact | Label, days in bold (`7 hari`), the source below in small muted text | The user reads the days first, the source second |
 | Empty segment | Inline text | `—` and the note in `text-warning` small text ("Menunggu estimasi produksi dari Purchase" or "Menunggu estimasi pengiriman dari Purchase") | BR5, BR6, BR7; a waiting state, not an error; no toast, no dialog |
 | `Estimasi Tiba Rinci` empty | Inline text | `—` with "Belum lengkap" in muted text | BR7 |
-| PO print (`Cetak`) | Print document (existing), grayscale (DS-P01) | The `Estimasi Tiba` column shows three short lines: the global date, `LT <n> hari`, and `Rinci <date>` when it exists. No segment | BR9; the print goes to the supplier |
+| PO print (`Cetak`) | Print document (existing), grayscale (DS-P01) | The small detail text under each item name shows `<global date> · LT <n> hari · Rinci <date>` (the last part only when it exists). The header field `Estimated Arrival Date` keeps the global date. No segment | BR9; the print goes to the supplier |
 | Message channel | None | No toast, no banner, no dialog | Read-only data |
 
 ## Screen flow
@@ -100,9 +100,10 @@ The `Lihat Rincian` table shows the same strip under each item row.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Column `Estimasi Tiba`, line 1 | `estimated_arrival_date` | existing print (client side, from the detail response) | `purchase:po:<category>:read` | AC18, AC19 |
-| Line 2 | `LT <lead_time_days> hari` (absent when `null`) | same | same | AC18, AC19 |
-| Line 3 | `Rinci <arrival_segments.estimated_arrival_date>` (absent when `null`) | same | same | AC18, AC19 |
+| Item detail text, part 1 | `estimated_arrival_date` | existing print (client side, from the detail response) | `purchase:po:<category>:read` | AC18, AC19 |
+| Part 2 | `LT <lead_time_days> hari` (absent when `null`) | same | same | AC18, AC19 |
+| Part 3 | `Rinci <arrival_segments.estimated_arrival_date>` (absent when `null`) | same | same | AC18, AC19 |
+| Header field `Estimated Arrival Date` | `estimated_arrival_date` when all lines share it (unchanged, `po-print.ts:275`) | same | same | – |
 
 No segment name and no source appears on the print.
 

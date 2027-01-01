@@ -98,7 +98,7 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 | BR6 | D4 = the ATA (`arrived_on`) of the shipment of the item (`Aktual`). Else its ETA (`eta_date` = ship date + transit days, `Input Purchase`). Else D3 + the history of the PO supplier: `ROUND(AVG(arrived_on − shipped_on))` over all arrived shipments of the supplier (`Histori`). Else empty with the note "Menunggu estimasi pengiriman dari Purchase". | user 2027-01-01 ("gunakan hasil ATA"; Q "Per supplier"; Q "Semua data") | service | idea |
 | BR7 | When D3 or D4 is empty, the total and `Estimasi Tiba Rinci` are empty. The global estimate of BR1 stays. Exception: an item with an ATA shows `Estimasi Tiba Rinci` = ATA and total = ATA − D0, also when D3 is empty; Produksi and Pengiriman then stay empty. | user 2027-01-01 ("kalau tidak ada yaudah kosongi kasih keterangan") | service + UI | idea |
 | BR8 | An item in two or more shipments uses the latest date over its shipments, each with its ATA, else its ETA. A shipment without an ETA adds no date. | ASSUMPTION A1 | service | idea |
-| BR9 | The PO print keeps the column `Estimasi Tiba` with the global date and the text `LT <n> hari`. When `Estimasi Tiba Rinci` exists, the column also shows that date. The print shows no segment. | user 2027-01-01 (Q "Ringkas: hari + tanggal"; the print goes to the supplier) | UI (print) | idea |
+| BR9 | On the PO print, the small detail text under each item name shows the global date, `LT <n> hari`, and `Rinci <date>` when `Estimasi Tiba Rinci` exists, joined by ` · ` (today it shows the global date only, `po-print.ts:180`). The header field `Estimated Arrival Date` keeps the global date. The print shows no segment. | user 2027-01-01 (Q "Ringkas: hari + tanggal"; the print goes to the supplier) | UI (print) | idea |
 | BR10 | A segment that comes out below 0 from stored dates shows 0; the total stays D4 − D0. | ASSUMPTION A3 | service | idea |
 
 ## Acceptance criteria
@@ -122,8 +122,8 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 | AC15 | BR2–BR6 | Given a Draft PO created 2027-01-05, first term due 2027-01-15, production history 23 days, shipping history 16 days, then the segments are 7 + 3 + 23 + 16, the total is 49 hari, and `Estimasi Tiba Rinci` = 23 Feb 2027 | `/purchase/po/$slug` | service test + UI test |
 | AC16 | BR6, BR7 | Given supplier S without arrived shipments and an item not shipped, then `Pengiriman` is empty with "Menunggu estimasi pengiriman dari Purchase", and `Estimasi Tiba Rinci` is empty while `Estimasi Tiba` (BR1) stays | `/purchase/po/$slug` | UI test |
 | AC17 | BR8 | Given an item in two shipments, one arrived 2027-02-20 and one on the way with ETA 2027-03-01, then D4 = 1 Mar 2027 | `/purchase/po/$slug` | service test |
-| AC18 | BR9 | Given the item of AC15 with PO date 2027-01-05 and master lead time 45 days, when the user prints the PO, then the column `Estimasi Tiba` shows 19 Feb 2027, `LT 45 hari`, and 23 Feb 2027, and no segment name | PO print | UI test |
-| AC19 | BR9 | Given the item of AC9, when the user prints the PO, then the column shows only the global date and `LT <n> hari` | PO print | UI test |
+| AC18 | BR9 | Given the item of AC15 with PO date 2027-01-05 and master lead time 45 days, when the user prints the PO, then the detail text under the item name reads `19 Feb 2027 · LT 45 hari · Rinci 23 Feb 2027`, with no segment name | PO print | UI test |
+| AC19 | BR9 | Given the item of AC9, when the user prints the PO, then the detail text shows only the global date and `LT <n> hari` | PO print | UI test |
 
 QA scope: report needed: black box AC1–AC19, white box BR1–BR10.
 

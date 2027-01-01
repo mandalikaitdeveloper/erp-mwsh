@@ -1,0 +1,138 @@
+# Plan: PO arrival estimate by lead time segments
+
+Date: 2027-01-01 · Branch: `feature/po-eta-lead-time` (flow §2.0) · Tier: Standard
+Modules: [purchase/po-eta-lead-time](../modules/purchase/po-eta-lead-time/README.md)
+
+## Change brief
+
+- Each item line of the PO detail keeps `Estimasi Tiba` = PO date + master lead time and shows `LT <n> hari`
+  ([README BR1](../modules/purchase/po-eta-lead-time/README.md#business-rules)).
+- A full-width strip under each item row shows four segments in days with their source: Approval, Menunggu Pembayaran,
+  Produksi, Pengiriman, then the total and `Estimasi Tiba Rinci` (BR2–BR8, [ui.md](../modules/purchase/po-eta-lead-time/ui.md)).
+- Sources in order: actual dates, Purchase entries on PO Tracking, supplier history, else empty with a note (BR5, BR6, BR7).
+- The PO print adds `LT <n> hari` and `Rinci <date>` to the item detail text; no segment (BR9).
+- The API adds two optional fields to the item line of `GET /api/app/purchase/po/:slug` only
+  ([api.md](../modules/purchase/po-eta-lead-time/api.md)); the chain is a pure function over four batched reads
+  ([flow.md](../modules/purchase/po-eta-lead-time/flow.md)).
+- Inspected models: `PurchaseOrder` (`created_at`, `ordered_at`), `PurchaseOrderPaymentTerm` (`due_date`, `sort_order`),
+  `PurchaseTrackingProduction`, `PurchaseTrackingShipment`, `PurchaseTrackingShipmentItem`, `ItemSupplier.lead_time`
+  (`apps/api/prisma/schema.prisma`). They hold every needed value: no schema change and no migration (flow §6.2 step 1).
+- Non-goals: the master lead time value, the RM forecast safety stock, the PO ETA of PO Tracking, the PO list
+  `Estimasi Selesai`, the PO date (po-date-lock, branch `feature/po-date-created-day`).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. One holder holds every position (team mode).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan.99 | T1–T3 | Ready stop passed; SA hand-off note in the README `## Ready` | ARC (mikaeladityan.99) |
+| ARC | mikaeladityan.99 | T4–T6, T15–T16 | Start bundle approved, `self-review ARC` row, contract SHA (T4). Records: module docs `implemented`, PRD row `qa` (T15) | BE, FE (mikaeladityan.99); after T16: QA |
+| BE | mikaeladityan.99 | T7–T10 | `be` tasks in the ledger, affected tests and API type check green, security evidence, track merged into the branch | ARC (records) |
+| FE | mikaeladityan.99 | T11–T14 | `fe` tasks in the ledger, affected tests and web type check green, security evidence, track merged into the branch | ARC (records) |
+| QA | mikaeladityan.99 | T17–T20 | CODE branch review `APPROVED`, QA report PASS, live QA on the branch, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/po-eta-lead-time/README.md`, `docs/modules/purchase/po-eta-lead-time/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`3e6b12d28`); design commit `84fa79e15` | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note: every BR has an AC, every AC has a negative or boundary case, every `Elements` row names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready`; next ARC. SA stops | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.arrival-segments.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | See N1. Additive only (L212). New cases fail first: the item line parses without both fields; parses with `lead_time_days` 45 and a full `arrival_segments`; refuses a negative `days` and an unknown source. `cd packages/shared && bun test src/purchase/po/po.arrival-segments.schema.test.ts`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every field in `api.md` has a consumer in `ui.md`, `references/plan-checks.md` greps | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in `Execution Context`; next BE and FE. ARC stops until T10 and T14 | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/purchase/internal/po-arrival-segments.shared.ts`, `apps/api/src/test/purchase/po/po.arrival-segments.chain.test.ts` | `backend-endpoint`, `backend-testing` | T11, D09 | See N2. Pure unit tests fail first, one case per AC2–AC7, AC10, AC11, AC13, AC14, AC15, AC17 and BR7 exception (ATA without production finish) and BR10 (negative span shows 0). `bun run --cwd apps/api test src/test/purchase/po/po.arrival-segments.chain.test.ts`; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/purchase/internal/tracking-history.shared.ts`, `apps/api/src/modules/application/purchase/internal/tracking-auto-start.shared.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/test/purchase/po/po.arrival-segments.detail.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D09, S05, T11 | See N3. New cases fail first against the test database: AC8 (production history 20 and 25 days gives 23 `HISTORY`), AC9 (no history gives `null` production and `null` total), AC12 (shipping history 14 and 17 gives 16 `HISTORY`), AC16 (no shipping history gives `null` shipping, `estimated_arrival_date` kept), AB2 (history of another supplier is not read), AB3 (a PO with 5 items runs the same number of queries as a PO with 1 item), AC1 (`lead_time_days` 45 and `estimated_arrival_date` 2027-02-19), a list row has no `arrival_segments`. The auto-start cases of termin-tracking BR15 and BR16 stay green. `bun run --cwd apps/api test src/test/purchase/po/ src/test/purchase/tracking/`; `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | S05, D09 | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2027-01-01-po-eta-lead-time-be-security.md`; AB1–AB3 named with their tests; ledger row `self-review BE` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/po-eta-lead-time-be` merged into the branch with `git merge --no-ff` (O7); next ARC for records. BE stops | T9 |
+| T11 | fe | FE | ui | `apps/web/src/features/purchase/po/po-arrival-segment-text.ts`, `apps/web/src/features/purchase/po/components/po-arrival-segments.tsx`, `apps/web/src/features/purchase/po/components/po-detail-items.tsx`, `apps/web/src/features/purchase/po/components/po-lines-table.tsx`, `apps/web/src/test/purchase/po/po-arrival-segment-text.test.ts`, `apps/web/src/test/purchase/po/components/po-arrival-segments.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-F, FT02, F001 | See N4. New cases fail first: logic, each source maps to its label (`Aktual`, `Batas Ordered`, `Jatuh Tempo`, `Tanpa termin`, `Input Purchase`, `Histori`) and `null` to the note; UI, AC1 (`19 Feb 2027` and `LT 45 hari` in the `Estimasi Tiba` cell), AC15 (strip reads 7, 3, 23, 16 hari, `Total 49 hari`, `23 Feb 2027`), AC9 and AC16 (`—`, the note, "Belum lengkap"), the strip renders in the summary and in `Lihat Rincian` of the detail, and not in the list items dialog. `bun run --cwd apps/web test:logic src/test/purchase/po`; `bun run --cwd apps/web test:ui src/test/purchase/po`; `bun run --cwd apps/web typecheck`; visual: `/purchase/po/$slug` at 1440 px and 368 px (L331) | T6 |
+| T12 | fe | FE | ui | `apps/web/src/features/purchase/po/components/po-print.ts`, `apps/web/src/test/purchase/po/po-print-preview.test.ts` | `print-report`, `frontend-testing` | DS-P01 | See N5. New cases fail first: AC18 (detail text `19 Feb 2027 · LT 45 hari · Rinci 23 Feb 2027`, no segment name), AC19 (global date and `LT <n> hari` only), the header `Estimated Arrival Date` keeps the global date. `bun run --cwd apps/web test:logic src/test/purchase/po`; `bun run --cwd apps/web typecheck` | T11 |
+| T13 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web typecheck green; security evidence file `docs/reviews/2027-01-01-po-eta-lead-time-fe-security.md`; each `ui.md` `Elements` row and permission matrix line checked against the component (L230); ledger row `self-review FE` | T12 |
+| T14 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/po-eta-lead-time-fe` merged into the branch with `git merge --no-ff` (O7); next ARC. FE stops | T13 |
+| T15 | docs | ARC | docs | `docs/modules/purchase/po-eta-lead-time/`, `docs/modules/purchase/termin-tracking/README.md` (BR16 reader note), `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Status `implemented` in the module docs; PRD row `qa` with `Next: QA`; the Postman detail example shows both new fields; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T10, T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T15 |
+| T17 | qa | QA | black box | `docs/qa/2027-01-01-po-eta-lead-time.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC19 with negative and boundary cases; live QA in the Orca browser by a Haiku subagent at 1440 px and 368 px on a PO with tracking data seeded in the QA database; every row PASS | T16 |
+| T18 | qa | QA | white box | `docs/qa/2027-01-01-po-eta-lead-time.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR10 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T16 |
+| T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status; QA final review round `APPROVED` | T17, T18 |
+| T20 | qa | QA | hand-off | `docs/qa/2027-01-01-po-eta-lead-time.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (push + draft PR + CI), end stop to the user | T19 |
+
+Notes:
+- N1 (T4): the item line schema has `estimated_arrival_date: zDate.nullable()` at `po.schema.ts:535`. T4 adds, right after it,
+  `lead_time_days: z.number().int().nonnegative().nullable().optional()` and `arrival_segments: PurchaseOrderArrivalSegmentsSchema.nullable().optional()`.
+  It also exports `PurchaseOrderArrivalSegmentSourceSchema` (`z.enum`) and the DTO types. Both fields are optional, so every
+  reader that builds an item line (list, lines feed, replay snapshots) still compiles without a change (L212). The lines feed
+  `line` shape (`po.schema.ts:1000-1015`, `.strict()`) stays unchanged: the fields go only into the detail item line.
+- N2 (T7): a pure function `arrivalSegmentsOf(input)` with no database access. Input: `created_at`, `ordered_at`, the first term
+  `due_date` (lowest `sort_order`) or `null`, the production row (actual start, actual finish, `production_days`) or `null`,
+  the shipments of the item (`shipped_on`, `eta_date`, `arrived_on`), the production history days or `null`, the shipping
+  history days or `null`. Output: the `arrival_segments` DTO. Day arithmetic on Asia/Jakarta days: reuse `businessToday`-style
+  day conversion from `@erp/shared` (`packages/shared/src/purchase/po/po-date-rule.ts:60-64`) or the existing
+  `poCreatedDayInJakarta` logic; no second local time zone helper (DRY). The chain follows flow.md → Chain.
+- N3 (T8): `historicalDaysByItem` (`tracking-auto-start.shared.ts:46-59`) moves to `tracking-history.shared.ts` as
+  `productionHistoryDaysByItem(db, supplierId, itemIds)`, with the same SQL and bounds (`MIN_DAYS` 1, `MAX_DAYS` 999,
+  `:10-11`). Its one caller, `startProductionOnFirstPayment` (`:69`), imports it (run `codegraph callers` first, L229). The new
+  `shippingHistoryDaysBySupplier(db, supplierId)` returns `ROUND(AVG(arrived_on − shipped_on))::int` over shipments of POs of the
+  supplier with both dates, spans 0..365 (termin-tracking BR26). The detail read (`po.service.ts:365-413`) adds two batched
+  reads by `po_id` (production rows, shipment items with shipments) and the two history reads, then calls
+  `arrivalSegmentsOf` per item. `PurchaseOrderItemPayload` (`purchase-order.mapper.shared.ts:30`) gets two optional fields; the
+  mapper (`:305-308`) copies them and maps `lead_time` to `lead_time_days`. Raw SQL uses tagged templates only.
+- N4 (T11): `po-detail-items.tsx:88` renders the `Estimasi Tiba` cell of the summary; `po-lines-table.tsx:139` renders the
+  cell of `Lihat Rincian`. T11 adds `LT <n> hari` to both cells and one `PurchaseOrderArrivalSegments` row under each item row
+  (a row with one cell spanning every column on `md` and up; a 2 × 2 grid below `md`). The list items dialog
+  (`po-items-dialog.tsx:47`, `:78`) reads the same detail response, so the strip is opt-in: `PoDetailItems` passes it to both
+  tables, the dialog passes nothing. Colors from `src/styles.css` tokens only (`text-muted-foreground`, `text-warning`). Keep
+  each component at 400 lines or less.
+- N5 (T12): the print line holds `arrival: formatPrintDate(item.estimated_arrival_date)` (`po-print.ts:61`) and renders it in the
+  detail text (`:180`). T12 builds the detail text from the three parts of BR9. The revision print (`:441`) and the
+  `Estimated Arrival Date` header (`:268-275`) keep the global date. Every value goes through `escapeHtml`.
+- N6 (merge order with po-date-lock): `feature/po-date-created-day` also changes `po-print.ts` (the PO date, near `:55`),
+  `po.service.ts` (draft create, near `:2409`), and `po.schema.ts` (a comment near `:250`). The branch that merges into
+  `staging` second merges `staging` first and resolves the adjacent lines (`branch-finish` §2, L151).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC holder (orchestrator session) | `feature/po-eta-lead-time` | `packages/shared/src/purchase/po/` (T4) | `apps/web/`, `apps/api/src/` |
+| be | BE holder (Sonnet executor) | `feature/po-eta-lead-time-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/test/purchase/` | `apps/web/`, `packages/` |
+| fe | FE holder (Sonnet executor) | `feature/po-eta-lead-time-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/` | `apps/api/`, `packages/` |
+| docs | ARC holder (orchestrator session) | `feature/po-eta-lead-time`, after the tracks merge | `docs/modules/`, `docs/prd/README.md`, Postman collection, the plan ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (orchestrator session, Haiku for live QA) | `feature/po-eta-lead-time`, after the records commit | `docs/qa/2027-01-01-po-eta-lead-time.md`, its review records in `docs/reviews/`, the plan ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: PENDING (start bundle)
+- Transport: `orca` (this session has an Orca terminal; same as po-date-lock)
+- Orchestrator: this session (claude:opus)
+- Doc author: this session (claude:opus)
+- Doc reviewer: codex:gpt-6-luna, effort high (`CODEX_HOME=~/.codex`, read-only)
+- Main executor (contract): this session (claude:opus)
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (user 2027-01-01: roster "Sama")
+- Per-position fields: `SA executor = claude:opus (this session); Contract executor = claude:opus (this session); be run shape = one Sonnet worker, worktree; fe run shape = one Sonnet worker, worktree; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = codex:gpt-6-luna high`
+- Code reviewer: codex:gpt-6-luna, effort high
+- Review cap: 5
+- Finish: push + draft PR + CI check
+- GitHub tracking: no
+- Team mode: team
+- Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
+- QA report: `docs/qa/2027-01-01-po-eta-lead-time.md` (black box AC1–AC19, white box BR1–BR10)
+- Contract SHA: PENDING
+- Fork SHA (track worktrees start here): PENDING
+- Base commit: `d284b821c` (origin/staging)
+- Environment per track: PENDING (be: two new databases and two free `REDIS_DB` indexes, not 8 or 9, which po-date-lock uses; fe: Vitest only)
+
+## Discovery
+
+The module README holds the discovery: [README](../modules/purchase/po-eta-lead-time/README.md).
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | 3e6b12d28 → 84fa79e15 | SA part A checklist (`feature-design` step 6) | 0 | README `## Ready` hand-off note: every answer in the docs, A1 and A3 as ASSUMPTION rows, A2 void, AC1–AC19 testable, `ui.md` has the Screen design decisions table |
+| self-review ARC | – | claude:opus | 84fa79e15 | plan checklist; task table 20 rows × 9 columns; `path:line` of N1–N5 read in the code (`po.schema.ts:535`, `:1000-1015`, `tracking-auto-start.shared.ts:10-11`, `:46-59`, `po-detail-items.tsx:88`, `po-lines-table.tsx:139`, `po-print.ts:61`, `:180`, `:268-275`); test globs of `test:logic` and `test:ui` checked (L120) | 0 | every field in `api.md` has a consumer in `ui.md`; BR1–BR10 and AC1–AC19 map to T4, T7, T8, T11, T12 Verifications; no path in two tracks |
