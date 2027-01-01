@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { createStore, Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PURCHASE_ORDER_PAYMENT_TERM_LIMIT, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildLedgerPurchaseOrder } from "../fixtures";
 
 // Radix measures the radio group; jsdom has no ResizeObserver.
@@ -222,6 +222,59 @@ describe("RecordPaymentDialog target term and remainder choice (po-payment-term 
         expect(radio("Tetap di termin ini").disabled).toBe(true);
         expect(radio("Pindah ke termin berikutnya").disabled).toBe(true);
         expect((screen.getByRole("button", { name: "Jatuh Tempo Termin Baru" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+});
+
+describe("RecordPaymentDialog payment term limit (po-payment-term BR6, api.md row 10)", () => {
+    const LIMIT_HELP = "Maksimal 20 termin pembayaran; sisa tetap di termin ini";
+    // `count` terms of 1.000; every term is paid except the last one, so `MOVE` needs a new term.
+    const lastOpenOf = (count: number) => buildLedgerPurchaseOrder({
+        terms: Array.from({ length: count }, (_, index) => ({ amount: 1000, due_date: "2027-12-31T00:00:00.000Z", ...(index < count - 1 ? { paid_amount: 1000 } : {}) })),
+        payments: [{ amount: (count - 1) * 1000, paid_on: "2027-03-01" }],
+    });
+    const radio = (name: string) => screen.getByRole("radio", { name }) as HTMLButtonElement;
+    const dialog = (order: ResponsePurchaseOrderDTO) => <Provider store={store}><RecordPaymentDialog open onOpenChange={vi.fn()} po={order} /></Provider>;
+
+    test("at the limit, Pindah is disabled with its reason and Tetap stays selected", () => {
+        renderDialog({ order: lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT) });
+        type("600");
+        expect(radio("Pindah ke termin berikutnya").disabled).toBe(true);
+        expect(screen.getByText(LIMIT_HELP)).toBeDefined();
+        expect(radio("Tetap di termin ini").getAttribute("aria-checked")).toBe("true");
+        expect(radio("Tetap di termin ini").disabled).toBe(false);
+    });
+
+    test("one term below the limit keeps Pindah enabled", () => {
+        renderDialog({ order: lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT - 1) });
+        type("600");
+        expect(radio("Pindah ke termin berikutnya").disabled).toBe(false);
+        expect(screen.queryByText(LIMIT_HELP)).toBeNull();
+    });
+
+    test("a reloaded PO at the limit drops a chosen Pindah and sends KEEP", async () => {
+        submit.mockResolvedValue({ sent: false, reason: "blocked" });
+        const view = render(dialog(lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT - 1)));
+        type("600");
+        fireEvent.click(radio("Pindah ke termin berikutnya"));
+        view.rerender(dialog(lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT)));
+        await waitFor(() => expect(radio("Tetap di termin ini").getAttribute("aria-checked")).toBe("true"));
+        expect(screen.queryByRole("button", { name: "Jatuh Tempo Termin Baru" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+        expect(submit.mock.calls[0]?.[0]).toMatchObject({ body: { remainder_choice: "KEEP" } });
+    });
+
+    test("a 422 on remainder_choice shows its message under Sisa termin", async () => {
+        const message = "Maksimal 20 termin pembayaran; pilih Tetap di termin ini";
+        const order = lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT - 1);
+        const view = render(dialog(order));
+        type("600");
+        fireEvent.click(radio("Pindah ke termin berikutnya"));
+        const error = new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["remainder_choice"], message }] });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k-limit", error, attempt: {} } };
+        view.rerender(dialog(order));
+        expect(await screen.findByText(message)).toBeDefined();
+        expect(screen.getByRole("radiogroup", { name: "Sisa termin" }).getAttribute("aria-describedby")).toBe(screen.getByText(message).id);
     });
 });
 
