@@ -103,11 +103,13 @@ The existing cancel, plus one step inside `reallocatePurchaseOrderTerms` (BR8):
    Another created term can also end at 0 when an earlier cancel moves its creating payment to an earlier term.
 2. **Before the update**, the service collects the created terms at 0. When one has an active document
    (`purchase_order_payment_term_documents`, `deleted_at IS NULL`), the transaction fails with 400
-   `PAYMENT_TERM_HAS_DOCUMENTS` (`api.md` row 11).
+   `PAYMENT_TERM_HAS_DOCUMENTS` (`api.md` row 12).
 3. It deletes those terms, then updates the other terms with the allocation result (existing single statement, D09).
 4. The remainder goes back by itself: the target is open again in the replay (AC10).
 
 The history keeps the cancel (existing change row `PAYMENT_CANCELLED`).
+Its `after` adds `removed_terms` (`slug`, `sort_order`, `due_date`, `amount`) for each created term that the cancel deletes. The change row
+`PAYMENT_RECORDED` adds `term_slug`, `remainder_choice`, and `created_term` (`slug`, `due_date`, `amount`) when the payment creates one (S14; BE security F2).
 
 ## `Ubah PO` and split A/B interaction
 

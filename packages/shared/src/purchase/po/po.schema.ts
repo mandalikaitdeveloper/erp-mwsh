@@ -111,9 +111,11 @@ export const PurchaseOrderPaymentTermInputSchema = z.object({
 });
 export type PurchaseOrderPaymentTermInputDTO = z.input<typeof PurchaseOrderPaymentTermInputSchema>;
 export type PurchaseOrderPaymentTermsInputArrayDTO = z.input<typeof PurchaseOrderPaymentTermsInputArraySchema>;
+/** The most payment terms a PO keeps: the draft terms, `Ubah PO`, and a term that a payment creates (po-payment-term BR6). */
+export const PURCHASE_ORDER_PAYMENT_TERM_LIMIT = 20;
 export const PurchaseOrderPaymentTermsInputArraySchema = z
   .array(PurchaseOrderPaymentTermInputSchema)
-  .max(20, "Maksimal 20 termin pembayaran")
+  .max(PURCHASE_ORDER_PAYMENT_TERM_LIMIT, `Maksimal ${PURCHASE_ORDER_PAYMENT_TERM_LIMIT} termin pembayaran`)
   .superRefine((terms, ctx) => {
     const totalBps = terms.reduce((sum, term) => sum + Math.round(term.percent_of_total * 100), 0);
     if (terms.length > 0 && totalBps !== 10_000) ctx.addIssue({ code: "custom", message: "Total persentase termin pembayaran harus tepat 100%" });

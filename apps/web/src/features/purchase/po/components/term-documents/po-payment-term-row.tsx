@@ -30,12 +30,13 @@ export function POPaymentTermRow({ poSlug, term, index, corrected, currency, doc
                     Termin {index + 1} — {new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(Number(term.percent_of_total))}%
                     {corrected && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
                 </p>
+                {term.created_by_payment_slug != null && <p className="text-[11px] text-muted-foreground">Termin tambahan dari sisa pembayaran</p>}
                 <p className="text-xs font-bold">Jatuh tempo {new Date(term.due_date).toLocaleDateString("id-ID")}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-black tabular-nums">{formatCurrencyAmount(term.amount, currency)}</span>
                 {adjusted && <span className="text-[11px] tabular-nums text-muted-foreground">Rencana {formatCurrencyAmount(term.planned_amount ?? 0, currency)}</span>}
-                {adjusted && <Badge variant="outline" className="border-warning/25 bg-warning/10 text-[9px] font-black uppercase text-warning">Disesuaikan</Badge>}
+                {adjusted && term.created_by_payment_slug == null && <Badge variant="outline" className="border-warning/25 bg-warning/10 text-[9px] font-black uppercase text-warning">Disesuaikan</Badge>}
                 <span className={label === "Lunas" ? "text-[10px] font-black text-success" : label === "Dibayar Sebagian" ? "text-[10px] font-black text-info" : "text-[10px] font-black text-muted-foreground"}>{label}</span>
                 {label === "Dibayar Sebagian" && <span className="text-[11px] tabular-nums text-muted-foreground">Dibayar {formatCurrencyAmount(term.paid_amount ?? 0, currency)}</span>}
             </div>

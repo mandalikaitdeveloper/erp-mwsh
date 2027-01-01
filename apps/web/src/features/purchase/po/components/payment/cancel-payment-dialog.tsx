@@ -82,6 +82,8 @@ function CancelPaymentDialogBody({ onOpenChange, po, payment, onRefreshResult }:
 
     const failure = outcome.status === "failure" ? poFailureMessage(outcome.error) : null;
     const shownMessage = message ?? failure;
+    // po-payment-term BR8: the cancel of the creating payment removes its term.
+    const createdIndex = (po.payment_terms ?? []).findIndex((term) => term.created_by_payment_slug === payment.slug);
 
     return <>
         <Dialog open onOpenChange={requestClose}>
@@ -90,7 +92,10 @@ function CancelPaymentDialogBody({ onOpenChange, po, payment, onRefreshResult }:
                     <div className="rounded-md bg-destructive/10 p-2.5"><RotateCcw className="size-5 text-destructive" aria-hidden /></div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">{`Batalkan pembayaran ${formatCurrencyAmount(payment.amount, po.currency)} tanggal ${dmy(payment.paid_on)}?`}</DialogTitle>
-                        <DialogDescription className="text-[11px] text-muted-foreground">Termin dihitung ulang dari pembayaran yang tersisa.</DialogDescription>
+                        <DialogDescription className="text-[11px] text-muted-foreground">
+                            Termin dihitung ulang dari pembayaran yang tersisa.
+                            {createdIndex >= 0 && <span className="block">{`Termin ${createdIndex + 1} (tambahan) ikut dihapus.`}</span>}
+                        </DialogDescription>
                     </div>
                 </DialogHeader>
                 {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={poOutcomeDescription(outcome.reloadError, outcome.error, NO_DUPLICATE)} actionLabel="Periksa Data" onAction={() => void outcome.checkData()} disabled={outcome.isSaving} />}
