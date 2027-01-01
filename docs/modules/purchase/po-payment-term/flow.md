@@ -48,6 +48,9 @@ The steps of `allocatePurchaseOrderPayments`. New parts are marked.
       that term, which stays open, for `KEEP` and `MOVE` (AC8). A `null` choice keeps the existing rule (BR10).
 4. **Output** (new). A created term that no payment opened reports `amount = 0.00`. The percent and the totals ignore it.
 
+A replay after a cancel starts each payment at the earliest open term again (BR2, BR7). A payment that first paid Termin 2 can
+then land on Termin 1 with its stored choice (AC15). The stored `first_term_slug` stays as history.
+
 The dialog and the service run the same function. The preview passes its new payment as the pending payment; the record
 path passes the new payment before it inserts a created term. Every other run (cancel, `Ubah PO`, the detail read) passes no
 pending payment, so it never reports `new_term`.
