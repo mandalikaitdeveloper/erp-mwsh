@@ -63,7 +63,7 @@ new fields to the request hash, and requires `new_term_due_date` when it creates
 ## Notes (not security findings)
 
 - N1: fixed in eac973bd9. SA accepted it on 2027-01-02 (`ui.md` Terms card row, commit 6bd423f14): a created term shows no
-  `Disesuaikan` chip. `Rencana Rp0` stays. The same commit restores the space after `Jatuh tempo`, which 9a3adc6e4 removed.
+  `Disesuaikan` chip. After 8ff92e665, it also shows no `Rencana` text (`ui.md` Terms card row, QA Q1). The same commit restores the space after `Jatuh tempo`, which 9a3adc6e4 removed.
 - N2: rejected, no change (2027-01-02). The browser and the server use the same allocation and `expected_version`; a concurrent
   change answers 409 stale first.
 - Visual check of the terms card and both dialogs: pending, it runs in the QA live run (T19).
