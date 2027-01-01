@@ -137,6 +137,28 @@ describe("shipping and the total (BR6, BR7, BR8)", () => {
         expect(result.shipping).toEqual({ days: 24, source: "PURCHASE_INPUT" });
     });
 
+    test("BR8: the latest date wins in any order, here an ATA in the second shipment", () => {
+        const result = chain({
+            ordered_at: ORDERED,
+            production: AC11,
+            shipments: [shipment("2027-02-06", "2027-02-20"), shipment("2027-02-06", "2027-02-25", "2027-03-01")],
+        });
+
+        expect(result.estimated_arrival_date).toEqual(day("2027-03-01"));
+        expect(result.shipping).toEqual({ days: 24, source: "ACTUAL" });
+    });
+
+    test("BR8: on an equal date a pending ETA wins over an ATA", () => {
+        const result = chain({
+            ordered_at: ORDERED,
+            production: AC11,
+            shipments: [shipment("2027-02-06", "2027-02-27", "2027-03-01"), shipment("2027-02-06", "2027-03-01")],
+        });
+
+        expect(result.estimated_arrival_date).toEqual(day("2027-03-01"));
+        expect(result.shipping).toEqual({ days: 24, source: "PURCHASE_INPUT" });
+    });
+
     test("a shipment without an ETA or an ATA adds no date: the history applies", () => {
         const result = chain({ ordered_at: ORDERED, production: AC11, shipments: [shipment(null, null)], shipping_history_days: 16 });
 
