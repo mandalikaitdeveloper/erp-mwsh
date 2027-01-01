@@ -440,7 +440,7 @@ Failure rules (BR8):
 | Supplier, category | The preferred supplier of the item route category | `candidates.service.ts:186-193` |
 | Line unit and quantity | The base item unit, and the line quantity of step 4. `min_buy` is shown as information only (BR10) | `candidates.service.ts:595` |
 | Unit price and currency | The price and currency of the `item_suppliers` link of the item and the supplier. One Draft PO has one currency | `schema.prisma:5049-5053`, `candidates.service.ts:568` |
-| `po_date` | `addToPoDefaultDate(WO month)` when every WO of the draft has one month, otherwise the business today | `po-date-rule.ts:70`. ASSUMPTION A6 |
+| `po_date` | `addToPoDefaultDate(WO month)` when every WO of the draft has one month, otherwise the business today | `po-date-rule.ts:70`. ASSUMPTION A6. Replaced by [po-date-lock](../../purchase/po-date-lock/README.md) BR1 (planned): the Asia/Jakarta day of the insert time |
 | Exchange rate (non-IDR) | The snapshot locked at the WO approval, dated by `fetched_at` | `findApprovalRateSnapshot` (`rm-work-order.shared.ts:122`) and `resolvePurchaseExchangeRate`. Without a valid rate the unit is skipped: "Kurs belum tersedia" (`RATE_MISSING`) |
 | `created_by` | A system actor (a named constant, value TBD <!-- verify: the activity log fallback today is `system@system.local` -->). The Manager SC is on the APPROVER row and in the activity log (Q34) | BR10 |
 | Status | `DRAFT`. Purchase submits it, and the Purchase approval hierarchy approves it | Q34 |

@@ -133,6 +133,15 @@ QA scope: report needed: black box AC1–AC14, white box BR1–BR8.
 | AB2 | Date change without trace | A user changes the PO date outside `Ubah PO` | No draft, submit, or approve path writes `po_date`; only `Ubah PO` does, with a reason and a history row | BR2, BR3, S02 | route test (AC5, AC8) | planned |
 | AB3 | Cross-category read | An actor without the read key of the PO category requests the detail | 403 or 404 as today; `Tanggal Dibuat` is not exposed | S05 | existing route tests | implemented |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | `po_date` stays in the draft request schema, accepted and ignored | No client gets a new 400; precedent `destination_warehouse_slug` (`po.schema.ts:248`) |
+| S10 | The server sets `po_date`; a client value never reaches the column on a draft write | AB1; the PO number date and the one-active-PO month come from it |
+| S02 | The only change path is `Ubah PO`, which stores a reason and a history row | BR3; po-number-edit BR12 |
+| D12 | No new state and no new transition | BR2 locks a field, not a status |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -162,6 +171,8 @@ QA scope: report needed: black box AC1–AC14, white box BR1–BR8.
 - Q: Can the Purchase team edit the PO date of a draft? → A: no; lock it. Correct it only with `Ubah PO`. (user: "kunci tanggal PO, koreksi lewat Ubah PO")
 - Q: Show the creation date? → A: yes, on the PO detail. (user)
 - Q: Change the PO date of open drafts at the release? → A: no; keep them. (user: "1")
+- Q (design): How does the form show the locked date? → A: read-only text with a helper line. (user)
+- Q (design): Where does `Tanggal Dibuat` go on the detail? → A: right after `Tanggal PO` in the facts row. (user)
 - ASSUMPTION A1: a new draft of a split, a move, or a supplier change copies the PO date of its origin PO (BR8), because it continues the origin order. The start bundle shows it.
 - ASSUMPTION A2: `Tanggal Dibuat` shows date and time in Asia/Jakarta on the detail only; the list keeps `Batas Ordered`. The start bundle shows it.
 - ASSUMPTION A3: an old open draft whose PO date is in a WO month keeps that date until `Ubah PO` after `ORDERED` (BR7). The start bundle shows it.
@@ -170,3 +181,5 @@ QA scope: report needed: black box AC1–AC14, white box BR1–BR8.
 ## Ready
 
 Ready: 2027-01-01, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA (`ui.md` requirements).
+
+SA hand-off (2027-01-01): part A self-review PASS (every answer in the docs, four ASSUMPTION rows, AC1–AC14 testable, `ui.md` with the Screen design decisions table). SA executor: this session (Opus). Open questions for ARC: none. Same holder continues as ARC (user 2027-01-01, "Lanjut di sesi ini").
