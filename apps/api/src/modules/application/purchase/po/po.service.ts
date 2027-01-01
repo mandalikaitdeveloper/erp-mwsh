@@ -18,7 +18,7 @@ import { PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
-import type { PurchaseOrderListTabDTO, QueryPurchaseOrderDTO,QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderArrivalSegmentsDTO, PurchaseOrderListTabDTO, QueryPurchaseOrderDTO,QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { randomUUID } from "node:crypto";
 import { createItemsAndAllocationsBatch, createItemsAndAllocationsForPos, type ValidatedDraftAllocation } from "../internal/purchase-order-lines.shared.js";
@@ -43,6 +43,8 @@ import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draf
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 import { loadSignedDocumentNames } from "../internal/purchase-order-signed-document-name.shared.js";
 import { withSplittableQty } from "./revision/split-ab.movable.shared.js";
+import { arrivalSegmentsOf } from "../internal/po-arrival-segments.shared.js";
+import { productionHistoryDaysByItem, shippingHistoryDaysBySupplier } from "../internal/tracking-history.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -281,12 +283,61 @@ async function readSupplierChanges(
     return result;
 }
 
+/**
+ * po-eta-lead-time (BR3–BR8, D09): the segment chain of each line of one PO, keyed by line id. Four grouped reads for all
+ * lines: the production rows, the shipment items with their shipments, and the two supplier histories.
+ */
+async function arrivalSegmentsByLine(
+    db: Prisma.TransactionClient,
+    po: {
+        id: string;
+        supplier_id: number;
+        created_at: Date;
+        ordered_at: Date | null;
+        items: ReadonlyArray<{ id: string; item_id: string | null }>;
+        payment_terms: ReadonlyArray<{ due_date: Date }>;
+    },
+): Promise<Map<string, PurchaseOrderArrivalSegmentsDTO>> {
+    const [productions, shipmentItems, productionHistory, shippingHistory] = await Promise.all([
+        db.purchaseTrackingProduction.findMany({
+            where: { po_id: po.id },
+            select: { po_item_id: true, actual_start_date: true, actual_finish_date: true, production_days: true },
+        }),
+        db.purchaseTrackingShipmentItem.findMany({
+            where: { po_id: po.id },
+            select: { po_item_id: true, shipment: { select: { shipped_on: true, eta_date: true, arrived_on: true } } },
+        }),
+        productionHistoryDaysByItem(db, po.supplier_id, [...new Set(po.items.flatMap((item) => (item.item_id === null ? [] : [item.item_id])))]),
+        shippingHistoryDaysBySupplier(db, po.supplier_id),
+    ]);
+    const productionByLineId = new Map(productions.map((row) => [row.po_item_id, row]));
+    const shipmentsByLineId = new Map<string, Array<(typeof shipmentItems)[number]["shipment"]>>();
+    for (const row of shipmentItems) {
+        const shipments = shipmentsByLineId.get(row.po_item_id);
+        if (shipments) shipments.push(row.shipment);
+        else shipmentsByLineId.set(row.po_item_id, [row.shipment]);
+    }
+    // `payment_terms` is in `sort_order`: the first one is the first term (BR4).
+    const firstDueDate = po.payment_terms[0]?.due_date ?? null;
+    return new Map(po.items.map((item) => [item.id, arrivalSegmentsOf({
+        created_at: po.created_at,
+        ordered_at: po.ordered_at,
+        first_due_date: firstDueDate,
+        production: productionByLineId.get(item.id) ?? null,
+        shipments: shipmentsByLineId.get(item.id) ?? [],
+        production_history_days: item.item_id === null ? null : productionHistory.get(item.item_id) ?? null,
+        shipping_history_days: shippingHistory,
+    })]));
+}
+
 export async function resolveDetail(
     slug: string,
     actor: RequestUser,
     enforceRead = true,
     // A transaction client reads the uncommitted state (the decision replay stores it, data.md).
     db: Prisma.TransactionClient = prisma,
+    // po-eta-lead-time (api.md): only `GET /:slug` adds the lead time segments; action responses and replay snapshots do not.
+    withArrivalSegments = false,
 ): Promise<ResponsePurchaseOrderDTO> {
     const po = await db.purchaseOrder.findUnique({
         where: { slug },
@@ -380,6 +431,7 @@ export async function resolveDetail(
     const woOpenQty = woOpenQtyByItem(allocationRows, workOrderRows, reserved);
     const coverageRows = await loadSupplierCoverage(db, [po.id]);
     const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
+    const segmentsByLineId = withArrivalSegments ? await arrivalSegmentsByLine(db, po) : null;
     const detailItems: PurchaseOrderItemPayload[] = po.items.map((item) => {
         const coverage = coverageByItemId.get(item.id);
         // supplier_received = net receipts + net count corrections; missing keeps the legacy settled meaning.
@@ -411,6 +463,10 @@ export async function resolveDetail(
             unit_price_idr: item.unit_price_idr ?? fallback.unit_price_idr,
             expected_delivery_date: item.expected_delivery_date,
             lead_time: leadTimeByItemId.get(item.item.id) ?? null,
+            ...(segmentsByLineId === null ? {} : {
+                lead_time_days: leadTimeByItemId.get(item.item.id) ?? null,
+                arrival_segments: segmentsByLineId.get(item.id),
+            }),
             notes: item.notes,
             override_reason: item.override_reason,
             manual_reason: item.manual_reason,
@@ -664,7 +720,7 @@ function viewerCanDecide(
     return true;
 }
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
-    resolveDetail(slug, actor);
+    resolveDetail(slug, actor, true, prisma, true);
 // Internal use only: fetches PO detail for a write-flow caller that already validated
 // a stronger permission (write/order/delete) on this supplier — skips the redundant read check.
 export const detailForWrite = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
@@ -2573,7 +2629,7 @@ export const createManualDraft = async (
             // Read committed: after the lock, this statement sees the key row of a request that held the lock before.
             const replay = await findDraftRequest(lockTx, key);
             // BR8: a replay reads the PO through the read-permission check.
-            if (replay) return { data: await detail(replay.slug, actor), replayed: true };
+            if (replay) return { data: await resolveDetail(replay.slug, actor), replayed: true };
             const data = await createDraft(payload, actor, {
                 assert: async () => undefined,
                 afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),

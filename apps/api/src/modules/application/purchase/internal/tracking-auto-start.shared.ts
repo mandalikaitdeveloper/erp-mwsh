@@ -2,13 +2,12 @@ import { Prisma, type PurchaseTrackingProductionStage } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { hashRequest } from "../../../../lib/idempotency.js";
 import { addDays, type LockedPurchaseOrderRow } from "./purchase-order.shared.js";
+import { productionHistoryDaysByItem } from "./tracking-history.shared.js";
 
 // BR15, BR16, BR30 (termin-tracking S2). The first active payment of an active PO starts production for each waiting PO
 // item. It lives in `internal/` so the payment feature can call it without importing the tracking feature (A08, rule S1).
 
 const STARTABLE_PO_STATUSES: readonly LockedPurchaseOrderRow["status"][] = ["ORDERED", "PARTIALLY_RECEIVED"];
-const MIN_DAYS = 1;
-const MAX_DAYS = 999;
 
 type ProductionSnapshotRow = {
     stage: PurchaseTrackingProductionStage;
@@ -38,25 +37,6 @@ export const productionSnapshot = (row: ProductionSnapshotRow, poItemSlug: strin
     blocker_note: row.blocker_note,
     revision: row.revision,
 });
-
-/**
- * BR16, BR25: round_half_up(avg(actual finish − actual start)) per item for this supplier, over the earlier productions of
- * item lines of the same `item_id`. An old `rm_id` line is never read (BR3). One grouped query over the item ids.
- */
-const historicalDaysByItem = async (tx: Prisma.TransactionClient, supplierId: number, itemIds: readonly string[]): Promise<Map<string, number>> => {
-    const rows = await tx.$queryRaw<Array<{ item_id: string; days: number }>>(Prisma.sql`
-        SELECT poi.item_id AS item_id, ROUND(AVG(tp.actual_finish_date - tp.actual_start_date))::int AS days
-        FROM purchase_tracking_productions tp
-        JOIN purchase_order_items poi ON poi.id = tp.po_item_id
-        JOIN purchase_orders po ON po.id = tp.po_id
-        WHERE po.supplier_id = ${supplierId}
-          AND poi.item_id IN (${Prisma.join(itemIds)})
-          AND tp.actual_start_date IS NOT NULL
-          AND tp.actual_finish_date IS NOT NULL
-        GROUP BY poi.item_id
-    `);
-    return new Map(rows.filter((row) => row.days >= MIN_DAYS && row.days <= MAX_DAYS).map((row) => [row.item_id, row.days]));
-};
 
 /**
  * Starts production for the waiting items of a PO. The caller runs it inside the payment transaction, under the PO row
@@ -93,7 +73,7 @@ export async function startProductionOnFirstPayment(
         return row === null || (row.stage === "WAITING" && row.actual_start_date === null && row.actual_finish_date === null);
     });
     if (candidates.length === 0) return 0;
-    const history = await historicalDaysByItem(tx, po.supplier_id, [...new Set(candidates.map((item) => item.item_id))]);
+    const history = await productionHistoryDaysByItem(tx, po.supplier_id, [...new Set(candidates.map((item) => item.item_id))]);
 
     const started = candidates.map((item) => {
         const days = history.get(item.item_id) ?? null;

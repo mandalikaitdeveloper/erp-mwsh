@@ -249,6 +249,12 @@ const isClockValue = (path: string[]): boolean => path[0] === "po_date_rule" && 
  * They belong to the Recommendation contract, not to the cancel dialog, so the D9 fixture holds neither of them; the comparison leaves them out.
  */
 const RECOMMENDATION_ONLY_KEYS: ReadonlySet<string> = new Set(["has_recommendation_lines", "recommendation_lines"]);
+/**
+ * po-eta-lead-time: only `GET /:slug` adds these two item fields, never the PATCH answer (its api.md). They belong to that
+ * feature, not to the cancel dialog, so the comparison leaves them out too. `po.arrival-segments.detail.test.ts` covers them.
+ */
+const ARRIVAL_ESTIMATE_KEYS: ReadonlySet<string> = new Set(["lead_time_days", "arrival_segments"]);
+const isFixtureKey = (key: string): boolean => !RECOMMENDATION_ONLY_KEYS.has(key) && !ARRIVAL_ESTIMATE_KEYS.has(key);
 const normalize = (value: unknown, path: string[] = []): unknown => {
     const key = path[path.length - 1] ?? "";
     if (typeof value === "string") {
@@ -259,7 +265,7 @@ const normalize = (value: unknown, path: string[] = []): unknown => {
     }
     if (typeof value === "number" && isClockValue(path)) return "<now>";
     if (Array.isArray(value)) return value.map((entry) => normalize(entry, [...path, "[]"]));
-    if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value as Json).filter(([entryKey]) => !RECOMMENDATION_ONLY_KEYS.has(entryKey)).map(([entryKey, entry]) => [entryKey, normalize(entry, [...path, entryKey])]));
+    if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value as Json).filter(([entryKey]) => isFixtureKey(entryKey)).map(([entryKey, entry]) => [entryKey, normalize(entry, [...path, entryKey])]));
     return value;
 };
 

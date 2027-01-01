@@ -743,8 +743,11 @@ describe("M6 (AC17, AB5): the existing Purchase list, detail and lines carry no 
         for (const [name, response] of [["list", list], ["detail", detail], ["lines", lines]] as const) {
             // The PO detail carries the four item quantities (receipt flow BR15, AC20): `item_quantities.shipped_qty` is the
             // one contract place for a shipped quantity on a PO response. No tracking key may appear anywhere else.
-            const withoutItemQuantities: unknown = JSON.parse(JSON.stringify(response, (key, value: unknown) => (key === "item_quantities" ? undefined : value)));
-            const keys = keysOf(withoutItemQuantities);
+            // po-eta-lead-time (BR2): the PO detail also gives its reader the segment days in `arrival_segments` (a strict
+            // contract of days, sources, and one date). The list and the lines feed must not carry it.
+            const contractPlaces = name === "detail" ? ["item_quantities", "arrival_segments"] : ["item_quantities"];
+            const withoutContractPlaces: unknown = JSON.parse(JSON.stringify(response, (key, value: unknown) => (contractPlaces.includes(key) ? undefined : value)));
+            const keys = keysOf(withoutContractPlaces);
             for (const key of TRACKING_KEYS) expect([name, key, keys.has(key)]).toEqual([name, key, false]);
             const text = JSON.stringify(response);
             for (const value of ["Catatan kendala internal", "REF-INTERNAL-1", "READY_TO_SHIP"]) expect([name, value, text.includes(value)]).toEqual([name, value, false]);
