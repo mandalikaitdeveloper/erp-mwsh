@@ -771,4 +771,4 @@ Lesson ids on staging differ from main for these lessons:
 | L707 | 2027-01-01 | frontend | Wait for a server refusal inside its alert; a label with the same text ends the wait early. | findByText, refusal, alert, label, flaky, waitFor, idempotency, vitest | active |
 | L708 | 2027-01-01 | process | Insert ledger rows below the Ledger header; never anchor a script edit on the first table separator. | ledger, plan, perl, regex, table, separator, tasks | active |
 | L709 | 2027-01-01 | frontend | Pin the clock in a test whose screen opens the current year; fake only Date. | setSystemTime, useFakeTimers, year, getFullYear, date, mock, vitest, flaky | active |
-| L710 | 2027-01-01 | frontend | Put relative on the scrolling body of a Dialog with a fixed header; check that the dialog itself does not scroll. | dialog, scroll, relative, overflow-hidden, radix, checkbox, radio, hidden-input, browser | active |
+| L710 | 2027-01-01 | frontend | Put relative on the scrolling body of a fixed-header Dialog; check that the dialog itself does not scroll. | dialog, scroll, relative, overflow-hidden, radix, checkbox, radio, hidden-input, browser | active |

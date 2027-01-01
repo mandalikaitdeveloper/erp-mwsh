@@ -13,7 +13,7 @@ Radix checkboxes and radios render a hidden `position: absolute` input. The scro
 
 ## Rule
 
-Put relative on the scrolling body of a Dialog with a fixed header; check that the dialog itself does not scroll.
+Put relative on the scrolling body of a fixed-header Dialog; check that the dialog itself does not scroll.
 
 ## Guard
 
