@@ -1,6 +1,6 @@
 # PO date lock — API
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2027-01-01-po-date-lock.md))
 Delta on existing endpoints. No new endpoint, no new permission key, no migration.
 
 | Method | Path | Permission | Change | Rule |

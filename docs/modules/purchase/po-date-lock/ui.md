@@ -1,6 +1,6 @@
 # PO date lock — UI
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2027-01-01-po-date-lock.md))
 Delta on the existing PO screens. No new route, no new screen, no new list.
 
 ## Screen design decisions

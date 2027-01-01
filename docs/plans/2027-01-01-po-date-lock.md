@@ -104,7 +104,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2027-01-01, start bundle)
 - Transport: `orca` when the session has an Orca terminal, else `cli` (checked in O3)
 - Orchestrator: this session (claude:opus)
 - Doc author: this session (claude:opus)
@@ -121,7 +121,7 @@ Notes:
 - QA report: `docs/qa/2027-01-01-po-date-lock.md` (black box AC1–AC14, white box BR1–BR8)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Base commit: `d284b821c` (origin/staging)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
 
 ## Ledger

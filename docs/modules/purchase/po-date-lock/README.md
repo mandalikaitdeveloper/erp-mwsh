@@ -1,9 +1,9 @@
 # PO date lock
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2027-01-01-po-date-lock.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
-Plans: pending (`feature-plan`)
+Plans: [2027-01-01-po-date-lock](../../../plans/2027-01-01-po-date-lock.md)
 
 ## Purpose
 

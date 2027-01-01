@@ -1,6 +1,6 @@
 # PO date lock — Flows
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2027-01-01-po-date-lock.md))
 
 ## Status lifecycle
 
