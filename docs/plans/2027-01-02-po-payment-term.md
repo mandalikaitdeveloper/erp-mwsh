@@ -136,10 +136,10 @@ Notes:
 - Team mode: team
 - Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
 - QA report: `docs/qa/2027-01-02-po-payment-term.md` (black box AC1–AC15, white box BR1–BR10)
-- Contract SHA: PENDING
-- Fork SHA: PENDING
+- Contract SHA: `4d5859b68` (T4 `6876e6bf7`, T5 `4d5859b68`)
+- Fork SHA: the contract-lock ledger commit after `4d5859b68`
 - Base commit: `d284b821c` (origin/staging)
-- Environment per track: PENDING (O3: contract and be databases, `REDIS_DB` indexes checked against every `.env`)
+- Environment per track: contract = feature worktree, dev DB `flamboyan_ppt` (REDIS_DB 15), test DB `flamboyan_ppt_test` (REDIS_DB 14); be = worktree `../ERP-FLAMBOYAN-po-payment-term-be` with the same two databases after the contract settles (copied `.env` files), scoped serial test runs, no server; fe = worktree `../ERP-FLAMBOYAN-po-payment-term-fe`, Vitest only, no database. Indexes 14 and 15 were empty (`redis-cli dbsize` 0); 0, 1, 4, 8–10, 12 are set in other worktrees
 
 ## Discovery
 
@@ -156,3 +156,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review DESIGN+PLAN r1 | – | codex:gpt-6-luna high | 5c749b6ec | two parallel read-only slices (design, plan) | 0 | A: REVISE, F1 medium (a replay after a cancel does not keep the stored target) accepted: BR7 now says the target is history and BR2 holds in the replay; AC15 added; flow.md note. B: REVISE, F1 medium (T8 and T9 both own the api caller files) accepted: T8 owns every N8 caller, T9 only its two files. No lesson: both are design gaps the review loop exists for. Records `/tmp/po-payment-term/review/dp-r1-{A,B}.last` |
 | review DESIGN+PLAN r2 | – | codex:gpt-6-luna high | 9484f8fb6 | delta slice (5c749b6ec..9484f8fb6) | 0 | APPROVED, 0 findings; both r1 findings fixed. Record `/tmp/po-payment-term/review/dp-r2-A.last` |
 | start bundle | – | user | d01649590 → this commit | design + plan approved, mode 1 | – | user 2027-01-02 "Setuju, mode 1 Full"; base unchanged (`d284b821c`) |
+| build T4 | T4 | claude:opus | 4b031afec → 6876e6bf7 | schema edit; `prisma validate`; `migrate diff --from-config-datasource` (5 unrelated `DROP INDEX` removed, CHECK by hand); `migrate deploy` dev and test; checksum = `shasum -a 256`; `prisma generate`; `test:migration`; schema test RED (import missing) then GREEN 7 pass; `bun run --cwd packages/shared gate`; `check:parity --strict`; api build; `turbo typecheck --continue` | 0 / 2 | migration `20270102120000_po_payment_term_choice`; test:migration 1753 pass; shared gate 3650 pass after `po.schema.test.ts` createBody got `term_slug` (3 fails first, contract-owned); parity 0 error; typecheck fails only in the N8 callers: api `amend.service.test.ts`, `payment.{auto-start,detail,notification,race,service}.test.ts`, `term-document.service.test.ts`; web `payment-form.schema.ts:52`, `payment-form.schema.test.ts`, `po.service.test.ts`, `use.po.test.tsx` (list `/tmp/po-payment-term/t4/lock-callers.txt`) |
+| build T5 | T5 | claude:opus | 6876e6bf7 → 4d5859b68 | allocation tests RED 9 fail, GREEN 32 pass (4 test-order mistakes of the new cases fixed first); `bun run --cwd packages/shared gate`; `turbo typecheck --continue` | 0 / 2 | shared gate 3662 pass; typecheck callers identical to T4 (diff empty) |
