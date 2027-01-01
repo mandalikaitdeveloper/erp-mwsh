@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { printProposedPurchaseOrder, printPurchaseOrder, printPurchaseOrderPreview, type PoPreviewContext } from "@/features/purchase/po/components/po-print";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderArrivalSegmentsDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderRevisionPrintModelDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 import { buildPurchaseOrder } from "./fixtures";
 import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
@@ -123,6 +123,54 @@ const printModel = (over: { notes?: string; itemName?: string; supplierName?: st
     lines: [{ line_slug: "poi-1", item_name: over.itemName ?? "Rose Absolute", unit: "PCS", ordered_qty: "5.0000", cancelled_qty: 0, unit_price: "2000", line_total: 10000 }],
     charges: [],
     payment_terms: [{ percent_of_total: 100, due_date: "2027-01-30", amount: 10000 }],
+});
+
+describe("PO print item detail text (po-eta-lead-time BR9, AC18, AC19)", () => {
+    beforeEach(() => {
+        host.printHtmlInHost.mockClear();
+        for (const name of ["NAME", "ADDRESS", "PHONE", "EMAIL"]) vi.stubEnv(`VITE_PO_PRINT_${name}`, "");
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    const segments = (arrival: string | null): PurchaseOrderArrivalSegmentsDTO => ({
+        approval: { days: 7, source: "ORDER_DEADLINE" },
+        payment_wait: { days: 3, source: "TERM_DUE" },
+        production: arrival === null ? { days: null, source: null } : { days: 23, source: "HISTORY" },
+        shipping: arrival === null ? { days: null, source: null } : { days: 16, source: "HISTORY" },
+        total_days: arrival === null ? null : 49,
+        estimated_arrival_date: arrival === null ? null : new Date(arrival),
+    });
+    const withArrival = (leadTime: number | null, arrivalSegments: PurchaseOrderArrivalSegmentsDTO | null): ResponsePurchaseOrderDTO => {
+        const po = pendingPo({ items: buildPurchaseOrder({ status: "PENDING_APPROVAL", itemLines: [{ qty: 5, price: 2000 }] }).items });
+        return { ...po, items: (po.items ?? []).map((item) => ({ ...item, estimated_arrival_date: new Date("2027-02-19T00:00:00.000Z"), lead_time_days: leadTime, arrival_segments: arrivalSegments })) };
+    };
+    const printed = async (po: ResponsePurchaseOrderDTO) => {
+        await printPurchaseOrder(po);
+        return html();
+    };
+
+    test("AC18: the text under the item name reads the global date, the lead time, and the detailed date, with no segment name", async () => {
+        const out = await printed(withArrival(45, segments("2027-02-23T00:00:00.000Z")));
+        expect(out).toContain("<small>19 Feb 2027 · LT 45 hari · Rinci 23 Feb 2027</small>");
+        for (const name of ["Approval", "Menunggu Pembayaran", "Produksi", "Pengiriman", "Histori", "Batas Ordered"]) expect(out).not.toContain(name);
+    });
+
+    test("AC18: the header Estimated Arrival Date keeps the global date", async () => {
+        const out = await printed(withArrival(45, segments("2027-02-23T00:00:00.000Z")));
+        expect(out).toContain("<dt>Estimated Arrival Date</dt><dd>19 Februari 2027</dd>");
+    });
+
+    test("AC19: without a detailed date the text holds the global date and the lead time only", async () => {
+        const out = await printed(withArrival(45, segments(null)));
+        expect(out).toContain("<small>19 Feb 2027 · LT 45 hari</small>");
+        expect(out).not.toContain("Rinci");
+    });
+
+    test("a line without master lead time and without segments prints the global date only", async () => {
+        const out = await printed(withArrival(null, null));
+        expect(out).toContain("<small>19 Feb 2027</small>");
+        expect(out).not.toContain("LT ");
+    });
 });
 
 describe("PO print number cell and proposed print (BR5, BR19, BR21, BR25, AC8)", () => {

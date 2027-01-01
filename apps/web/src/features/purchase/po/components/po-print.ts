@@ -5,6 +5,7 @@ import { brand } from "@/lib/brand";
 import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderRevisionPrintModelDTO, PurchaseOrderRevisionSplitReadDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { leadTimeText } from "../po-arrival-segment-text";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { purchaseOrderStatusLabel } from "../po.labels";
@@ -17,6 +18,8 @@ type Currency = ResponsePurchaseOrderDTO["currency"];
 // The print reads one view model. A saved PO and the values on the page (BR15) both map to it, so they share one layout.
 type PrintLine = {
   sku: string; name: string; arrival: string; reason: string | null; qty: string; itemUnitQty: string | null;
+  /** The parts of the text under the item name (po-eta-lead-time BR9). A saved PO only; without it the text holds `arrival`. */
+  arrivalParts?: ReadonlyArray<string | null>;
   unit: string; unitPrice: string; amount: string; amountIdr: string | null;
 };
 type PrintCharge = {
@@ -59,6 +62,7 @@ function toPrintModel(po: ResponsePurchaseOrderDTO): PrintModel {
       sku: lineSku(item),
       name: lineItemName(item),
       arrival: formatPrintDate(item.estimated_arrival_date),
+      arrivalParts: arrivalPartsOf(item),
       reason: po.item_extras?.[item.slug]?.manual_reason ?? null,
       qty: String(item.ordered_qty),
       itemUnitQty: itemUnitEquivalent(item),
@@ -162,11 +166,21 @@ function previewToPrintModel(values: PurchaseOrderFormValues, context: PoPreview
   };
 }
 
-function formatPrintDate(value: Date | string | null | undefined): string {
+function formatPrintDate(value: Date | string | null | undefined, dateStyle: "long" | "medium" = "long"): string {
   if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" });
+  return date.toLocaleDateString("id-ID", { dateStyle, timeZone: "Asia/Jakarta" });
+}
+
+/** BR9: the global date, the lead time, and the detailed date. The print goes to the supplier, so no segment shows. */
+function arrivalPartsOf(item: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]): string[] {
+  const detailed = formatPrintDate(item.arrival_segments?.estimated_arrival_date, "medium");
+  return [
+    formatPrintDate(item.estimated_arrival_date, "medium"),
+    leadTimeText(item.lead_time_days) ?? "",
+    detailed ? `Rinci ${detailed}` : "",
+  ];
 }
 
 function renderFields(fields: ReadonlyArray<readonly [string, string?]>): string {
@@ -177,7 +191,7 @@ function renderFields(fields: ReadonlyArray<readonly [string, string?]>): string
 
 function renderProducts(po: PrintModel): string {
   const rows = po.lines.map((line, index) => {
-    const details = [line.arrival, line.reason ? `Catatan qty: ${line.reason}` : null].filter(Boolean).join(" · ");
+    const details = [...(line.arrivalParts ?? [line.arrival]), line.reason ? `Catatan qty: ${line.reason}` : null].filter(Boolean).join(" · ");
     const equivalent = line.amountIdr === null ? "" : `<small>${escapeHtml(line.amountIdr)}</small>`;
     return `<tr>
       <td class="num">${index + 1}</td>

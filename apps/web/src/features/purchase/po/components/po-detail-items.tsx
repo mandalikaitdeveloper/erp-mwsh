@@ -1,15 +1,17 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ArrowLeftRight, ChevronDown, Package } from "lucide-react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
+import { leadTimeText } from "../po-arrival-segment-text";
 import { PO_REVISION_LINE_MARKER, recommendationRevisionLineSlugs } from "../po-blocker-text";
 import { poDetailDate } from "../po-detail-date";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import type { PurchaseOrderPanelRequest } from "./po-action-panels";
+import { PurchaseOrderArrivalSegments } from "./po-arrival-segments";
 import { PoItemTypeChip } from "./po-item-type-chip";
 import { manualMarker, priorityText, PurchaseOrderLinesTable } from "./po-lines-table";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
@@ -40,8 +42,10 @@ function Value({ label, children }: { label: ValueLabel; children: ReactNode }) 
 }
 
 /** The compact item table: the section "Item PO" of the detail, and the open row of the PO list. */
-export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel, label = "Item PO", compact = false }: Props & {
+export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel, label = "Item PO", compact = false, showArrival = false }: Props & {
     label?: string;
+    /** The PO detail only (po-eta-lead-time ui.md): the lead time and the segment strip of each line. */
+    showArrival?: boolean;
     /** The open row of the PO list: short rows and the column "Qty Manual". The detail shows that column in "Lihat Rincian". */
     compact?: boolean;
 }) {
@@ -67,7 +71,11 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel,
                 const detail = po.line_details?.[line.slug];
                 const reason = po.item_extras?.[line.slug]?.manual_reason;
                 const marker = detail && manualMarker(detail, line.manual_qty);
-                return <TableRow key={line.slug} className="max-md:block max-md:p-4">
+                const leadTime = showArrival ? leadTimeText(line.lead_time_days) : null;
+                const segments = showArrival ? line.arrival_segments : null;
+                const strip = segments && <PurchaseOrderArrivalSegments segments={segments} itemName={lineItemName(line)} />;
+                return <Fragment key={line.slug}>
+                <TableRow className={cn("max-md:block max-md:p-4", strip && "md:border-b-0")}>
                     <TableCell className="flex items-center gap-3 px-0 pt-0 pb-3 text-sm whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5">
                         <div className="flex items-center gap-3">
                             {!compact && <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary md:max-xl:hidden"><Package className="size-5" aria-hidden /></span>}
@@ -85,7 +93,12 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel,
                             </div>
                         </div>
                     </TableCell>
-                    <Value label="Estimasi Tiba">{line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}</Value>
+                    <Value label="Estimasi Tiba">
+                        {line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}
+                        {leadTime && <span className="block text-xs text-muted-foreground">{leadTime}</span>}
+                    </Value>
+                    {/* The phone card shows the strip between "Estimasi Tiba" and "Jumlah Pesan"; `md` and up use the row below. */}
+                    {strip && <TableCell className="block px-0 py-2 whitespace-normal md:hidden">{strip}</TableCell>}
                     <Value label="Jumlah Pesan">
                         {formatQuantity(line.ordered_qty)} {lineUnitName(line)}
                         {itemUnitEquivalent(line) && <span className="block text-xs text-muted-foreground">{itemUnitEquivalent(line)}</span>}
@@ -119,7 +132,13 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel,
                             </Button>
                         </TableCell>
                     )}
-                </TableRow>;
+                </TableRow>
+                {strip && (
+                    <TableRow className="max-md:hidden">
+                        <TableCell colSpan={labels.length + (canChangeSupplier ? 1 : 0)} className="px-3 pt-0 pb-4 whitespace-normal xl:px-5">{strip}</TableCell>
+                    </TableRow>
+                )}
+                </Fragment>;
             })}
         </TableBody>
     </Table>;
@@ -141,7 +160,8 @@ export function PoDetailItems({ po, corrected, canEdit, onOpenPanel }: Props) {
             {!items.length ? <p className="p-5 text-sm text-muted-foreground">Belum ada item PO.</p> : expanded ?
                 <PurchaseOrderLinesTable items={items} currency={po.currency} totals={po} charges={po.charges} corrected={corrected}
                     itemExtras={po.item_extras} recommendationLines={po.recommendation_lines} lineDetails={po.line_details}
-                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} /> : <PurchaseOrderItemsSummary po={po} corrected={corrected} canEdit={canEdit} onOpenPanel={onOpenPanel} />}
+                    revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)} showArrival />
+                    : <PurchaseOrderItemsSummary po={po} corrected={corrected} canEdit={canEdit} onOpenPanel={onOpenPanel} showArrival />}
         </div>
     </Card>;
 }
