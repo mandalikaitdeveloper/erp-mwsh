@@ -12,7 +12,7 @@ The base screens are PU2 ([draft-flexibility ui.md](../draft-flexibility/ui.md))
 | ID | Decision | Choice | Alternatives | Rule or source |
 |---|---|---|---|---|
 | U1 | Task | Purchase staff regroup open drafts before submit, a few times per day per buyer | – | README Purpose |
-| U2 | Container of both forms | A centered dialog (`Dialog`, `sm:max-w-4xl`, at most 90% of the screen high; the whole screen on a phone). The header and the footer stay visible, and the body scrolls. "Panel" in this file means this dialog | The PU2 pages; a side panel (until 2027-01-01) | user 2027-01-01. Deviation from DS-F04, see Known deviations |
+| U2 | Container of both forms | A centered dialog (`Dialog`, at most 896 px wide and 90% of the screen high, with a 16 px side margin; the whole screen on a phone). The header and the footer stay visible, and the body scrolls. "Panel" in this file means this dialog | The PU2 pages; a side panel (until 2027-01-01) | user 2027-01-01. Deviation from DS-F04, see Known deviations |
 | U3 | Row actions | One `DropdownMenu` with the tooltip "Pilih aksi" on a `DRAFT` row that the user may write. Every other row keeps the direct detail arrow | Three buttons per row | DS-G04, BR1, BR2 |
 | U4 | Panel state | React state of the screen that opens the panel. The URL does not change, so the list keeps its search and tab (AC3) | A URL param | BR3 |
 | U5 | Start values | From a menu: every line checked with its full quantity, no supplier. From an item row: only that line, or no line when it left the draft | No line checked | PU2 page behavior; ASSUMPTION-3 |

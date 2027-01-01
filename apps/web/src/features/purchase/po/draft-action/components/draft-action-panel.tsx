@@ -36,8 +36,9 @@ interface DraftActionPanelProps {
     children: (po: ResponsePurchaseOrderDTO) => ReactNode;
 }
 
+/** `relative` keeps the hidden inputs of the checkboxes and radios inside the scrolling body; without it they make the dialog itself scroll. */
 function PanelBody({ children }: { children: ReactNode }) {
-    return <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">{children}</div>;
+    return <div className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">{children}</div>;
 }
 
 const describeDraft = (po: ResponsePurchaseOrderDTO): string => `${formatPoNumberLabel(po)} · ${po.supplier.name} · ${po.currency}`;
@@ -85,7 +86,7 @@ export function DraftActionPanel({ slug, title, icon: Icon, onClose, opener, des
         <Dialog open onOpenChange={(open) => { if (!open) (requestClose.current ?? onClose)(); }}>
             <DialogContent
                 closeLabel="Tutup"
-                className="flex flex-col gap-0 overflow-hidden border-border p-0 shadow-elevated max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-h-[90dvh] sm:max-w-4xl"
+                className="flex flex-col gap-0 overflow-hidden border-border p-0 shadow-elevated max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-h-[90dvh] sm:max-w-[min(56rem,calc(100%-2rem))]"
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     if (opener?.isConnected) opener.focus({ preventScroll: true });
