@@ -550,7 +550,7 @@ describe("Gabungkan: confirm and submit", () => {
         expect(panel()).not.toBeNull();
         expect((screen.getByLabelText("Alasan (opsional)") as HTMLTextAreaElement).value).toBe("Satu supplier");
         // DS-M01, L553: beside "Gabungkan", also when the panel is scrolled.
-        expect(text.closest("[data-slot=sheet-footer]")).not.toBeNull();
+        expect(text.closest("[data-slot=dialog-footer]")).not.toBeNull();
         const reads = detailMock.mock.calls.length;
         fireEvent.click(within(text.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" }));
         await waitFor(() => expect(detailMock.mock.calls.length).toBeGreaterThan(reads));
@@ -616,6 +616,12 @@ describe("Gabung Draft panel: leaving (DS-O05)", () => {
         await screen.findByRole("table", { name: "Draft yang digabung" });
         await waitFor(() => expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(false));
     }
+
+    test("the form opens in a centered dialog, not in a side panel (BR3, user 2027-01-01)", async () => {
+        await ready();
+        expect(panel()?.getAttribute("data-slot")).toBe("dialog-content");
+        expect(document.querySelector("[data-slot=sheet-content]")).toBeNull();
+    });
 
     test("unchanged: Batal closes at once and the focus goes back to the opener", async () => {
         await ready();

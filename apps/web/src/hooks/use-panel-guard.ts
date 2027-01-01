@@ -9,7 +9,7 @@ export interface PanelGuardOptions {
 }
 
 /**
- * The unsaved-changes guard of one side panel (DS-O05). It covers the close ("Batal", Esc, outside
+ * The unsaved-changes guard of one side panel or dialog (DS-O05). It covers the close ("Batal", Esc, outside
  * click) and in-app navigation or a tab close. Mount it inside the panel so the router blocker ends with it.
  */
 export function usePanelGuard({ dirty, onClose }: PanelGuardOptions) {

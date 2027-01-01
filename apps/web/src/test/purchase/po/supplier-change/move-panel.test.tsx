@@ -476,7 +476,7 @@ describe("panel Ubah Supplier: refusals and states", () => {
         await clickSave();
         const stale = await screen.findByText("Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru.");
         // DS-M01, L553: beside "Simpan", also when the form is scrolled.
-        expect(stale.closest("[data-slot=sheet-footer]")).not.toBeNull();
+        expect(stale.closest("[data-slot=dialog-footer]")).not.toBeNull();
         detailMock.mockResolvedValue(draft({ version: 4, items: [{ ...BOX_S, ordered_qty: 6500 }, BOX_L] }));
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
         await waitFor(() => expect((screen.getByLabelText("Qty pindah Box UK S") as HTMLInputElement).value).toBe("6500"));
@@ -536,7 +536,7 @@ describe("panel Ubah Supplier: a lost answer (DS-M07, FS12)", () => {
         changeMock.mockResolvedValueOnce({ ...MOVED, replayed: true });
         expect(save().disabled).toBe(true);
         const again = await screen.findByRole("button", { name: "Kirim Ulang" });
-        expect(again.closest("[data-slot=sheet-footer]")).toBe(save().closest("[data-slot=sheet-footer]"));
+        expect(again.closest("[data-slot=dialog-footer]")).toBe(save().closest("[data-slot=dialog-footer]"));
         fireEvent.click(again);
         await waitFor(() => expect(changeMock).toHaveBeenCalledTimes(2));
         expect(bodyOf(1)).toEqual(bodyOf(0));
@@ -558,6 +558,13 @@ describe("panel Ubah Supplier: a lost answer (DS-M07, FS12)", () => {
 });
 
 describe("panel Ubah Supplier: leaving (DS-O05)", () => {
+    test("the form opens in a centered dialog, not in a side panel (BR3, user 2027-01-01)", async () => {
+        view();
+        await screen.findByRole("button", { name: "Batal" });
+        expect(panel()?.getAttribute("data-slot")).toBe("dialog-content");
+        expect(document.querySelector("[data-slot=sheet-content]")).toBeNull();
+    });
+
     test("an unchanged panel closes at once and the focus goes back to its opener", async () => {
         view();
         const batal = await screen.findByRole("button", { name: "Batal" });
