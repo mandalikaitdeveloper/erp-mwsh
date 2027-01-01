@@ -104,7 +104,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: PENDING (start bundle)
+- Execution mode: `1` (Full execution; user 2027-01-01, start bundle)
 - Transport: `orca` (this session has an Orca terminal; same as po-date-lock)
 - Orchestrator: this session (claude:opus)
 - Doc author: this session (claude:opus)
