@@ -5,8 +5,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BlockerStrip } from "@/components/ui/blocker-strip";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { blockerStripItems } from "@/features/purchase/po/draft-action/blocker-rows";
@@ -43,7 +43,7 @@ function PanelBody({ children }: { children: ReactNode }) {
 const describeDraft = (po: ResponsePurchaseOrderDTO): string => `${formatPoNumberLabel(po)} · ${po.supplier.name} · ${po.currency}`;
 
 /**
- * The side panel of a draft action (draft-move-panel ui.md U2, States): the header, and the loading, read error, no-permission,
+ * The dialog of a draft action (draft-move-panel ui.md U2, States): the header, and the loading, read error, no-permission,
  * and not-`DRAFT` states. The caller mounts it to open it, so a form and its guard end with the panel (L511). The `:write` check
  * is UX only (FS01).
  */
@@ -82,27 +82,27 @@ export function DraftActionPanel({ slug, title, icon: Icon, onClose, opener, des
     }
 
     return (
-        <Sheet open onOpenChange={(open) => { if (!open) (requestClose.current ?? onClose)(); }}>
-            <SheetContent
+        <Dialog open onOpenChange={(open) => { if (!open) (requestClose.current ?? onClose)(); }}>
+            <DialogContent
                 closeLabel="Tutup"
-                className="flex h-dvh w-full flex-col gap-0 overflow-hidden border-border bg-background p-0 shadow-elevated sm:max-w-3xl"
+                className="flex flex-col gap-0 overflow-hidden border-border p-0 shadow-elevated max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-h-[90dvh] sm:max-w-4xl"
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     if (opener?.isConnected) opener.focus({ preventScroll: true });
                 }}
             >
-                <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border p-4 pr-12 text-left md:p-6 md:pr-14">
+                <DialogHeader className="shrink-0 flex-row items-center gap-3 border-b border-border p-4 pr-12 text-left md:p-6 md:pr-14">
                     <div className="shrink-0 rounded-md bg-primary/10 p-2.5"><Icon aria-hidden className="size-5 text-primary" /></div>
                     <div className="min-w-0">
-                        <SheetTitle className="text-base font-bold text-foreground">{title}</SheetTitle>
-                        <SheetDescription className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                        <DialogTitle className="text-base font-bold text-foreground">{title}</DialogTitle>
+                        <DialogDescription className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                             {po ? describe(po) : "Draft PO"}
-                        </SheetDescription>
+                        </DialogDescription>
                     </div>
-                </SheetHeader>
+                </DialogHeader>
                 {body}
-            </SheetContent>
-        </Sheet>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -162,7 +162,7 @@ export function DraftActionPanelForm({
                 <DraftActionWarningStrip warnings={warnings} />
                 {noteSlot}
             </PanelBody>
-            <SheetFooter className="mt-0 shrink-0 flex-col gap-3 border-t border-border bg-card p-4 md:px-6">
+            <DialogFooter className="shrink-0 flex-col gap-3 sm:flex-col border-t border-border bg-card p-4 md:px-6">
                 <div className="flex max-h-[40dvh] flex-col gap-3 overflow-y-auto empty:hidden">{outcome}</div>
                 {reason !== null && <p className="text-right text-sm text-muted-foreground">{reason}</p>}
                 <div className="flex justify-end gap-2">
@@ -174,7 +174,7 @@ export function DraftActionPanelForm({
                         {saving && !uncertain ? primary.pendingLabel : primary.label}
                     </Button>
                 </div>
-            </SheetFooter>
+            </DialogFooter>
             <ConfirmDialog open={guard.discard.open} onOpenChange={guard.discard.onOpenChange} onConfirm={guard.discard.onConfirm} {...DISCARD} />
             <ConfirmDialog open={askLostClose} onOpenChange={setAskLostClose} onConfirm={closeLost} {...LOST_CLOSE} />
             <ConfirmDialog open={guard.leave.open} onOpenChange={guard.leave.onOpenChange} onConfirm={guard.leave.onConfirm} {...(uncertain ? LOST_CLOSE : DISCARD)} />
