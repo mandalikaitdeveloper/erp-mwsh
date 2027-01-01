@@ -103,6 +103,20 @@ describe("POPaymentTermsCard created term (po-payment-term BR6)", () => {
         expect(within(rowOf("Termin 3")).getByText(CAPTION)).toBeDefined();
     });
 
+    test("shows no Disesuaikan chip on a created term and keeps it on an adjusted planned term", () => {
+        const po = buildLedgerPurchaseOrder({
+            terms: [{ amount: 700, planned_amount: 1000, paid_amount: 700 }, { amount: 300, planned_amount: 0, created_by_payment_slug: "pay-1" }],
+            payments: [{ amount: 700, paid_on: "2027-03-02" }],
+        });
+        render(<POPaymentTermsCard {...props(po)} />);
+        const created = within(rowOf("Termin 2"));
+        expect(created.getByText(CAPTION)).toBeDefined();
+        expect(created.queryByText("Disesuaikan")).toBeNull();
+        expect(created.getByText("Rencana Rp0")).toBeDefined();
+        expect(rowOf("Termin 2").textContent).toContain("Jatuh tempo 1/4/2027");
+        expect(within(rowOf("Termin 1")).getByText("Disesuaikan")).toBeDefined();
+    });
+
     test("shows no caption on planned terms", () => {
         render(<POPaymentTermsCard {...props(afterPartialPayment())} />);
         expect(screen.queryByText(CAPTION)).toBeNull();
