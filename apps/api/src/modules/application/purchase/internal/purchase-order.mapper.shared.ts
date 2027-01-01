@@ -3,7 +3,7 @@ import { PurchaseOrderChangeType, PurchaseOrderSource, PurchaseOrderStatus } fro
 import { PurchaseOrderAmendAuditSchema, ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderArrivalSegmentsDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { PurchaseApprovalCorrectionFieldEnumSchema, PurchaseOrderRevisionTypeEnumSchema, PurchaseOrderTermDocumentTypeEnumSchema } from "@erp/shared/enums";
 import { ValidationError } from "../../../../lib/errors.js";
@@ -44,6 +44,9 @@ export type PurchaseOrderItemPayload = {
     unit_price_idr: Prisma.Decimal;
     expected_delivery_date: Date | null;
     lead_time: number | null;
+    // po-eta-lead-time (BR1, BR2): set by the PO detail read of `GET /:slug` only (api.md).
+    lead_time_days?: number | null;
+    arrival_segments?: PurchaseOrderArrivalSegmentsDTO;
     notes: string | null;
     override_reason: string | null;
     manual_reason: string | null;
@@ -306,6 +309,7 @@ export function mapPurchaseOrderDetail(
                 item.lead_time === null
                     ? null
                     : new Date(payload.po.po_date.getTime() + item.lead_time * MS_PER_DAY),
+            ...(item.arrival_segments === undefined ? {} : { lead_time_days: item.lead_time_days, arrival_segments: item.arrival_segments }),
             notes: item.notes,
             override_reason: item.override_reason,
             allocations: item.allocations.map((allocation) => ({
