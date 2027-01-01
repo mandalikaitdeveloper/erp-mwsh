@@ -131,3 +131,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus | b8c502c3b → 338f05395 | SA part A checklist (`feature-design` step 6) | 0 | README `## Ready` hand-off note: every answer in the docs, A1–A4 as ASSUMPTION rows, AC1–AC14 testable, `ui.md` has the Screen design decisions table |
+| review DESIGN+PLAN r1 | – | codex:gpt-6-luna high | fb64e4345 | two parallel read-only slices (design, plan) | 0 | APPROVED both, 0 findings: [A](../reviews/2027-01-01-po-date-lock-design-plan-r1-A.md), [B](../reviews/2027-01-01-po-date-lock-design-plan-r1-B.md) |
+| self-review ARC | – | claude:opus | fb64e4345 | plan checklist, `references/plan-checks.md` greps (L568 HTTP callers, L212 additive lock, L246 removal after merge, L234 replaced tests) | 0 | every endpoint in api.md has a consumer; BR1–BR8 and AC1–AC14 map to T7, T8, T11, T12 Verifications; no path in two tracks |
