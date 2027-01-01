@@ -46,7 +46,7 @@ import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderComma
 type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void;
   /** Set by the page while a background read of the PO failed (not a refused read): the cancel dialog shows it with a retry (R3-F1, R4-F1). */
   readFailure?: boolean;
-  /** Opens a side panel of the page (draft-move-panel BR3). The page holds the panel, so a failed read of the PO keeps it open. */
+  /** Opens a dialog of the page (draft-move-panel BR3). The page holds the panel, so a failed read of the PO keeps it open. */
   onOpenPanel?: (request: PurchaseOrderPanelRequest) => void };
 
 type EditorChange = NonNullable<CommandProps["onEditorChange"]>;

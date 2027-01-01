@@ -515,7 +515,7 @@ describe("PO lifecycle dialogs", () => {
 
 });
 
-// draft-move-panel T18 (ui.md → PO detail, BR15, AC18): the menu "Lainnya" of a draft opens the two side panels.
+// draft-move-panel T18 (ui.md → PO detail, BR15, AC18): the menu "Lainnya" of a draft opens the two dialogs.
 describe("PurchaseOrderDetailActions menu Lainnya (draft actions)", () => {
     const draftPo = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({ ...po, status: "DRAFT", po_number: null, priority_summary: "NON_PRIORITY", ...over });
     const onOpenPanel = vi.fn();
