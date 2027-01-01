@@ -30,10 +30,10 @@ Coverage: BR3 changes its container. AC3, AC16–AC19 keep their behavior.
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2027-01-01 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:claude-opus-5-6, this session (user, 2027-01-01)
 - Code reviewer: none (Fast feature, flow §2.0); the Fast security check still runs
 - Review cap: n/a
 - Finish: stop before push
