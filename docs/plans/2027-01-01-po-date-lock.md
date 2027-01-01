@@ -80,8 +80,9 @@ Notes:
 - N3 (T8): `purchase-order.shared.ts:1119-1137` resolves the rule from the WO months. T8 changes `purchaseOrderDateRule` and
   `assertPurchaseOrderDateAllowed` to use `purchaseOrderDateRuleOf(currentPeriodMonth(now))` and drops the `woMonths` argument.
   Callers: `approval.service.ts:84`, `:269`; `amend.service.ts:337`; `split.service.ts:218`; `merge.service.ts:361`;
-  `supplier-change.service.ts:493`; the detail `po.service.ts:567`. Split, merge, move, and supplier change keep the copied
-  `po_date`, so the "not after the current month" check stays harmless there. Tests that expected the 422 "Tanggal PO harus di
+  `supplier-change.service.ts:493`; the detail `po.service.ts:567`. Correction (2027-01-02, BE report): the "not after the current month" check is not harmless there: an old open draft of a
+  later-month WO holds day 1 of that month (BR7) and could not be submitted. T8 removes `assertPurchaseOrderDateAllowed` from
+  approval (`:84`, `:269`), split, merge, and supplier change, and keeps it only in `Ubah PO` (BR4, BR5, A4, api.md). Tests that expected the 422 "Tanggal PO harus di
   bulan WO" become success cases (AC7, AC10).
 - N4 (T11): `po-editor-sections.tsx:98` renders a `DatePickerForm` for `po_date` with the WO month hint (`:50-53`). T11 replaces it
   with read-only text, removes `po_date` from the form schema (`po.form.schema.ts:76`), the defaults (`po-editor-defaults.ts:74`,
@@ -140,3 +141,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | build T12 | T12 | claude:sonnet-5-6 | 2a044317d → 3dd0f3140 | `test:ui src/test/purchase/po`; `test:logic`; typecheck | 0 | RED 3 UI + 1 logic, then GREEN 1629 passed; visual evidence moved to T18 (orchestrator answer SKIP: no running server in the worker) |
 | self-review FE | T13 | claude:sonnet-5-6 | 3dd0f3140 → 6a4e023aa | `bun run --cwd apps/web gate`; `test:ui po`; `verify-greps.ts --include-ui`; `check:security --base d284b821c` | 0 | [fe security](../reviews/2027-01-01-po-date-lock-fe-security.md) PASS, 0 findings; ui.md rows checked (L230). Worker edited two test files with a heredoc, not Edit/Write (process note, content checked; no lesson) |
 | accept fe | T11–T13 | claude:opus | 6a4e023aa | commits exist; rerun `vitest --config vitest.ui.config.ts po-detail-page.test.tsx`; AC11/AC12 assertions read ("5 Jan 2027, 10.15", "28 Des 2026, 09.00") | 0 | 30 passed; 0 findings to disposition; fe track settled |
+| launch be | T7–T9 | claude:sonnet-5-6 (orca worker-start) | f0467fb83 | dispatch ctx_210187aebc35, spec `/tmp/po-date-created-day/specs/be-1.md` | 0 | started |
+| build T7 | T7 | claude:sonnet-5-6 | f0467fb83 → 83e3d7879 | `test src/test/purchase/po/ src/test/forecast/recommendation/`; api typecheck (8 GB heap) | 1 / 0 | AC1–AC5, AC13 green; 10 WO month refusals left for T8, 1 requestId flake passed on rerun |
+| stop be | T8 | claude:sonnet-5-6 | 83e3d7879 → uncommitted | `test src/test/purchase/po/ src/test/forecast/` | 1 | 4695 pass, 25 fail: plan N3 kept the future-month check outside `Ubah PO`, against BR4, BR5, A4. Orchestrator decision: option A (check only in `Ubah PO`), N3 corrected (lesson: check each plan note against the BR rows it cites) |
