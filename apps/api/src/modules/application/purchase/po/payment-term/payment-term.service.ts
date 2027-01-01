@@ -105,7 +105,7 @@ const planPayment = (
     terms: readonly StoredTerm[],
     payments: readonly StoredPayment[],
     request: { amount: Prisma.Decimal; paidOn: Date; termSlug: string; choice: "KEEP" | "MOVE"; newTermDue: Date | null },
-): { choice: "KEEP" | "MOVE"; newTermDue: Date | null } => {
+): { choice: "KEEP" | "MOVE"; newTerm: { due: Date; amount: string } | null } => {
     const exchange_rate = po.exchange_rate.toFixed(6);
     const termInputs = terms.map(toTermInput);
     const paymentInputs = payments.map(toPaymentInput);
@@ -127,13 +127,13 @@ const planPayment = (
         exchange_rate,
         pending_payment_key: PENDING_PAYMENT_KEY,
     });
-    if (planned.new_term === null) return { choice, newTermDue: null };
+    if (planned.new_term === null) return { choice, newTerm: null };
     if (request.newTermDue === null) return refuseNewTermDue("Jatuh tempo termin baru wajib diisi");
     if (terms.length >= PURCHASE_ORDER_PAYMENT_TERM_LIMIT) return refuseTermLimit();
     if (request.newTermDue.getTime() < request.paidOn.getTime()) {
         return refuseNewTermDue("Jatuh tempo termin baru tidak boleh sebelum tanggal bayar");
     }
-    return { choice, newTermDue: request.newTermDue };
+    return { choice, newTerm: { due: request.newTermDue, amount: planned.new_term.amount } };
 };
 
 const manualPaymentOrder = (left: AllocationPaymentInput, right: AllocationPaymentInput): number => {
@@ -231,16 +231,19 @@ export const recordPurchaseOrderPayment = async (
                 remainder_choice: plan.choice,
             },
         });
-        if (plan.newTermDue !== null) {
+        let createdTerm: { slug: string; due_date: string; amount: string } | undefined;
+        if (plan.newTerm !== null) {
             // BR6: the created term is outside the plan (planned 0); the reallocation below writes its amount. The PO row
             // lock makes `max + 1` free.
+            const slug = makeSlug("pot");
             await tx.purchaseOrderPaymentTerm.create({
                 data: {
-                    slug: makeSlug("pot"), po_id: po.id, sort_order: terms.at(-1)!.sort_order + 1, due_date: plan.newTermDue,
+                    slug, po_id: po.id, sort_order: terms.at(-1)!.sort_order + 1, due_date: plan.newTerm.due,
                     planned_amount: 0, planned_amount_idr: 0, amount: 0, amount_idr: 0, percent_of_total: 0.01,
                     created_by_payment_id: payment.id,
                 },
             });
+            createdTerm = { slug, due_date: isoDay(plan.newTerm.due), amount: plan.newTerm.amount };
         }
         const { paymentStatus, paidTotal, termTotal } = await reallocatePurchaseOrderTerms(tx, po);
         const updated = await tx.purchaseOrder.updateMany({
@@ -258,6 +261,8 @@ export const recordPurchaseOrderPayment = async (
                 after: {
                     version: po.version + 1, payment_slug: payment.slug, amount: amount.toFixed(2), paid_on: paidOn.toISOString().slice(0, 10),
                     payment_status: paymentStatus, paid_total: paidTotal.toFixed(2), term_total: termTotal.toFixed(2),
+                    term_slug: body.term_slug, remainder_choice: plan.choice,
+                    ...(createdTerm === undefined ? {} : { created_term: createdTerm }),
                 },
             },
         });
@@ -319,7 +324,7 @@ export const cancelPurchaseOrderPayment = async (
             },
         });
         if (cancelled.count !== 1) throw new ConflictError("Pembayaran sudah dibatalkan", "PAYMENT_ALREADY_CANCELLED");
-        const { paymentStatus, paidTotal, termTotal } = await reallocatePurchaseOrderTerms(tx, po);
+        const { paymentStatus, paidTotal, termTotal, removedTerms } = await reallocatePurchaseOrderTerms(tx, po);
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version },
             data: { payment_status: paymentStatus, version: po.version + 1, updated_by: actorEmail },
@@ -332,6 +337,7 @@ export const cancelPurchaseOrderPayment = async (
                 after: {
                     version: po.version + 1, payment_slug: payment.slug, amount: payment.amount.toFixed(2),
                     payment_status: paymentStatus, paid_total: paidTotal.toFixed(2), term_total: termTotal.toFixed(2),
+                    ...(removedTerms.length === 0 ? {} : { removed_terms: removedTerms }),
                 },
             },
         });

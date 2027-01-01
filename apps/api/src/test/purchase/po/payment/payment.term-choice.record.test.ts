@@ -288,6 +288,46 @@ describe("term limit (BR6, S22)", () => {
     });
 });
 
+describe("payment history rows (S14)", () => {
+    const changeAfter = async (type: "PAYMENT_RECORDED" | "PAYMENT_CANCELLED") =>
+        (await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: po.id, type }, orderBy: [{ created_at: "desc" }, { id: "desc" }] })).after;
+
+    test("PAYMENT_RECORDED names the term, the choice, and the created term; no created_term without one", async () => {
+        await pay(String(TEN_MILLION));
+        expect(await changeAfter("PAYMENT_RECORDED")).toMatchObject({ term_slug: termSlug(1), remainder_choice: "KEEP" });
+        expect(await changeAfter("PAYMENT_RECORDED")).not.toHaveProperty("created_term");
+
+        await pay("7000000", { term_slug: termSlug(2), remainder_choice: "MOVE", new_term_due_date: dayOf("2027-03-01") });
+
+        const created = (await termRows()).at(-1)!;
+        expect(await changeAfter("PAYMENT_RECORDED")).toMatchObject({
+            term_slug: termSlug(2), remainder_choice: "MOVE",
+            created_term: { slug: created.slug, due_date: "2027-03-01", amount: "3000000.00" },
+        });
+    });
+
+    test("PAYMENT_CANCELLED names each created term that the cancel removes", async () => {
+        await createNewTerm();
+        const created = (await termRows()).at(-1)!;
+        const creating = (await paymentRows()).at(-1)!;
+
+        await cancelPurchaseOrderPayment(po.slug, creating.slug, { note: "Salah", expected_version: await currentVersion(), idempotency_key: randomUUID() }, system, ACTOR);
+
+        expect(await changeAfter("PAYMENT_CANCELLED")).toMatchObject({
+            removed_terms: [{ slug: created.slug, sort_order: created.sort_order, due_date: "2027-03-01", amount: "3000000.00" }],
+        });
+    });
+
+    test("PAYMENT_CANCELLED without a removed term has no removed_terms", async () => {
+        await pay("4000000");
+        const payment = (await paymentRows()).at(-1)!;
+
+        await cancelPurchaseOrderPayment(po.slug, payment.slug, { note: "Salah", expected_version: await currentVersion(), idempotency_key: randomUUID() }, system, ACTOR);
+
+        expect(await changeAfter("PAYMENT_CANCELLED")).not.toHaveProperty("removed_terms");
+    });
+});
+
 describe("held PO lock (D14, L381)", () => {
     async function lockWaiters(): Promise<number> {
         const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
