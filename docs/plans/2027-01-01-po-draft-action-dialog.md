@@ -46,9 +46,26 @@ Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <co
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-opus-5-6 | 68022ad1b → 13a5ecddb | `vitest --config vitest.ui.config.ts` on `supplier-change`, `merge`, `draft-action` | 0 | RED: 4 cases fail on `sheet-content` and `sheet-footer`; GREEN: 121 pass. Baseline of the PO folder: 1623 pass |
+| build | T2 | claude:claude-opus-5-6 | 13a5ecddb → 0113f92f6 | `git grep -n -i "side panel"` | 0 | Only other panels and dated history remain; also `draft-flexibility` docs, the PRD row, and two test comments |
+| browser | T1 | claude:claude-opus-5-6 | 0113f92f6 → 26eb91293 | Playwright, Chromium 1259, throwaway copy of `erp_prodcopy` | 0 | FAIL first: no side margin at 768 px, and the dialog itself scrolled (162 to 264 px); fixed; then PASS (L710) |
+| security | T1, T2 | claude:claude-opus-5-6 | 26eb91293 → 6650497d1 | `bun run check:security` | 0 | PASS, no finding: `docs/reviews/2027-01-01-po-draft-action-dialog-fe-security.md` |
+| self-review FE | T1, T2 | claude:claude-opus-5-6 | b1aa18de5 | `frontend-security-review` checklist | 0 | No finding |
+| verify | all | claude:claude-opus-5-6 | b1aa18de5 | `frontend-verify`: conventions, arch, typecheck, test:logic (4 shards), test:ui (12 shards), greps, parity | 0 | logic 8301 pass, 6 skipped (existing); UI 8122 pass; arch 13 pass; 0 convention errors |
 
 ## Record
 
 QA report: n/a — Fast tier
 
-Lessons: PENDING
+Verify output: see the ledger. Build step skipped: no route, config, or dependency change.
+
+Browser verification (user: yes, 2027-01-01):
+
+- Route: `/purchase/po`, `/purchase/po/$slug`. Account: staff purchasing (seed).
+- Viewports: 390x844, 768x1024, 1280x720, 1440x900.
+- States: both dialogs empty and filled, supplier list open, "Buang perubahan?" from an outside click, Esc on an unchanged form, focus back to the row menu.
+- Writes on the copy: 400 Pcs moved to another supplier, then two drafts merged. The quantities match in the database (1,194,400 + 400).
+- Seen, not changed: after a merge, one read of the removed draft answers 404 in the console. The screen shows no error.
+- Evidence: `.design-board/qa/po-draft-action-dialog/` (gitignored). Result: pass.
+
+Lessons: L710
