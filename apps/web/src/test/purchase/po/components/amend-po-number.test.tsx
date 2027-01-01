@@ -93,6 +93,13 @@ describe("AmendDrawer section Tanggal dan Nomor PO", () => {
         vi.setSystemTime(new Date("2026-11-25T03:00:00Z"));
         amendMock.mockReset();
     });
+
+    // po-date-lock BR4 (AC9): a WO PO gets the same helper; no WO month locks the picker.
+    test("a WO PO shows the up-to-current-month helper under Tanggal PO", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ source: "FORECAST_WORK_ORDER" })} />, { wrapper });
+
+        expect(poDateField().textContent).toContain("Boleh bulan lalu s.d. November 2026");
+    });
     afterEach(() => {
         cleanup();
         onlineManager.setOnline(true);

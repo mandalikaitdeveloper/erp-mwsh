@@ -70,10 +70,10 @@ export function refineTermsTotal(terms: z.input<typeof PurchaseOrderFormPaymentT
     if (total !== 10000) ctx.addIssue({ code: "custom", path: ["payment_terms"], message: "Total persentase termin pembayaran harus tepat 100%" });
 }
 
-export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
+// po-date-lock BR2: the server sets the PO date, so the form holds no `po_date`.
+export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.omit({ po_date: true }).extend({
     // BR8: the server answers 400 on `supplier_slug` of a draft save without a supplier; the page keeps the typed values.
     supplier_slug: z.string().trim().max(255).optional(),
-    po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,
     exchange_rate_date: z.string().nullable().optional(),

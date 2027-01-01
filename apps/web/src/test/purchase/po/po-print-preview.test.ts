@@ -20,6 +20,7 @@ const context = (over: Partial<PoPreviewContext> = {}): PoPreviewContext => ({
     itemLabels: new Map([[ITEM_A, "RM-A - Rose Absolute"], [ITEM_B, "RM-B - Jasmine <b>"]]),
     chargeMasters: new Map(),
     unsaved: true,
+    poDate: "2026-12-28",
     ...over,
 });
 
@@ -28,7 +29,6 @@ const twoLines = (over: Partial<PurchaseOrderFormValues> = {}): PurchaseOrderFor
     ...buildDefaultValues(undefined),
     supplier_slug: "heliconia",
     currency: "IDR",
-    po_date: "2026-12-28",
     items: [
         { ...defaultLine(), item_id: ITEM_A, unit_id: 1, unit_name: "PCS", ordered_qty: "5", unit_price: "1000" },
         { ...defaultLine(), item_id: ITEM_B, unit_id: 1, unit_name: "PCS", ordered_qty: "5", unit_price: "1000" },
@@ -59,6 +59,12 @@ describe("PO print preview (BR15, AC18)", () => {
         expect(out).toContain("HELICONIA");
         expect(out).toContain("RM-A");
         expect(api.apiFetch).not.toHaveBeenCalled();
+    });
+
+    test("prints the PO date the editor gives, because the form holds none (po-date-lock BR2)", async () => {
+        await printPurchaseOrderPreview(twoLines(), context({ poDate: "2027-01-05" }));
+
+        expect(await html()).toContain("5 Januari 2027");
     });
 
     test("a saved form without changes carries no Belum disimpan", async () => {

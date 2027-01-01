@@ -6,8 +6,7 @@ import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combo
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { formatCurrencyAmount } from "@/lib/utils";
-import { isOutsidePoDateRange, poDateRuleHint, woMonthsFor } from "@/features/purchase/po/po-date-rule-hint";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import { poDetailDate } from "@/features/purchase/po/po-detail-date";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
 import { previewChargesFromForm } from "@/features/purchase/po/po-charge-preview";
@@ -22,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import type { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 import type { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
-import { defaultLine } from "./po-editor-defaults";
+import { defaultLine, draftPoDate } from "./po-editor-defaults";
 
 type Props = {
     onDraftPreview?: (value: { total: string; date: string }) => void;
@@ -46,11 +45,8 @@ export function PoEditorSections({ onDraftPreview, initial, savedPo, supplier, s
         masterRate, hasMasterRate, applyMasterRate, markRateTyped, clearRateForNewCurrency,
     } = supplier;
     const savedSupplier = savedPo?.supplier ?? supplier.selectedSupplier;
-    // PO date rule (BR2, BR3): WO months come from the allocations the form still holds, read from the PO detail.
-    const poDateHint = poDateRuleHint(
-        woMonthsFor(items.flatMap((item) => item.allocations.map((allocation) => allocation.work_order_id)), (initial?.items ?? []).flatMap((item) => item.allocations)),
-        currentPeriodMonth(new Date()),
-    );
+    const storedPo = savedPo ?? initial;
+    const orderDate = draftPoDate(storedPo);
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const rateText = useWatch({ control: form.control, name: "exchange_rate" });
     const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
@@ -66,7 +62,6 @@ export function PoEditorSections({ onDraftPreview, initial, savedPo, supplier, s
     const grandTotalDisplay = formatCurrencyAmount(chargePreview.total, displayCurrency);
     const grandTotalIdrDisplay = negotiatedRate !== undefined ? formatCurrencyAmount(chargePreview.totalIdr, "IDR") : null;
 
-    const orderDate = form.watch("po_date");
     const [notesOpen, setNotesOpen] = useState(Boolean(initial?.notes));
     const showNotes = notesOpen || !!form.formState.errors.notes;
     useEffect(() => {
@@ -95,7 +90,12 @@ export function PoEditorSections({ onDraftPreview, initial, savedPo, supplier, s
                             </div>
                         ) : <EnhancedCreatableCombobox name="supplier_slug" label="Supplier" placeholder="Pilih supplier dari master data" options={supplierOptions} isLoading={suppliersLoading} isError={suppliersError} refetch={refetchSuppliers} onSearchChange={setSupplierSearch} allowCreate={false} required />}
                     </div>
-                    <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" description={poDateHint.helper} isDateDisabled={(day) => isOutsidePoDateRange(poDateHint, day)} error={form.formState.errors.po_date} required /></div>
+                    {/* po-date-lock BR2: the PO date is read-only; only `Ubah PO` corrects it after Ordered. */}
+                    <div className="min-w-0 space-y-1.5">
+                        <p className="text-xs font-medium text-muted-foreground">Tanggal PO</p>
+                        <p className="flex min-h-9 items-center text-sm font-semibold">{storedPo ? poDetailDate(storedPo.po_date) : "Hari ini, otomatis"}</p>
+                        <p className="text-xs text-muted-foreground">Ikut tanggal draft dibuat. Koreksi lewat Ubah PO setelah Ordered.</p>
+                    </div>
                     <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
                 </div>
                 {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} dateError={form.formState.errors.exchange_rate_date?.message} />}

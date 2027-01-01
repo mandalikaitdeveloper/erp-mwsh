@@ -85,7 +85,6 @@ export function toPurchaseOrderRequest(
     const changeReason = values.change_reason?.trim() ?? "";
     return {
         supplier_slug: values.supplier_slug ?? "",
-        po_date: values.po_date ? new Date(values.po_date) : undefined,
         expected_delivery_date: values.expected_delivery_date ? new Date(values.expected_delivery_date) : null,
         currency: values.currency,
         exchange_rate: values.exchange_rate ? numberValue(values.exchange_rate) : undefined,
