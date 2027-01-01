@@ -1,6 +1,6 @@
 # PO date lock — UI
 
-Status: planned ([plan](../../../plans/2027-01-01-po-date-lock.md))
+Status: implemented ([plan](../../../plans/2027-01-01-po-date-lock.md))
 Delta on the existing PO screens. No new route, no new screen, no new list.
 
 ## Screen design decisions
@@ -32,9 +32,9 @@ Entry points: the buyer enters through the PO form or the PO list; the approver 
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/new` | Create Draft PO | `purchase:po:<category>:read` | Buat Draf (`purchase:po:<category>:write`) | planned (delta) |
-| `/purchase/po/$slug/edit` | Edit Draft PO | `purchase:po:<category>:read` | Simpan Draf (`purchase:po:<category>:write`) | planned (delta) |
-| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Ubah PO (`purchase:po:<category>:amend`) | planned (delta) |
+| `/purchase/po/new` | Create Draft PO | `purchase:po:<category>:read` | Buat Draf (`purchase:po:<category>:write`) | implemented (delta) |
+| `/purchase/po/$slug/edit` | Edit Draft PO | `purchase:po:<category>:read` | Simpan Draf (`purchase:po:<category>:write`) | implemented (delta) |
+| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Ubah PO (`purchase:po:<category>:amend`) | implemented (delta) |
 
 `<category>` is `local`, `import`, or `fragrance`, the category of the PO supplier.
 
@@ -100,7 +100,7 @@ A role gets each cell from its permission keys; the table shows the usual roles.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| PO form | `po_date` removed from the form values and the payload | – | planned |
+| PO form | `po_date` removed from the form values and the payload | – | implemented |
 | `Ubah PO` | `po_date` (unchanged), range from `po_date_rule` | 422 `po_date` → field (AC9) | implemented (range text changes) |
 
 ## States

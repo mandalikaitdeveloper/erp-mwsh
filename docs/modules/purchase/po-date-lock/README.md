@@ -1,6 +1,6 @@
 # PO date lock
 
-Status: planned ([plan](../../../plans/2027-01-01-po-date-lock.md))
+Status: implemented ([plan](../../../plans/2027-01-01-po-date-lock.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Plans: [2027-01-01-po-date-lock](../../../plans/2027-01-01-po-date-lock.md)
@@ -73,9 +73,9 @@ the two dates.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Buyer | Create and save a Draft PO; cannot set the PO date | existing PO `write` key of the PO category | PO category | planned |
+| Buyer | Create and save a Draft PO; cannot set the PO date | existing PO `write` key of the PO category | PO category | implemented |
 | Buyer with `amend` | Correct the PO date of an `ORDERED` PO with `Ubah PO` | existing PO `amend` key of the PO category (po-number-edit BR7) | PO category | implemented |
-| Reader of the PO | See `Tanggal PO` and `Tanggal Dibuat` on the detail | existing PO `read` key of the PO category | PO category | planned |
+| Reader of the PO | See `Tanggal PO` and `Tanggal Dibuat` on the detail | existing PO `read` key of the PO category | PO category | implemented |
 
 No new permission key.
 
@@ -95,13 +95,13 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A new Draft PO gets the PO date = the Asia/Jakarta calendar day of its `created_at`. This holds for the manual form and for the Recommendation approval. A PO date that the client sends is not used. | user 2027-01-01 ("kunci tanggal PO"; "hari saat draft PO terbentuk"); SAP and Business Central practice | service | planned |
-| BR2 | The PO date does not change while the PO has status `DRAFT` (a `Revisi` draft included) or `PENDING_APPROVAL`. A draft save keeps the stored PO date. The draft form shows the PO date as read-only text. | user 2027-01-01 ("kunci tanggal PO") | service + form | planned |
+| BR1 | A new Draft PO gets the PO date = the Asia/Jakarta calendar day of its `created_at`. This holds for the manual form and for the Recommendation approval. A PO date that the client sends is not used. | user 2027-01-01 ("kunci tanggal PO"; "hari saat draft PO terbentuk"); SAP and Business Central practice | service | implemented |
+| BR2 | The PO date does not change while the PO has status `DRAFT` (a `Revisi` draft included) or `PENDING_APPROVAL`. A draft save keeps the stored PO date. The draft form shows the PO date as read-only text. | user 2027-01-01 ("kunci tanggal PO") | service + form | implemented |
 | BR3 | The only path that changes the PO date is `Ubah PO` on an `ORDERED` PO, with its existing conditions: no purchase receipt, no QC incoming, the `amend` key, and a reason in the history (po-number-edit BR6, BR7, BR12). | user 2027-01-01 ("koreksi lewat Ubah PO") | service | implemented (unchanged) |
-| BR4 | No rule on the WO month refuses an action. Draft create, draft save, submit, approve, `Ubah PO`, split, merge, move, and supplier change accept a PO date in any month of the WO. This replaces po-number-edit BR2 and BR4. | user 2027-01-01 ("pastikan tidak menjadi blocker") | service + form | planned |
+| BR4 | No rule on the WO month refuses an action. Draft create, draft save, submit, approve, `Ubah PO`, split, merge, move, and supplier change accept a PO date in any month of the WO. This replaces po-number-edit BR2 and BR4. | user 2027-01-01 ("pastikan tidak menjadi blocker") | service + form | implemented |
 | BR5 | `Ubah PO` still refuses a PO date in a month after the current business month, with 422 "Tanggal PO tidak boleh di bulan setelah bulan berjalan" (po-number-edit BR3, kept). | po-number-edit BR3; ASSUMPTION A4 | service + form | implemented (unchanged) |
-| BR6 | The PO detail shows `Tanggal Dibuat`: the Asia/Jakarta date and time of `created_at`, for every status, next to `Tanggal PO`. | user 2027-01-01 ("tampilkan juga data kapan PO di created") | form (detail) | planned |
-| BR7 | A PO created before this release keeps its stored PO date. An open draft with a WO month date keeps it until `Ubah PO` corrects it after `ORDERED`. | user 2027-01-01 (Q1 answer "1") | none (no migration) | planned |
+| BR6 | The PO detail shows `Tanggal Dibuat`: the Asia/Jakarta date and time of `created_at`, for every status, next to `Tanggal PO`. | user 2027-01-01 ("tampilkan juga data kapan PO di created") | form (detail) | implemented |
+| BR7 | A PO created before this release keeps its stored PO date. An open draft with a WO month date keeps it until `Ubah PO` corrects it after `ORDERED`. | user 2027-01-01 (Q1 answer "1") | none (no migration) | implemented |
 | BR8 | A new draft of a split, a move, or a supplier change copies the PO date of its origin PO. A revision split keeps the PO date of PO A for PO B. | ASSUMPTION A1; `draft-action.create.shared.ts:25`, `split-ab.apply.shared.ts:292` | service | implemented (unchanged) |
 
 ## Acceptance criteria
@@ -129,8 +129,8 @@ QA scope: report needed: black box AC1–AC14, white box BR1–BR8.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Backdated draft | A client sends `po_date` on draft create or draft save to move the PO number date or the one-active-PO month | The server ignores or refuses the value; the stored PO date is the creation day or stays unchanged | BR1, BR2, S10 | route test (AC4, AC5) | planned |
-| AB2 | Date change without trace | A user changes the PO date outside `Ubah PO` | No draft, submit, or approve path writes `po_date`; only `Ubah PO` does, with a reason and a history row | BR2, BR3, S02 | route test (AC5, AC8) | planned |
+| AB1 | Backdated draft | A client sends `po_date` on draft create or draft save to move the PO number date or the one-active-PO month | The server ignores or refuses the value; the stored PO date is the creation day or stays unchanged | BR1, BR2, S10 | route test (AC4, AC5) | implemented |
+| AB2 | Date change without trace | A user changes the PO date outside `Ubah PO` | No draft, submit, or approve path writes `po_date`; only `Ubah PO` does, with a reason and a history row | BR2, BR3, S02 | route test (AC5, AC8) | implemented |
 | AB3 | Cross-category read | An actor without the read key of the PO category requests the detail | 403 or 404 as today; `Tanggal Dibuat` is not exposed | S05 | existing route tests | implemented |
 
 ## SOP decisions
