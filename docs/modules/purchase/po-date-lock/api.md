@@ -25,9 +25,11 @@ The 422 "Tanggal PO harus di bulan WO (<bulan>)" is removed.
 
 ## Contract changes
 
-- `RequestPurchaseOrderSchema.po_date` (`packages/shared/src/purchase/po/po.schema.ts:250`) stays optional. Its comment marks it
+- `draftFields.po_date` (`packages/shared/src/purchase/po/po-draft.schema.ts:71`, the create and replace request) and
+  `RequestPurchaseOrderSchema.po_date` (`packages/shared/src/purchase/po/po.schema.ts:250`) stay optional. Its comment marks it
   deprecated: accepted and ignored by the draft create and replace, as `destination_warehouse_slug` is (`po.schema.ts:248`).
-  No client gets a new 400 (H06, additive only).
+  No client gets a new 400 (H06, additive only). The create and replace controllers pass `po_date: undefined` to the
+  service, so a client value never reaches the column (S10, AB1).
 - `PurchaseOrderDateRuleSchema` keeps both kinds; the server sends only `UP_TO_MONTH` (response compatibility, H06).
 - `resolvePurchaseOrderDateRule` and `addToPoDefaultDate` (`packages/shared/src/purchase/po/po-date-rule.ts`) lose their WO month
   branch or their last caller; the plan names the removal.
