@@ -721,6 +721,9 @@ function viewerCanDecide(
 }
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
     resolveDetail(slug, actor, true, prisma, true);
+// The answer of an action that reads with the permission check: no lead time segments (po-eta-lead-time, api.md).
+const detailOfAction = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
+    resolveDetail(slug, actor);
 // Internal use only: fetches PO detail for a write-flow caller that already validated
 // a stronger permission (write/order/delete) on this supplier — skips the redundant read check.
 export const detailForWrite = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
@@ -2629,7 +2632,7 @@ export const createManualDraft = async (
             // Read committed: after the lock, this statement sees the key row of a request that held the lock before.
             const replay = await findDraftRequest(lockTx, key);
             // BR8: a replay reads the PO through the read-permission check.
-            if (replay) return { data: await resolveDetail(replay.slug, actor), replayed: true };
+            if (replay) return { data: await detailOfAction(replay.slug, actor), replayed: true };
             const data = await createDraft(payload, actor, {
                 assert: async () => undefined,
                 afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),

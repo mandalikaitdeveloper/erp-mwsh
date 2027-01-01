@@ -27,8 +27,8 @@ type Dated<S extends string> = { date: Date; source: S };
 
 const addDays = (start: Date, days: number): Date => new Date(start.getTime() + days * MS_PER_DAY);
 const laterOf = (a: Date, b: Date): Date => (a.getTime() >= b.getTime() ? a : b);
-/** BR10: a span below 0 from stored dates shows 0. */
-const daysBetween = (from: Date, to: Date): number => Math.max(0, Math.round((to.getTime() - from.getTime()) / MS_PER_DAY));
+/** BR10: a span below 0 from stored dates shows 0. Both days are at UTC midnight, so the quotient is a whole number. */
+const daysBetween = (from: Date, to: Date): number => Math.max(0, (to.getTime() - from.getTime()) / MS_PER_DAY);
 
 const orderedDayOf = (input: ArrivalSegmentsInput, created: Date): Dated<"ACTUAL" | "ORDER_DEADLINE"> =>
     input.ordered_at === null
