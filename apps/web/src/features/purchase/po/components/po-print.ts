@@ -84,6 +84,8 @@ function toPrintModel(po: ResponsePurchaseOrderDTO): PrintModel {
 /** What the editor knows beyond the form values: the names of the chosen supplier, items, and charge categories. */
 export type PoPreviewContext = {
   supplier: { code: string; name: string } | undefined;
+  /** `YYYY-MM-DD`: the stored PO date, or today for a new draft. The form holds none (po-date-lock BR2). */
+  poDate: string;
   /** "SKU - name" by item id (the item labels of the line editors). */
   itemLabels: ReadonlyMap<string, string>;
   chargeMasters: ReadonlyMap<string, { name: string; treatment: PurchaseChargeTreatmentDTO; billed_by: PurchaseChargeBilledByDTO }>;
@@ -123,7 +125,7 @@ function previewToPrintModel(values: PurchaseOrderFormValues, context: PoPreview
     statusLabel: purchaseOrderStatusLabel("DRAFT"),
     unsaved: context.unsaved,
     supplier: context.supplier ? `${context.supplier.name} (${context.supplier.code})` : "",
-    poDate: formatPrintDate(values.po_date),
+    poDate: formatPrintDate(context.poDate),
     shippingDate: formatPrintDate(values.expected_delivery_date),
     notes: values.notes ?? "",
     lines: items.map((item, index) => {

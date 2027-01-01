@@ -1,7 +1,7 @@
 import { afterEach, describe, test, expect, vi } from "vitest";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import {
-    buildDefaultValues, defaultLine, itemQuantityText, lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults, unitOptionLabel,
+    buildDefaultValues, defaultLine, draftPoDate, itemQuantityText,lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults, unitOptionLabel,
 } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
 import { buildPurchaseOrder, ITEM_KA06, ITEM_SHR10, UNIT_PCS, UNIT_ROLL } from "../fixtures";
@@ -190,10 +190,21 @@ describe("a new PO starts without fake values", () => {
         expect(defaultLine()).toMatchObject({ ordered_qty: "", unit_price: "" });
     });
 
-    test("po_date is today in the user's time zone, not the UTC day (03:00 WIB is already the next day)", () => {
-        process.env.TZ = "Asia/Jakarta";
+    test("the defaults carry no PO date: the server sets it (po-date-lock BR1, BR2)", () => {
+        expect(buildDefaultValues()).not.toHaveProperty("po_date");
+        expect(buildDefaultValues(buildPurchaseOrder())).not.toHaveProperty("po_date");
+    });
+
+    test("the shown PO date of a new draft is the Asia/Jakarta day, not the UTC day", () => {
+        process.env.TZ = "UTC";
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2026-11-23T20:00:00Z"));
-        expect(buildDefaultValues().po_date).toBe("2026-11-24");
+        expect(draftPoDate(undefined)).toBe("2026-11-24");
+    });
+
+    test("the shown PO date of a saved draft is its stored po_date", () => {
+        const po = buildPurchaseOrder();
+        po.po_date = new Date("2026-10-31T00:00:00.000Z");
+        expect(draftPoDate(po)).toBe("2026-10-31");
     });
 });

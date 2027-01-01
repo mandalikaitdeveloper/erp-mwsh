@@ -48,8 +48,8 @@ function wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
-// A DRAFT PO whose one WO allocation is in October 2026 (BR2): the PO date is locked to October.
-function woLockedDraft(): ResponsePurchaseOrderDTO {
+// A stored DRAFT PO with an October 2026 PO date and an October WO allocation (BR7: the stored date stays).
+function storedDraft(): ResponsePurchaseOrderDTO {
     const po = buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1000)] });
     po.po_date = new Date("2026-10-31T00:00:00.000Z");
     const item = po.items?.[0];
@@ -60,16 +60,18 @@ function woLockedDraft(): ResponsePurchaseOrderDTO {
     return po;
 }
 
-// The PO date field: the wrapper div that holds its label and its error text.
-function poDateField(): HTMLElement {
-    const label = screen.getByText("Tanggal PO", { selector: "label" });
-    const wrapper = label.parentElement;
-    if (!wrapper) throw new Error("PO date field has no wrapper");
-    return wrapper;
+const LOCK_HELPER = "Ikut tanggal draft dibuat. Koreksi lewat Ubah PO setelah Ordered.";
+
+// The read-only PO date block: the wrapper div that holds the label, the value, and the helper.
+function poDateBlock(): HTMLElement {
+    const label = screen.getByText("Tanggal PO", { selector: "p" });
+    const block = label.parentElement;
+    if (!block) throw new Error("PO date block has no wrapper");
+    return block;
 }
 
 beforeEach(() => {
-    // Pin the business month to November 2026 (BR3, N5): tests never read the wall clock.
+    // Pin the business day (BR1): tests never read the wall clock.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-25T03:00:00Z"));
     replaceDraftMock.mockReset();
@@ -87,36 +89,43 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe("PO date field of the draft wizard (BR2, BR3, AC2, AC6)", () => {
-    test("shows the WO month as the helper text of the locked PO date", () => {
-        render(<PurchaseOrderEditor initial={woLockedDraft()} />, { wrapper });
+describe("PO date of the draft wizard is read-only (po-date-lock BR2, AC6)", () => {
+    test("shows the stored PO date and the lock helper, with no date picker", () => {
+        render(<PurchaseOrderEditor initial={storedDraft()} />, { wrapper });
 
-        expect(poDateField().textContent).toContain("Mengikuti bulan WO: Oktober 2026");
+        expect(poDateBlock().textContent).toContain("31 Okt 2026");
+        expect(poDateBlock().textContent).toContain(LOCK_HELPER);
+        expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
+        expect(screen.queryByText(/Mengikuti bulan WO/)).toBeNull();
     });
 
-    test("disables the days outside the WO month and keeps the days inside it enabled", async () => {
-        render(<PurchaseOrderEditor initial={woLockedDraft()} />, { wrapper });
+    test("shows 'Hari ini, otomatis' and the lock helper for a new draft, with no date picker", () => {
+        render(<PurchaseOrderEditor />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Tanggal PO" }));
-        const grid = await screen.findByRole("grid");
-        // The picker opens on the current month, November 2026. Every November day lies outside October.
-        const dayButton = (iso: string) => grid.querySelector<HTMLButtonElement>(`td[data-day="${iso}"] button`);
-        expect(dayButton("2026-11-15")?.disabled).toBe(true);
-        // October 31 is an outside day of this grid, and it lies inside the WO month: it stays enabled.
-        expect(dayButton("2026-10-31")?.disabled).toBe(false);
+        expect(poDateBlock().textContent).toContain("Hari ini, otomatis");
+        expect(poDateBlock().textContent).toContain(LOCK_HELPER);
+        expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
     });
 
-    test("shows a server 422 on po_date on the PO date field", async () => {
-        const message = "Tanggal PO harus di bulan WO (Oktober 2026)";
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(422, message, {
-            details: [{ path: ["po_date"], message }],
-        }));
-        render(<PurchaseOrderEditor initial={woLockedDraft()} />, { wrapper });
+    test("saves a stored draft without po_date", async () => {
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(400, "Tidak valid"));
+        render(<PurchaseOrderEditor initial={storedDraft()} />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
-        expect(await screen.findByText(message)).toBeDefined();
-        expect(poDateField().textContent).toContain(message);
+        expect(JSON.stringify(replaceDraftMock.mock.calls[0])).not.toContain("po_date");
+    });
+
+    test.each([
+        ["a stored draft", storedDraft, "2026-10-31"],
+        // 2026-11-24T20:00Z is 25 November in Asia/Jakarta.
+        ["a new draft", () => undefined, "2026-11-25"],
+    ])("previews the date of %s in the facts row", (_label, initial, expected) => {
+        vi.setSystemTime(new Date("2026-11-24T20:00:00Z"));
+        const onDraftPreview = vi.fn();
+        render(<PurchaseOrderEditor initial={initial()} onDraftPreview={onDraftPreview} />, { wrapper });
+
+        expect(onDraftPreview).toHaveBeenLastCalledWith(expect.objectContaining({ date: expected }));
     });
 });

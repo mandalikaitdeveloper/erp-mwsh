@@ -26,7 +26,7 @@ import { toPurchaseOrderRequest, type PurchaseOrderDraftBody } from "./po-form-p
 import { purchaseOrderFormPath } from "./po-form-path";
 import { parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { PoEditorSections } from "./po-editor-sections";
-import { buildDefaultValues } from "./po-editor-defaults";
+import { buildDefaultValues, draftPoDate } from "./po-editor-defaults";
 import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "@/features/purchase/po/po-discount";
@@ -369,6 +369,7 @@ export function PurchaseOrderEditor({ initial, category, onDraftPreview, preview
                         supplier: selectedSupplier ? { code: selectedSupplier.code, name: selectedSupplier.name } : savedPo?.supplier,
                         itemLabels,
                         chargeMasters: chargeCategories.bySlug,
+                        poDate: draftPoDate(savedPo),
                     }) : undefined}
                     onSubmitApproval={() => void run(onSubmitApproval, onInvalid)}
                 />
