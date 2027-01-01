@@ -631,6 +631,22 @@ describe("T23 follow-up: BR19 PO date rule on every result draft", () => {
         expect(await prisma.purchaseOrder.count({ where: { supplier: { code: { startsWith: `${PREFIX}S-` } } } })).toBe(2);
     });
 
+    test("po-date-lock AC10, BR4: a whole-draft supplier change with a WO month mismatch is accepted", async () => {
+        const scene = await seedScene();
+        await fixture.linkSupplier(scene.botol.id, scene.sinar.id, 80);
+        await fixture.linkSupplier(scene.tutup.id, scene.sinar.id, 40);
+        const poDate = new Date("2027-01-05T00:00:00.000Z");
+        await prisma.rMWorkOrder.update({ where: { id: scene.woId }, data: { month: 12, year: 2026 } });
+        await prisma.purchaseOrder.update({ where: { id: scene.poId }, data: { po_date: poDate } });
+
+        const result = await run(scene, { ...moveBody(scene.sinar.slug, []), line_slugs: null as never });
+
+        expect(result).toMatchObject({ origin: { slug: scene.slug, line_count: 3 }, target: null });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: scene.poId } });
+        expect(po.supplier_id).toBe(scene.sinar.id);
+        expect(po.po_date).toEqual(poDate);
+    });
+
     test("po-date-lock AC10, BR4: an existing target that receives a WO line outside its PO date month is accepted", async () => {
         const scene = await seedScene();
         const target = await seedTarget(scene);
