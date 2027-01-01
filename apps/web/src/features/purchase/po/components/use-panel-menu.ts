@@ -9,7 +9,7 @@ interface PanelMenu {
     onCloseAutoFocus: (event: Event) => void;
 }
 
-/** A dropdown menu whose items open a side panel: the menu closes first, so the panel owns the focus (list-and-table.md → Row actions). */
+/** A dropdown menu whose items open a dialog: the menu closes first, so the panel owns the focus (list-and-table.md → Row actions). */
 export function usePanelMenu(onOpenPanel: ((request: PurchaseOrderPanelRequest) => void) | undefined): PanelMenu {
     const trigger = useRef<HTMLButtonElement>(null);
     const chosen = useRef<PurchaseOrderPanelTarget | null>(null);

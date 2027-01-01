@@ -1,7 +1,7 @@
 # Purchase — Draft PO flexibility — UI
 
 Changed by [draft-move-panel](../draft-move-panel/ui.md) (2026-12-31): the pages "Ganti Supplier", "Gabung Draft", and "Pisah Draft"
-ended. The side panels "Ubah Supplier" and "Gabung Draft" replace them. Only the page "Pisah Priority" stays (`kind=priority`).
+ended. The dialogs "Ubah Supplier" and "Gabung Draft" replace them. Only the page "Pisah Priority" stays (`kind=priority`).
 For the panels, read that file in place of U2, U3, U7, the screen flow of the buyer, and the sections of these three pages.
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/` (PO list, detail, approval inbox, the three

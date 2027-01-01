@@ -69,7 +69,7 @@ export interface PurchaseOrderDetailActionsProps {
     canReturnWorkOrders?: boolean;
     /** "Kembalikan WO ke PPIC": opens the dialog (DRAFT with a Recommendation allocation only). */
     onReturnWorkOrders?: () => void;
-    /** Opens the side panels "Ubah Supplier" and "Gabung Draft" (draft-move-panel BR3, BR15). Without it a draft has neither item. */
+    /** Opens the dialogs "Ubah Supplier" and "Gabung Draft" (draft-move-panel BR3, BR15). Without it a draft has neither item. */
     onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 }
 

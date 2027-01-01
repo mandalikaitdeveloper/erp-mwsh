@@ -19,7 +19,7 @@ type Props = {
     corrected: { lineSlugs: string[]; chargeIndexes: number[] };
     /** The account may edit a draft of this category. UX only: the backend checks the key and the status. */
     canEdit: boolean;
-    /** Opens the side panel "Ubah Supplier" on one line. Without it the rows have no action. */
+    /** Opens the dialog "Ubah Supplier" on one line. Without it the rows have no action. */
     onOpenPanel?: (request: PurchaseOrderPanelRequest) => void;
 };
 

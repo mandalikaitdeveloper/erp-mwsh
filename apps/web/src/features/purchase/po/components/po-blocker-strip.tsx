@@ -8,7 +8,7 @@ import { isFieldAction } from "../po-field-focus";
 
 /**
  * How the action of a blocker acts. `detail`: a link to the edit page on the field, only with `editSlug` (a DRAFT the user may
- * edit). `onChangeSupplier` opens the side panel "Ubah Supplier". `editor`: a button that focuses the field on this page. No mode: plain text. `VIEW_APPROVAL` scrolls in both modes.
+ * edit). `onChangeSupplier` opens the dialog "Ubah Supplier". `editor`: a button that focuses the field on this page. No mode: plain text. `VIEW_APPROVAL` scrolls in both modes.
  */
 export type PoBlockerMode =
     | { kind: "detail"; editSlug: string | null; onChangeSupplier?: (opener: HTMLElement) => void }
@@ -32,7 +32,7 @@ function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | unde
     if (action === "VIEW_APPROVAL") {
         return <Button type="button" variant="link" size="sm" className="h-auto p-0 align-baseline" onClick={scrollToApproval}>{text}</Button>;
     }
-    // draft-move-panel ui.md → PO detail: on the detail, the action of an inactive supplier opens the side panel "Ubah Supplier".
+    // draft-move-panel ui.md → PO detail: on the detail, the action of an inactive supplier opens the dialog "Ubah Supplier".
     if (action === "CHANGE_SUPPLIER") {
         const open = mode.kind === "detail" ? mode.onChangeSupplier : undefined;
         if (open === undefined) return undefined;

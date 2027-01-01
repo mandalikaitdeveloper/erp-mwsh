@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// draft-move-panel T18 (ui.md → PO detail; BR3, BR14, BR15; AC16, AC18): the detail page holds the two side panels.
+// draft-move-panel T18 (ui.md → PO detail; BR3, BR14, BR15; AC16, AC18): the detail page holds the two dialogs.
 import { beforeEach, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
