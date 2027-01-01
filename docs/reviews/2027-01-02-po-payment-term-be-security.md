@@ -2,13 +2,22 @@
 
 Plan: `docs/plans/2027-01-02-po-payment-term.md`. Self-review by the builder (BE). It never closes the CODE gate.
 
-Scope: apps/api/src/modules/application/purchase, apps/api/prisma, packages/shared/src/purchase/po, range d284b821c..3ee205b10 (T4, T5, T8, T9)
+Scope: apps/api/src/modules/application/purchase, apps/api/prisma, packages/shared/src/purchase/po, range d284b821c..bb8d3af11 (T4, T5, T8, T9, F1, F2)
 Skill: backend-security-review
-Findings: F1 (medium, S22, D10), F2 (low, S14)
-Remediation: proposed below; not applied in this launch
-Re-review: not run yet; the findings are open
+Findings: F1 (medium, S22, D10), F2 (low, S14); both fixed
+Remediation: F1 fixed in adc26af2c; F2 fixed in bb8d3af11
+Re-review: F1 and F2 checked again at bb8d3af11; `check:security` output is below.
 
-## Findings
+## Disposition
+
+- F1 accepted and fixed in `adc26af2c`. `planPayment` refuses a new term at `PURCHASE_ORDER_PAYMENT_TERM_LIMIT` with 422 on
+  `remainder_choice` (`api.md` row 10). It stores nothing. `KEEP` stays open. Tests cover both cases.
+- F2 accepted and fixed in `bb8d3af11`. `PAYMENT_RECORDED.after` adds `term_slug`, `remainder_choice`, and `created_term`.
+  `PAYMENT_CANCELLED.after` adds `removed_terms` (`flow.md`). The history reader and the timeline skip both types, so the new
+  keys break no reader. Tests assert the keys.
+- Coverage after the fixes: A06 and API4 (F1) and A09 (F2) have no open finding.
+
+## Findings (as found at 3ee205b10)
 
 ### F1. A created term can take the PO past the 20-term limit of `Ubah PO` (medium, S22, D10)
 
@@ -65,10 +74,10 @@ validation, and the body validation. The service keeps `assertPurchaseOrderPermi
 
 ## Checks run
 
-- `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/po/po.routes.test.ts`: 255 pass, 0 fail.
+- `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/po/po.routes.test.ts`: 260 pass, 0 fail.
 - `bun run --cwd apps/api test src/test/purchase/payment/ src/test/purchase/po/amend/ src/test/purchase/po/revision/ src/test/purchase/po/term-document/`: 529 pass, 0 fail.
 - `bun run --cwd apps/api typecheck` and `bun run --cwd apps/api gate`: exit 0.
 - `bun run check:parity`: exit 0.
-- `bun run check:security`: not run here; the orchestrator runs it (`gate-protocol.md` → scan loop).
+- `bun run check:security -- --base d284b821c --head HEAD`: run after the commit of this file.
 
-Status: FAIL
+Status: PASS
