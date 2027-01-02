@@ -66,6 +66,8 @@ import {
   ResponsePurchaseTrackingEtaHistoryListSchema,
   ResponsePurchaseTrackingEtaSchema,
   ResponsePurchaseTrackingPoEtaResultSchema,
+  RequestPurchaseTrackingPoEtaDaysSchema,
+  ResponsePurchaseTrackingShipmentEtaSchema,
 } from "./tracking.schema.js";
 
 const KEY = "4f42e875-6912-4239-a98e-e589e9240564";
@@ -1421,6 +1423,97 @@ describe("PO Tracking simplify (PU4)", () => {
       expect(ResponsePurchaseTrackingEtaHistoryListSchema.safeParse({ items: [{ ...entry, kind: "DELETE" }], ...paging }).success).toBe(false);
       expect(ResponsePurchaseTrackingEtaHistoryListSchema.safeParse({ items: [{ ...entry, source: "WEB" }], ...paging }).success).toBe(false);
       expect(ResponsePurchaseTrackingEtaHistoryListSchema.safeParse({ items: [{ ...entry, revision_no: 0 }], ...paging }).success).toBe(false);
+    });
+  });
+});
+
+describe("shipment ETA lists and PO ETA as days (shipment-eta-list BR1 to BR9)", () => {
+  const row = {
+    slug: "po-1", po_number: "PO-2027-0001", category: "IMPORT", status: "ORDERED", payment_status: "UNPAID",
+    supplier: { slug: "sup-1", name: "Supplier A" }, po_date: "2027-01-02", tracking_available: true, next_eta_date: null,
+    overdue_days: null, missing_eta: false, follow_up: [], quantity_flags: [], totals: [],
+  };
+  const slot = { no: 1, eta_date: "2027-01-05", arrived_on: null };
+
+  test("H06: a row without the new fields still parses", () => {
+    const parsed = ResponsePurchaseTrackingRowSchema.parse(row);
+    for (const key of ["shipment_etas", "shipment_count", "unshipped_eta"]) expect(key in parsed).toBe(false);
+  });
+
+  test("a row keeps the shipment ETAs, the shipment count, and the unshipped ETA", () => {
+    const parsed = ResponsePurchaseTrackingRowSchema.parse({
+      ...row,
+      shipment_etas: [slot, { no: 2, eta_date: null, arrived_on: "2027-01-06" }, { no: 3, eta_date: null, arrived_on: null }],
+      shipment_count: 8,
+      unshipped_eta: { eta_date: "2027-02-01" },
+    });
+    expect(parsed.shipment_etas?.[0]).toEqual({ no: 1, eta_date: new Date("2027-01-05"), arrived_on: null });
+    expect(parsed.shipment_etas?.[1]?.arrived_on).toEqual(new Date("2027-01-06"));
+    expect(parsed.shipment_count).toBe(8);
+    expect(parsed.unshipped_eta).toEqual({ eta_date: new Date("2027-02-01") });
+    expect(ResponsePurchaseTrackingRowSchema.parse({ ...row, unshipped_eta: null }).unshipped_eta).toBeNull();
+    expect(ResponsePurchaseTrackingRowSchema.parse({ ...row, unshipped_eta: { eta_date: null } }).unshipped_eta).toEqual({ eta_date: null });
+    expect(ResponsePurchaseTrackingRowSchema.parse({ ...row, shipment_etas: [], shipment_count: 0 }).shipment_etas).toEqual([]);
+  });
+
+  test("a row refuses a fourth shipment ETA, a number below 1, and a negative count", () => {
+    const four = [1, 2, 3, 4].map((no) => ({ ...slot, no }));
+    expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, shipment_etas: four }).success).toBe(false);
+    expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, shipment_etas: [{ ...slot, no: 0 }] }).success).toBe(false);
+    expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, shipment_count: -1 }).success).toBe(false);
+    expect(ResponsePurchaseTrackingShipmentEtaSchema.safeParse(slot).success).toBe(true);
+    expect(ResponsePurchaseTrackingShipmentEtaSchema.safeParse({ no: 1, arrived_on: null }).success).toBe(false);
+  });
+
+  test("a delivery row parses with and without the entry number and the shipment count", () => {
+    const delivery = {
+      slug: "shp-1", transport_method: "SEA", reference: null, shipped_on: "2027-01-02", eta_date: "2027-01-05", transit_days: 3, arrived_on: null,
+      po: { slug: "po-1", po_number: "PO-1", category: "IMPORT", status: "ORDERED", supplier: { slug: "sup-1", name: "Supplier A" } },
+      item_count: 1, status: "IN_TRANSIT", late_days: 0, quantity_flags: [],
+    };
+    const old = ResponsePurchaseTrackingDeliverySchema.parse(delivery);
+    expect("shipment_no" in old || "shipment_count" in old).toBe(false);
+    const parsed = ResponsePurchaseTrackingDeliverySchema.parse({ ...delivery, shipment_no: 2, shipment_count: 5 });
+    expect([parsed.shipment_no, parsed.shipment_count]).toEqual([2, 5]);
+    expect(ResponsePurchaseTrackingDeliverySchema.safeParse({ ...delivery, shipment_no: 0 }).success).toBe(false);
+    expect(ResponsePurchaseTrackingDeliverySchema.safeParse({ ...delivery, shipment_count: 0 }).success).toBe(false);
+  });
+
+  test("the ETA block takes po_eta_lead_days as a number, null, or absent", () => {
+    const eta = { initial_eta_date: null, po_eta_date: null, latest_eta_date: null, initial_delay_days: null, version: 0, can_revise: true };
+    expect(ResponsePurchaseTrackingEtaSchema.parse({ ...eta, po_eta_lead_days: 95 }).po_eta_lead_days).toBe(95);
+    expect(ResponsePurchaseTrackingEtaSchema.parse({ ...eta, po_eta_lead_days: null }).po_eta_lead_days).toBeNull();
+    expect("po_eta_lead_days" in ResponsePurchaseTrackingEtaSchema.parse(eta)).toBe(false);
+    expect(ResponsePurchaseTrackingEtaSchema.safeParse({ ...eta, po_eta_lead_days: -1 }).success).toBe(false);
+  });
+
+  describe("PUT /:poSlug/eta days body (BR7, BR8)", () => {
+    const body = { idempotency_key: KEY, expected_version: 0, lead_time_days: 95 };
+
+    test("accepts 0 and 365 days, and the reason is optional", () => {
+      for (const lead_time_days of [0, 365]) {
+        expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, lead_time_days }).success).toBe(true);
+      }
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.parse({ ...body, reason: "  Kendala produksi  " }).reason).toBe("Kendala produksi");
+    });
+
+    test("refuses each invalid day count with its message", () => {
+      const cases: [unknown, string][] = [
+        [-1, "Lead time minimal 0 hari"],
+        [366, "Lead time maksimal 365 hari"],
+        [12.5, "Lead time harus bilangan bulat"],
+        ["95", "Lead time harus berupa angka"],
+        [undefined, "Lead time harus berupa angka"],
+      ];
+      for (const [lead_time_days, message] of cases) {
+        expect(messages(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, lead_time_days }))).toEqual([message]);
+      }
+    });
+
+    test("AC18: refuses a body with eta_date, and needs the key and the version", () => {
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, eta_date: "2027-01-15" }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, idempotency_key: "x" }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, expected_version: -1 }).success).toBe(false);
     });
   });
 });
