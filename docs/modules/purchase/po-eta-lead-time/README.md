@@ -116,6 +116,16 @@ detailed date. The global estimate stays as a comparison. The segment strip open
 
 No new permission key.
 
+## SOP decisions
+
+Only rules where the design makes a choice (revision 2027-01-02).
+
+| Rule | Decision | Reason |
+|---|---|---|
+| FA10 | The web picks the `Estimasi Tiba` date and the total days between two backend values by `null` (`arrival_segments` first, else the global fields). It computes no date and no sum | Both values come from the detail read; no contract change (non-goal 7) |
+| FU10, DS-N02 | The two touched files leave Known Deviations: `po-lines-table.tsx` uses the `Table*` primitives, `po-item-view-table.tsx` uses `Tooltip` | L456, L510; user 2027-01-02 ("Rapikan sekalian") |
+| DS-C08 | The note of an empty segment is neutral (`text-muted-foreground`), not `warning` | A wait for Purchase input is not a critical state |
+
 ## Business rules
 
 The segment dates form one chain per item line. D0 = the Asia/Jakarta day of `created_at`. D1 = the Ordered day. D2 = the
@@ -142,7 +152,7 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given PO date 2027-01-05 and master lead time 45 days, when a reader opens the detail, then the item shows `Estimasi Tiba` 19 Feb 2027 and `LT 45 hari` | `/purchase/po/$slug` | UI test |
+| AC1 | BR1, BR11 | Given PO date 2027-01-05, master lead time 45 days, and a chain that is not complete (Produksi or Pengiriman empty), when a reader opens the detail, then the item shows `Estimasi Tiba` 19 Feb 2027 and `LT global · 45 hari` | `/purchase/po/$slug` | UI test |
 | AC2 | BR3 | Given a PO created 2027-01-05 10:00 WIB and ordered 2027-01-08 14:00 WIB, then `Approval` = 3 hari `Aktual` | `/purchase/po/$slug` | service test |
 | AC3 | BR3 | Given a Draft PO created 2027-01-05, then `Approval` = 7 hari `Batas Ordered` | `/purchase/po/$slug` | service test |
 | AC4 | BR3, BR10 | Given an imported PO created 2026-12-10 with `ordered_at` 2026-11-01, then `Approval` = 0 hari | `/purchase/po/$slug` | service test |
@@ -170,7 +180,7 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 | AC26 | BR9 | Given two lines with detailed dates 23 Feb 2027 and the global basis 19 Feb 2027, when the user prints the PO, then the header `Estimated Arrival Date` is blank; given both lines on 23 Feb 2027 `Rinci`, then it reads 23 Feb 2027 | PO print | UI test |
 | AC27 | BR13 | Given the PO list in the `Item PO` view, then the `Estimasi Tiba` column shows the global date with `LT global` | `/purchase/po` | UI test |
 
-QA scope: report needed: black box AC1–AC19, white box BR1–BR10. Revision 2027-01-02: black box AC9, AC16, AC18–AC27, white box BR1, BR7, BR9, BR11–BR13.
+QA scope: report needed: black box AC1–AC19, white box BR1–BR10. Revision 2027-01-02: black box AC1, AC9, AC16, AC18–AC27, white box BR1, BR7, BR9, BR11–BR13.
 
 ## Abuse cases
 
@@ -236,6 +246,6 @@ Ready: 2027-01-01, user — the Definition of Ready holds (`feature-discovery` s
 
 SA hand-off (2027-01-01): part A self-review PASS (every answer in the docs, ASSUMPTION A1 and A3 recorded, A2 void with its reason, AC1–AC19 testable, `ui.md` has the Screen design decisions table and an `Elements` row per shown field). SA executor: this session (Opus). Open questions for ARC: none. Same holder continues as ARC.
 
-Revision Ready: 2027-01-02, user — the Definition of Ready holds for BR1, BR7, BR9, BR11–BR13 and AC9, AC16, AC18–AC27. Next: SA (`ui.md` requirements).
+Revision Ready: 2027-01-02, user — the Definition of Ready holds for BR1, BR7, BR9, BR11–BR13 and AC1, AC9, AC16, AC18–AC27 (AC1 made explicit after the DESIGN+PLAN review r1). Next: SA (`ui.md` requirements).
 
 SA hand-off (revision 2027-01-02): part A self-review PASS (every 2027-01-02 answer in the README and `ui.md`; 0 ASSUMPTION; AC20–AC27 testable; `ui.md` Screen design decisions before the `Elements` tables; every new `Elements` row names its data). SA executor: this session (Opus). Open questions for ARC: none. No `api.md`, `data.md`, or `flow.md` change: the revision reads existing fields only.
