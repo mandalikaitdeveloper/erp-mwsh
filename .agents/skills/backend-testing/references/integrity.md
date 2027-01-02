@@ -45,6 +45,7 @@ for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchOb
 
 Observe lock owners through `pg_locks`; scope assertions to the blocked session and database (L153).
 `pg_locks` is cluster wide and each parallel worker has its own database clone: scope every read with `current_database()` or a backend pid. `src/test/conventions/pg-locks-scope.test.ts` refuses an unscoped read.
+Give a lock-holder transaction a timeout longer than the longest test that holds it; a rolled-back holder frees the lock early (L712).
 
 Parallel calls can finish in order by luck. Hold the row lock in a test transaction, start the
 calls, wait until Postgres shows them waiting, then release. Prove the test by removing the guard

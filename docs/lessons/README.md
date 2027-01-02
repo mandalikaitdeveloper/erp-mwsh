@@ -773,3 +773,4 @@ Lesson ids on staging differ from main for these lessons:
 | L709 | 2027-01-01 | frontend | Pin the clock in a test whose screen opens the current year; fake only Date. | setSystemTime, useFakeTimers, year, getFullYear, date, mock, vitest, flaky | active |
 | L710 | 2027-01-01 | frontend | Put relative on the scrolling body of a fixed-header Dialog; check that the dialog itself does not scroll. | dialog, scroll, relative, overflow-hidden, radix, checkbox, radio, hidden-input, browser | active |
 | L711 | 2027-01-02 | frontend | After an awaited refusal, assert the moved focus inside waitFor; the focus moves in an effect after the render. | focus, activeElement, waitFor, useFocusFirstError, flaky, effect, refused-save, DS-O04 | active |
+| L712 | 2027-01-02 | backend | Give a test lock-holder transaction a timeout longer than the longest test that holds it. | holder, transaction, timeout, lock, holdRows, flaky, full-suite, 422, M74-4 | active |
