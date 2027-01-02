@@ -126,7 +126,17 @@ the lists hide them.
 
 ## SOP decisions
 
-PENDING (feature-design).
+| Rule | Decision |
+| --- | --- |
+| H06 | Response fields are additive and optional. The `PUT /:poSlug/eta` body changes; the web app and the API ship in one release, and no integration client calls it. |
+| D09 | One batched window statement per page for the shipment order, never a query per PO or per shipment. |
+| D04 | The shipment order statement is a tagged template; the PO ids are a bound array. |
+| S01, S05 | The shipment order reads only PO ids of the scoped page; no new permission key. |
+| S11 | The PO ETA revision keeps its idempotency key; the request hash covers `lead_time_days`. |
+| D12, D14 | The PO lock and the version guard of the PO ETA revision stay. |
+| FA01, FA10 | The server computes the ETA date and the lead days; the client only places backend values and shows a preview date. |
+| FF03 | The form field keeps the wire name `lead_time_days`. |
+| DS-F02, DS-G02, DS-G03 | The list reports keep their floorplan; PO number stays the first column; dates use tabular numbers. |
 
 ## Coverage
 
