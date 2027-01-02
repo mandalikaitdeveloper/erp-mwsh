@@ -13,12 +13,12 @@ The full API suite at 237da4e9d failed M74-4 of `recommendation-cross-track.appr
 
 ## Rule
 
-Give a test lock-holder transaction a timeout longer than the longest test that holds it.
+Give a lock holder a timeout longer than its test only when cleanup releases every holder.
 
 ## Guard
 
-`backend-testing/references/integrity.md`: the held-lock line names the holder timeout rule. No machine check: the test timeout and the holder timeout live in different files.
+`backend-testing/references/integrity.md`: the held-lock line names the holder timeout rule. `holdRows` keeps a 30 s default. Only a file whose `afterEach` releases every tracked holder passes a longer `timeout`. CODE r3 F1 showed why: a long default keeps the locks of a failed test for 180 s. No machine check: the test timeout and the holder timeout live in different files.
 
 ## Evidence
 
-`docs/plans/2027-01-02-flaky-races-focus.md` (Design 6, T1); `/tmp/flaky-races-focus/final-gate-api2.log`; fix commit 6cc721099; RED with a 1 s holder timeout (`t1b-red.log`), GREEN 2/0 (`t1b-green.log`).
+`docs/plans/2027-01-02-flaky-races-focus.md` (Design 6, T1); `/tmp/flaky-races-focus/final-gate-api2.log`; fix commits 6cc721099 and 0de710ba8 (CODE r3 F1, `docs/reviews/2027-01-02-flaky-races-focus-code-branch-r3.md`); RED with a 1 s holder timeout (`t1b-red.log`), GREEN 2/0 (`t1b-green.log`).
