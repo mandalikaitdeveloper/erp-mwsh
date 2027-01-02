@@ -1,6 +1,6 @@
 # UI — PO Tracking lists: ETA per shipment
 
-Status: planned (plan PENDING)
+Status: planned ([plan](../../../plans/2027-01-02-po-tracking-shipment-eta.md))
 
 ## Screen design decisions
 

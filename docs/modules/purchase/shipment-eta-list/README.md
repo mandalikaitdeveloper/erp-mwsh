@@ -1,10 +1,10 @@
 # PO Tracking lists: ETA per shipment
 
-Status: designed (Standard, delta); [ui](ui.md), [api](api.md)
+Status: planned ([plan](../../../plans/2027-01-02-po-tracking-shipment-eta.md)) (Standard, delta); [ui](ui.md), [api](api.md)
 Changes: [tracking-simplify](../tracking-simplify/README.md) BR5 (list column), BR8 (ETA input as days)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, contract `packages/shared/src/purchase/tracking/`, frontend `apps/web/src/features/purchase/tracking/`
 Base path: `/api/app/purchase/tracking`
-Plans: PENDING
+Plans: [2027-01-02-po-tracking-shipment-eta](../../../plans/2027-01-02-po-tracking-shipment-eta.md)
 
 ## Purpose
 

@@ -1,6 +1,6 @@
 # API — PO Tracking lists: ETA per shipment
 
-Status: planned (plan PENDING)
+Status: planned ([plan](../../../plans/2027-01-02-po-tracking-shipment-eta.md))
 Base path: `/api/app/purchase/tracking`. Permissions and scope stay as in [tracking api](../tracking/api.md) and
 [tracking-simplify api](../tracking-simplify/api.md). No new endpoint, no new permission key, no migration.
 

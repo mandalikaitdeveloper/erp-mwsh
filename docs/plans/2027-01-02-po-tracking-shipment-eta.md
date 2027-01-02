@@ -108,7 +108,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: PENDING (start bundle)
+- Execution mode: 1 (Full execution) — start bundle approved by the user 2027-01-02 (docs, plan, mode 1, executors Sonnet)
 - Transport: orca
 - Orchestrator: claude:opus-5-5 (this session)
 - Doc author: claude:opus-5-5 (this session)
@@ -136,3 +136,4 @@ Notes:
 | self-review ARC | ARC (claude:opus-5-5) | 4db2f580b | Part B and the plan checklist PASS; plan-checks greps: `ETA Terbaru` prose (tracking-simplify ui.md, shipment-arrival ui.md → T20; `use.tracking.ts:384` → T16), no `/eta` caller outside the tracking tests, `latest_eta_date` readers stay (BR6) |
 | PLAN review r1 | codex:gpt-6-luna high (Orca ctx_625989f3ef40) | REVISE at 4db2f580b | F1 medium (UI cases AC2, AC5) accepted → T14 Verification; F2 medium (legacy stored replay) accepted in part: a legacy key returns 409 before the parse (`tracking.service.ts:765`), so api.md states that and T10 tests it instead of a parse case. [docs/reviews/2027-01-02-po-tracking-shipment-eta-plan-r1.md](../reviews/2027-01-02-po-tracking-shipment-eta-plan-r1.md). no lesson: plan coverage slips found by review |
 | PLAN review r2 | codex:gpt-6-luna high (Orca ctx_5a4ab6ce6c25) | APPROVED at 0ee0967fe | delta only; no finding. [record](../reviews/2027-01-02-po-tracking-shipment-eta-plan-r2.md) |
+| start bundle | user | approved 2027-01-02 | design + plan, mode 1, executors claude:sonnet-5-6 (Orca) for contract, be, fe |
