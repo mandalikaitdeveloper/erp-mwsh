@@ -189,4 +189,4 @@ Design: [tracking-simplify ui.md](../tracking-simplify/ui.md) → Shipment sheet
 | `Referensi` | Label `No. Referensi / BL` on the form and the shipment card. | implemented |
 | `Catatan` | Hint: the note of a ship date or transit days change is the ETA revision reason. | implemented |
 | Shipment card | Packing List files with `Lihat` and `Unduh`; pill `PL Belum Ada` on a legacy shipment before `Terima Fisik`. | implemented |
-| PO Tracking list (this file's section) | The PU4 tab `PO Terbuka` keeps the `Keterangan` column (BR23) and shows `ETA Terbaru` (PU4 BR23) in place of `ETA`; tab `Riwayat` keeps `ETA`, `ATA`, and `Keterangan`. | implemented |
+| PO Tracking list (this file's section) | The PU4 tab `PO Terbuka` keeps the `Keterangan` column (BR23) and shows `ETA 1`–`ETA 3` (shipment-eta-list BR1) in place of `ETA Terbaru`; tab `Riwayat` shows `ETA 1`–`ETA 3` in place of `ETA` and keeps `ATA` and `Keterangan`. | implemented |

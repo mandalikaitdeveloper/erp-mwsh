@@ -22113,7 +22113,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and at least one PO category read grant. Use active or history, with an optional category, compatible status and PO-number search. Returns scoped paging and the normalized query. Errors: 400, 401, 403. Each row adds eta_date (earliest ETA of shipments without Terima Fisik), ata_date (latest Terima Fisik date), and remark (shipment-arrival BR17, BR18, BR23)."
+                "description": "Requires purchase:tracking:read and at least one PO category read grant. Use active or history, with an optional category, compatible status and PO-number search. Returns scoped paging and the normalized query. Errors: 400, 401, 403. Each row adds eta_date (earliest ETA of shipments without Terima Fisik), ata_date (latest Terima Fisik date), and remark (shipment-arrival BR17, BR18, BR23). Each row also adds shipment_etas (at most 3 of { no, eta_date, arrived_on } in entry order), shipment_count, and unshipped_eta ({ eta_date } or null) (shipment-eta-list BR1-BR6)."
               },
               "response": [
                 {
@@ -22243,7 +22243,7 @@
                     }
                   ]
                 },
-                "description": "PO Delivery (termin-tracking S3, BR25): one row per shipment with arrival status after the ATA (arrival_deviation_days, arrival_status: ATA − ETA, BR34); tab in_transit (shipped, no ATA) or all. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number or reference)."
+                "description": "PO Delivery (termin-tracking S3, BR25): one row per shipment with arrival status after the ATA (arrival_deviation_days, arrival_status: ATA − ETA, BR34); tab in_transit (shipped, no ATA) or all. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number or reference). Each row adds shipment_no and shipment_count: the number of the shipment in its PO in entry order, over every shipment of the PO (shipment-eta-list BR3, BR6)."
               }
             },
             {
@@ -23009,10 +23009,10 @@
                     }
                   ]
                 },
-                "description": "PU4 tracking-simplify BR8, BR19, BR22. Requires purchase:tracking:write, purchase:tracking:read, and the PO category read grant. Strict body: idempotency_key (UUID), expected_version (integer >= 0, 0 when no ETA row exists), eta_date (business date, not before the PO date), reason (1-500 characters after trim, required when the PO already has a PO ETA). The first ETA is frozen. It never writes expected_delivery_date (BR20). The change journal keeps the revision (target PO_ETA). 200 with { eta, replayed? }; the same key and body replay the first response; 400; 401; 403; 404 (PO outside scope, draft, or pending approval); 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, ETA_NOT_REVISABLE (cancelled PO, or Belum dikirim is 0); 413; 422 VALIDATION_ERROR (missing reason, same date as the latest PO ETA, date before the PO date).",
+                "description": "PU4 tracking-simplify BR8, BR19, BR22. Requires purchase:tracking:write, purchase:tracking:read, and the PO category read grant. Strict body: idempotency_key (UUID), expected_version (integer >= 0, 0 when no ETA row exists), lead_time_days (integer 0-365; the server sets the PO ETA to the PO date + lead_time_days; shipment-eta-list BR7, BR8; a body with eta_date is 422), reason (1-500 characters after trim, required when the PO already has a PO ETA). The first ETA is frozen. It never writes expected_delivery_date (BR20). The change journal keeps the revision (target PO_ETA). 200 with { eta, replayed? }; the same key and body replay the first response; 400; 401; 403; 404 (PO outside scope, draft, or pending approval); 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, ETA_NOT_REVISABLE (cancelled PO, or Belum dikirim is 0); 413; 422 VALIDATION_ERROR (missing reason; lead_time_days missing, not an integer, below 0, above 365, or the days of the current PO ETA). The detail ETA block adds po_eta_lead_days.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_version\": 0,\n  \"eta_date\": \"2026-12-31\",\n  \"reason\": \"Supplier memundurkan jadwal kirim\"\n}",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_version\": 0,\n  \"lead_time_days\": 95,\n  \"reason\": \"Supplier memundurkan jadwal kirim\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
