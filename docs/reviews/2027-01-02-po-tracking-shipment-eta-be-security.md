@@ -2,11 +2,11 @@
 
 Plan: `docs/plans/2027-01-02-po-tracking-shipment-eta.md`. Self-review by the builder (BE). It never closes the CODE gate.
 
-Scope: apps/api/src/modules/application/purchase/tracking, range 34dd3e04c..246a65a1e
+Scope: apps/api/src/modules/application/purchase/tracking, range 34dd3e04c..c2431c1fa
 Skill: backend-security-review
 Findings: none
 Remediation: none needed
-Re-review: no fixes were needed
+Re-review: AC18 fix 142e7d44c removed the 400 guard, no new security surface; integration scan on f09a5fae0: security-quality: PASS (49 changed files, 2 security scope(s))
 Status: PASS
 
 ## Routes reviewed: 17 in `purchase/tracking`
