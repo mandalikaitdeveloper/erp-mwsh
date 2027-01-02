@@ -62,7 +62,6 @@ import {
   PURCHASE_TRACKING_NEXT_ACTION,
   PURCHASE_TRACKING_PO_STATUS,
   QueryPurchaseTrackingEtaHistorySchema,
-  RequestPurchaseTrackingPoEtaSchema,
   ResponsePurchaseTrackingEtaHistoryListSchema,
   ResponsePurchaseTrackingEtaSchema,
   ResponsePurchaseTrackingPoEtaResultSchema,
@@ -1209,8 +1208,6 @@ describe("production batches (PB-BR1 to PB-BR12)", () => {
 
 // PU4 contract lock (docs/modules/purchase/tracking-simplify/api.md → Contract changes).
 describe("PO Tracking simplify (PU4)", () => {
-  const poEta = { idempotency_key: KEY, expected_version: 0, eta_date: "2027-01-15", reason: "Kendala produksi" };
-
   test("constants hold the values of the design", () => {
     expect([...PURCHASE_TRACKING_PO_STATUS]).toEqual([
       "ORDERED", "WAITING_SHIPMENT", "IN_TRANSIT", "PARTIALLY_RECEIVED", "FULLY_RECEIVED", "COMPLETED", "CANCELLED",
@@ -1222,37 +1219,6 @@ describe("PO Tracking simplify (PU4)", () => {
     expect([...PURCHASE_TRACKING_ETA_HISTORY_KIND]).toEqual(["INITIAL", "PO_REVISION", "SHIPMENT_SET", "SHIPMENT_REVISION"]);
     expect([...PURCHASE_TRACKING_ETA_HISTORY_SOURCE]).toEqual(["PO", "TRACKING", "PO_AMEND", "SHIPMENT"]);
     expect(PURCHASE_TRACKING_ERROR_CODE.ETA_NOT_REVISABLE).toBe("ETA_NOT_REVISABLE");
-  });
-
-  describe("PUT /:poSlug/eta body", () => {
-    test("accepts the first set without a reason and a revision with one", () => {
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: undefined }).success).toBe(true);
-      expect(RequestPurchaseTrackingPoEtaSchema.parse({ ...poEta, reason: "  Kendala produksi  " }).reason).toBe("Kendala produksi");
-    });
-
-    test("bounds the reason to 1-500 characters after trim", () => {
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: "   " }).success).toBe(false);
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: "x".repeat(501) }).success).toBe(false);
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: "x".repeat(500) }).success).toBe(true);
-    });
-
-    test("AB3: refuses tracking_status, initial_eta_date, and any count key (strict)", () => {
-      for (const extra of [
-        { tracking_status: "COMPLETED" }, { initial_eta_date: "2027-01-01" }, { version: 5 }, { po_slug: "po-2" },
-        { open: 3 }, { in_transit: 1 }, { completed: 9 }, { cards: { open: 1 } },
-      ]) {
-        expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, ...extra }).success).toBe(false);
-      }
-    });
-
-    test("needs the key, a version of 0 or more, and a valid business date", () => {
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, idempotency_key: "x" }).success).toBe(false);
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, expected_version: -1 }).success).toBe(false);
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, expected_version: 1.5 }).success).toBe(false);
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, eta_date: "2027-02-30" }).success).toBe(false);
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, eta_date: "15-01-2027" }).success).toBe(false);
-      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, eta_date: undefined }).success).toBe(false);
-    });
   });
 
   describe("GET / query", () => {
@@ -1497,6 +1463,21 @@ describe("shipment ETA lists and PO ETA as days (shipment-eta-list BR1 to BR9)",
       expect(RequestPurchaseTrackingPoEtaDaysSchema.parse({ ...body, reason: "  Kendala produksi  " }).reason).toBe("Kendala produksi");
     });
 
+    test("bounds the reason to 1-500 characters after trim", () => {
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, reason: "   " }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, reason: "x".repeat(501) }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, reason: "x".repeat(500) }).success).toBe(true);
+    });
+
+    test("AB3: refuses tracking_status, initial_eta_date, and any count key (strict)", () => {
+      for (const extra of [
+        { tracking_status: "COMPLETED" }, { initial_eta_date: "2027-01-01" }, { version: 5 }, { po_slug: "po-2" },
+        { open: 3 }, { in_transit: 1 }, { completed: 9 }, { cards: { open: 1 } },
+      ]) {
+        expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, ...extra }).success).toBe(false);
+      }
+    });
+
     test("refuses each invalid day count with its message", () => {
       const cases: [unknown, string][] = [
         [-1, "Lead time minimal 0 hari"],
@@ -1514,6 +1495,7 @@ describe("shipment ETA lists and PO ETA as days (shipment-eta-list BR1 to BR9)",
       expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, eta_date: "2027-01-15" }).success).toBe(false);
       expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, idempotency_key: "x" }).success).toBe(false);
       expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, expected_version: -1 }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaDaysSchema.safeParse({ ...body, expected_version: 1.5 }).success).toBe(false);
     });
   });
 });

@@ -368,21 +368,10 @@ export const RequestPurchaseTrackingRemarkSchema = z.strictObject({
 });
 export type RequestPurchaseTrackingRemarkDTO = z.input<typeof RequestPurchaseTrackingRemarkSchema>;
 
-// PUT /:poSlug/eta (PU4 BR8, BR22). expected_version 0 means no ETA row yet. The strict object has no status, count,
-// first-ETA, or version-result key (AB3). The reason is required when the PO has a latest PO ETA; the service checks that
-// (422 at `reason`); the schema bounds it to 1-500 characters after trim. The service also checks the date against the PO date.
-export const RequestPurchaseTrackingPoEtaSchema = z.strictObject({
-  idempotency_key: PurchaseTrackingCommandKeySchema,
-  expected_version: PoRemarkVersionSchema,
-  eta_date: StockBusinessDateSchema,
-  reason: StockReasonSchema.optional(),
-});
-export type RequestPurchaseTrackingPoEtaDTO = z.input<typeof RequestPurchaseTrackingPoEtaSchema>;
-
-// PUT /:poSlug/eta with days (shipment-eta-list BR7, BR8; PU4 BR8, BR22). It replaces the date schema above, which plan
-// task T19 removes. The service computes ETA PO = PO date + lead_time_days. expected_version 0 means no ETA row yet. The
-// strict object has no eta_date, status, count, first-ETA, or version-result key (AB3). The reason is required when the PO
-// has a latest PO ETA; the service checks that (422 at `reason`); the schema bounds it to 1-500 characters after trim.
+// PUT /:poSlug/eta (shipment-eta-list BR7, BR8; PU4 BR8, BR22). The service computes ETA PO = PO date + lead_time_days.
+// expected_version 0 means no ETA row yet. The strict object has no eta_date, status, count, first-ETA, or version-result
+// key (AB3). The reason is required when the PO has a latest PO ETA; the service checks that (422 at `reason`); the schema
+// bounds it to 1-500 characters after trim.
 export const RequestPurchaseTrackingPoEtaDaysSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
   expected_version: PoRemarkVersionSchema,
