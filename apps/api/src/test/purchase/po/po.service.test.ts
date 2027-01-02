@@ -364,8 +364,9 @@ const waitForAdvisoryLockWaiter = async (client: Client, lockKey: number): Promi
         while (true) {
             const result = await client.query<{ waiting: boolean }>(
                 `SELECT EXISTS (
-                    SELECT 1 FROM pg_locks
-                    WHERE locktype = 'advisory'
+                    SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                    WHERE a.datname = current_database()
+                      AND locktype = 'advisory'
                       AND classid = 0
                       AND objid = $1
                       AND granted = false
@@ -383,8 +384,8 @@ const waitForNonAdvisoryLockWaiter = async (client: Client): Promise<void> => {
         while (true) {
             const result = await client.query<{ waiting: boolean }>(
                 `SELECT EXISTS (
-                    SELECT 1 FROM pg_locks
-                    WHERE locktype <> 'advisory' AND granted = false
+                    SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                    WHERE a.datname = current_database() AND locktype <> 'advisory' AND granted = false
                 ) AS waiting`,
             );
             if (result.rows[0]?.waiting) return;

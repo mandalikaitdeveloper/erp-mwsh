@@ -139,12 +139,14 @@ export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 export async function holdRows(
     take: (tx: Prisma.TransactionClient) => Promise<unknown>,
     change: (tx: Prisma.TransactionClient) => Promise<unknown>,
+    options: { timeout?: number } = {},
 ) {
     let release!: () => void;
     let ready!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const locked = new Promise<void>((resolve) => { ready = resolve; });
     let pid = 0;
+    // A caller that releases every holder in afterEach may pass a longer timeout (M74-4, L712).
     const done = prisma.$transaction(async (tx) => {
         // The backend of the holder, so a test can wait for a lock that THIS connection blocks (A3-R2-F2).
         [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
@@ -152,7 +154,7 @@ export async function holdRows(
         ready();
         await gate;
         await change(tx);
-    }, { timeout: 30_000, maxWait: 10_000 });
+    }, { timeout: options.timeout ?? 30_000, maxWait: 10_000 });
     await Promise.race([locked, done]);
     return { release, done, pid };
 }

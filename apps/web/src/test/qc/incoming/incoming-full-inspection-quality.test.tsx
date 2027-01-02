@@ -264,7 +264,7 @@ describe("the dialog Hasil Sortir 100%", () => {
     expect(screen.queryByText(/^Good \d/)).toBeNull();
     click(SAVE);
     await refusedAt(CHECKED, message);
-    expect(document.activeElement).toBe(field(CHECKED));
+    await waitFor(() => expect(document.activeElement).toBe(field(CHECKED)));
   });
 
   it("AC22 20 issues of 80 and a sort of 980 with 150 give Good 830 and Issue 170", async () => {

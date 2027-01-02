@@ -118,8 +118,8 @@ async function waiters(known: readonly SignOffUnit[]): Promise<Waiter[]> {
 /** The advisory locks of one domain key (`takeDomainLock`, `takeSharedDomainLock`), granted and waiting, with their modes (T1-R1-F1). */
 async function domainLocksOf(key: number): Promise<Array<{ pid: number; mode: string; granted: boolean }>> {
     return prisma.$queryRaw<Array<{ pid: number; mode: string; granted: boolean }>>`
-        SELECT l.pid, l.mode, l.granted FROM pg_locks l
-        WHERE l.locktype = 'advisory' AND l.objsubid = 1 AND l.classid::bigint = ${Math.floor(key / 2 ** 32)}::bigint AND l.objid::bigint = ${key % 2 ** 32}::bigint
+        SELECT l.pid, l.mode, l.granted FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+        WHERE a.datname = current_database() AND l.locktype = 'advisory' AND l.objsubid = 1 AND l.classid::bigint = ${Math.floor(key / 2 ** 32)}::bigint AND l.objid::bigint = ${key % 2 ** 32}::bigint
         ORDER BY l.pid`;
 }
 
@@ -142,7 +142,7 @@ const DOMAIN_KEY = `DOMAIN:domain:${SUPPLIER_CATEGORY}`;
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** A connection that keeps the unit lock until `release()`. It resolves after the lock is taken. */
-const holdUnit = async (unit: SignOffUnit): Promise<Held> => track(await holdRows((tx) => lockUnits(tx, [unit], "EXCLUSIVE"), async () => undefined));
+const holdUnit = async (unit: SignOffUnit): Promise<Held> => track(await holdRows((tx) => lockUnits(tx, [unit], "EXCLUSIVE"), async () => undefined, { timeout: 180_000 }));
 
 /** A connection that keeps the supplier row `FOR UPDATE` until `release()`. */
 const holdSupplier = async (supplierId: number): Promise<Held> =>
@@ -166,7 +166,7 @@ function holdUnitWhenGranted(unit: SignOffUnit) {
         await lockUnits(tx, [unit], "EXCLUSIVE");
         acquired();
         await gate;
-    }, { timeout: 60_000, maxWait: 10_000 });
+    }, { timeout: 180_000, maxWait: 10_000 });
     holders.push(holder);
     return holder;
 }

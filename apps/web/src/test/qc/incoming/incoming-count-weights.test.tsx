@@ -48,7 +48,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
 
     click("Simpan");
     await waitFor(() => expect(weightFields().map((input) => input.getAttribute("aria-invalid"))).toEqual(Array(6).fill("true")));
-    expect(document.activeElement).toBe(weightFields()[0]);
+    await waitFor(() => expect(document.activeElement).toBe(weightFields()[0]));
     expect(count).not.toHaveBeenCalled();
   });
 
