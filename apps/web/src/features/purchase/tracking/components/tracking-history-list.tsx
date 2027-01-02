@@ -13,6 +13,7 @@ import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import { useTrackingHistoryFeed } from "../use.tracking";
 import { TrackingResults, TrackingCardLink } from "./tracking-results";
 import { TrackingQuantityFlags } from "./tracking-quantity-flag";
+import { TrackingShipmentEtaCell, TrackingShipmentEtaPairs } from "./tracking-shipment-eta-cell";
 import { TrackingStatusPill } from "./tracking-status-pills";
 
 const EMPTY_CELL = "-";
@@ -77,7 +78,11 @@ export function TrackingHistoryList({ search, controls }: TrackingHistoryListPro
                 cell: ({ row }) => <HistoryStatus order={row.original} />,
             },
             { id: "payment", header: "Status Pembayaran", cell: ({ row }) => <PurchaseOrderPaymentStatusBadge status={row.original.payment_status} /> },
-            { id: "eta", header: "ETA", cell: ({ row }) => <span className="text-xs tabular-nums">{dateCell(row.original.eta_date)}</span> },
+            ...([0, 1, 2] as const).map((index): ColumnDef<ResponsePurchaseTrackingRowDTO> => ({
+                id: `eta_${index + 1}`,
+                header: `ETA ${index + 1}`,
+                cell: ({ row }) => <TrackingShipmentEtaCell row={row.original} index={index} category={search.category} />,
+            })),
             { id: "ata", header: "ATA", cell: ({ row }) => <span className="text-xs tabular-nums">{dateCell(row.original.ata_date)}</span> },
             { id: "remark", header: "Keterangan", cell: ({ row }) => <RemarkCell row={row.original} /> },
         ],
@@ -106,7 +111,7 @@ export function TrackingHistoryList({ search, controls }: TrackingHistoryListPro
                     <dl className="mt-3 grid grid-cols-2 gap-3 border-t pt-3 sm:grid-cols-3 [&_dt]:mb-1 [&_dt]:text-muted-foreground">
                         <div><dt>Status Tracking</dt><dd><HistoryStatus order={row} /></dd></div>
                         <div><dt>Status Pembayaran</dt><dd><PurchaseOrderPaymentStatusBadge status={row.payment_status} /></dd></div>
-                        <div><dt>ETA</dt><dd>{dateCell(row.eta_date)}</dd></div>
+                        <TrackingShipmentEtaPairs row={row} category={search.category} />
                         <div><dt>ATA</dt><dd>{dateCell(row.ata_date)}</dd></div>
                         <div><dt>Kategori</dt><dd>{PURCHASE_ORDER_CATEGORY_LABELS[row.category]}</dd></div>
                         <div className="col-span-full"><dt>Keterangan</dt><dd><RemarkCell row={row} /></dd></div>

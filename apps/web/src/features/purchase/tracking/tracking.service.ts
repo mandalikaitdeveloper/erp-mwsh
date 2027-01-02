@@ -34,7 +34,7 @@ import {
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
-    type RequestPurchaseTrackingPoEtaDTO,
+    type RequestPurchaseTrackingPoEtaDaysDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
@@ -147,7 +147,7 @@ export const etaHistory = async (poSlug: string, query: QueryPurchaseTrackingEta
 };
 
 /** PUT /:poSlug/eta: revises the PO ETA (PU4 BR8, BR22). A lost answer is an unknown outcome (FS12). */
-export const revisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingPoEtaResultDTO> =>
+export const revisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDaysDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingPoEtaResultDTO> =>
     readResponse(
         ResponsePurchaseTrackingPoEtaResultSchema,
         await apiFetch<unknown>(`${poPath(poSlug)}/eta`, {

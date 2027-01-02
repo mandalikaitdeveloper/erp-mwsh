@@ -16,6 +16,7 @@ const OPEN_STATUSES: readonly ResponsePurchaseTrackingDetailDTO["status"][] = ["
 export type TrackingEtaSectionProps = {
     poSlug: string;
     poNumber: string;
+    poDate: Date;
     status: ResponsePurchaseTrackingDetailDTO["status"];
     eta: ResponsePurchaseTrackingEtaDTO;
     /** Refetches the detail and returns its ETA block. Rejects when the refetch fails. */
@@ -32,7 +33,7 @@ function Fact({ label, value, fallback, primary }: { label: string; value: strin
 }
 
 /** Section `ETA` of the PO Tracking object page (PU4 BR7, BR8, BR22): key facts, `Ubah ETA`, and `Riwayat ETA`. */
-export function TrackingEtaSection({ poSlug, poNumber, status, eta, onReload }: TrackingEtaSectionProps) {
+export function TrackingEtaSection({ poSlug, poNumber, poDate, status, eta, onReload }: TrackingEtaSectionProps) {
     const [open, setOpen] = useState(false);
     const opener = useRef<HTMLButtonElement>(null);
     const facts = useRef<HTMLDListElement>(null);
@@ -68,6 +69,7 @@ export function TrackingEtaSection({ poSlug, poNumber, status, eta, onReload }: 
                     onOpenChange={setOpen}
                     poSlug={poSlug}
                     poNumber={poNumber}
+                    poDate={poDate}
                     eta={eta}
                     onReload={onReload}
                     restoreFocus={() => (opener.current ?? facts.current)?.focus()}

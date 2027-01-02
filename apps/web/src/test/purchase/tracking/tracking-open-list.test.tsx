@@ -36,8 +36,8 @@ vi.mock("@/features/purchase/tracking/components/tracking-production-list", () =
     TrackingProductionList: () => <div data-testid="production-list" />,
 }));
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to, params, search }: { children: ReactNode; to?: string; params?: { poSlug?: string; slug?: string }; search?: unknown }) => (
-        <a href="#" data-to={to} data-slug={params?.poSlug ?? params?.slug} data-search={JSON.stringify(search)}>{children}</a>
+    Link: ({ children, to, params, search, "aria-label": ariaLabel }: { children: ReactNode; to?: string; params?: { poSlug?: string; slug?: string }; search?: unknown; "aria-label"?: string }) => (
+        <a href="#" aria-label={ariaLabel} data-to={to} data-slug={params?.poSlug ?? params?.slug} data-search={JSON.stringify(search)}>{children}</a>
     ),
     getRouteApi: () => ({
         useSearch: () => router.search,
@@ -62,6 +62,9 @@ const overdueRow = {
     indicators: ["OVERDUE", "PENDING_QC"],
     overdue_days: 2,
     latest_eta_date: "2027-01-18T00:00:00.000Z",
+    shipment_count: 1,
+    shipment_etas: [{ no: 1, eta_date: "2027-01-18T00:00:00.000Z", arrived_on: null }],
+    unshipped_eta: null,
     item_count: 1,
     source: "FORECAST_WORK_ORDER",
     priority: null,
@@ -146,10 +149,10 @@ describe("PO Terbuka tabs and infinite list (AC30)", () => {
 });
 
 describe("PO Terbuka table (AC35)", () => {
-    test("AC35: the headers are the sixteen columns in order", () => {
+    test("AC35, BR1: the headers are the eighteen columns in order, with ETA 1 to ETA 3", () => {
         renderList({ tab: "open" });
         expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-            "Nomor PO", "Supplier", "ETA Terbaru", "Status Tracking", "Indikator", "Dipesan", "Dikirim", "Diterima", "Outstanding",
+            "Nomor PO", "Supplier", "ETA 1", "ETA 2", "ETA 3", "Status Tracking", "Indikator", "Dipesan", "Dikirim", "Diterima", "Outstanding",
             "Progres Pengiriman", "Sumber", "Prioritas", "Tanggal PO", "Total Item", "Keterangan", "Tindakan",
         ]);
     });
@@ -158,26 +161,26 @@ describe("PO Terbuka table (AC35)", () => {
         renderList({ tab: "open", category: "IMPORT" });
         const cells = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
         expect(within(cells[0] as HTMLElement).getByRole("link", { name: "PO-Y" }).getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
-        expect(cells[10]?.textContent).toBe("Forecast");
-        expect(cells[11]?.textContent).toBe("-");
-        expect(cells[12]?.textContent).toBe("02/01/2027");
+        expect(cells[12]?.textContent).toBe("Forecast");
+        expect(cells[13]?.textContent).toBe("-");
+        expect(cells[14]?.textContent).toBe("02/01/2027");
         expect(cells[2]?.textContent).toBe("18/01/2027");
-        expect(cells[13]?.textContent).toBe("1");
-        expect(cells[5]?.textContent).toContain("10.000");
-        expect(cells[3]?.textContent).toBe("Diterima Sebagian");
-        expect(cells[4]?.textContent).toContain("Terlambat 2 hari");
-        expect(cells[4]?.textContent).toContain("Menunggu QC");
+        expect(cells[15]?.textContent).toBe("1");
+        expect(cells[7]?.textContent).toContain("10.000");
+        expect(cells[5]?.textContent).toBe("Diterima Sebagian");
+        expect(cells[6]?.textContent).toContain("Terlambat 2 hari");
+        expect(cells[6]?.textContent).toContain("Menunggu QC");
         cleanup();
-        feed = feedOf(parsePage([{ ...overdueRow, latest_eta_date: null, priority: "Tinggi" }]));
+        feed = feedOf(parsePage([{ ...overdueRow, shipment_count: 0, shipment_etas: [], priority: "Tinggi" }]));
         renderList({ tab: "open" });
         const next = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
-        expect([next[11]?.textContent, next[2]?.textContent]).toEqual(["Tinggi", "-"]);
+        expect([next[13]?.textContent, next[2]?.textContent]).toEqual(["Tinggi", "-"]);
     });
 
     test("shows one line per unit in each quantity cell", () => {
         feed = feedOf(parsePage([{ ...overdueRow, totals: [total({ unit: "KG", ordered_qty: 100 }), total({ unit: "PCS", ordered_qty: 20 })] }]));
         renderList({ tab: "open" });
-        const cell = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell")[5] as HTMLElement;
+        const cell = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell")[7] as HTMLElement;
         expect(cell.querySelectorAll("p")).toHaveLength(2);
         expect(cell.textContent).toContain("KG");
         expect(cell.textContent).toContain("PCS");
@@ -193,12 +196,89 @@ describe("PO Terbuka table (AC35)", () => {
     ])("Tindakan: %s is one button %s that opens %s", (next_action, label, to) => {
         feed = feedOf(parsePage([{ ...overdueRow, next_action }]));
         renderList({ tab: "open" });
-        const cell = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell")[15] as HTMLElement;
+        const cell = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell")[17] as HTMLElement;
         const links = within(cell).getAllByRole("link");
         expect(links).toHaveLength(1);
         expect(links[0]?.textContent).toBe(label);
         expect(links[0]?.getAttribute("data-to")).toBe(to);
         expect(links[0]?.getAttribute("data-slug")).toBe("po-y");
+    });
+});
+
+describe("PO Terbuka: columns ETA 1 to ETA 3 (shipment-eta-list BR1 to BR4)", () => {
+    const shipment = (no: number, eta: string | null, arrived: string | null = null) => ({
+        no,
+        eta_date: eta === null ? null : `${eta}T00:00:00.000Z`,
+        arrived_on: arrived === null ? null : `${arrived}T00:00:00.000Z`,
+    });
+    const unshipped = (eta: string | null) => ({ eta_date: eta === null ? null : `${eta}T00:00:00.000Z` });
+    const showRow = (fields: Record<string, unknown>) => {
+        feed = feedOf(parsePage([{ ...overdueRow, ...fields }]));
+        renderList({ tab: "open", category: "IMPORT" });
+        return within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell").slice(2, 5);
+    };
+    const texts = (cells: HTMLElement[]) => cells.map((cell) => cell.textContent);
+
+    test("AC1: ETA and Tiba of shipment 1, ETA of shipment 2, - in ETA 3", () => {
+        const cells = showRow({ shipment_count: 2, shipment_etas: [shipment(1, "2026-03-14", "2026-04-20"), shipment(2, "2026-07-16")] });
+        expect(texts(cells)).toEqual(["14/03/2026Tiba 20/04/2026", "16/07/2026", "-"]);
+    });
+
+    test("AC2: the entry order stays when shipment 2 has the earlier ETA", () => {
+        const cells = showRow({ shipment_count: 2, shipment_etas: [shipment(1, "2027-01-05"), shipment(2, "2026-12-21")] });
+        expect(texts(cells).slice(0, 2)).toEqual(["05/01/2027", "21/12/2026"]);
+    });
+
+    test("AC3: the quantity not shipped shows muted in ETA 2 with Belum dikirim", () => {
+        const cells = showRow({ shipment_count: 1, shipment_etas: [shipment(1, "2026-03-14")], unshipped_eta: unshipped("2026-07-20") });
+        expect(texts(cells)).toEqual(["14/03/2026", "20/07/2026Belum dikirim", "-"]);
+        expect(within(cells[1] as HTMLElement).getByText("20/07/2026").className).toContain("text-muted-foreground");
+    });
+
+    test("AC4: a PO without a shipment shows the PO ETA in ETA 1", () => {
+        const cells = showRow({ shipment_count: 0, shipment_etas: [], unshipped_eta: unshipped("2026-07-20") });
+        expect(texts(cells)).toEqual(["20/07/2026Belum dikirim", "-", "-"]);
+    });
+
+    test("BR3: a PO ETA that is not set shows ETA belum diisi", () => {
+        const cells = showRow({ shipment_count: 0, shipment_etas: [], unshipped_eta: unshipped(null) });
+        expect(texts(cells)[0]).toBe("ETA belum diisiBelum dikirim");
+    });
+
+    test("AC5: with every quantity shipped no cell shows Belum dikirim", () => {
+        const cells = showRow({ shipment_count: 1, shipment_etas: [shipment(1, "2026-03-14")], unshipped_eta: null });
+        expect(texts(cells)).toEqual(["14/03/2026", "-", "-"]);
+        for (const cell of cells) expect(cell.textContent).not.toContain("Belum dikirim");
+    });
+
+    test("AC6: with 3 shipments ETA 3 shows shipment 3 and the line Belum dikirim <date>", () => {
+        const cells = showRow({ shipment_count: 3, shipment_etas: [shipment(1, "2026-03-14"), shipment(2, "2026-04-14"), shipment(3, "2026-05-14")], unshipped_eta: unshipped("2026-07-30") });
+        expect(texts(cells)[2]).toBe("14/05/2026Belum dikirim 30/07/2026");
+    });
+
+    test("AC8: a shipment without a ship date shows ETA belum diisi", () => {
+        const cells = showRow({ shipment_count: 1, shipment_etas: [shipment(1, null)] });
+        expect(texts(cells)[0]).toBe("ETA belum diisi");
+    });
+
+    test("AC9: 8 shipments show 1 to 3 and +5 lainnya, which opens PO Delivery of the PO", () => {
+        const cells = showRow({ shipment_count: 8, shipment_etas: [shipment(1, "2026-03-14"), shipment(2, "2026-04-14"), shipment(3, "2026-05-14")] });
+        expect(texts(cells).slice(0, 2)).toEqual(["14/03/2026", "14/04/2026"]);
+        const link = within(cells[2] as HTMLElement).getByRole("link", { name: "Lihat 5 pengiriman lain PO PO-Y" });
+        expect(link.textContent).toBe("+5 lainnya");
+        expect(link.getAttribute("data-to")).toBe("/purchase/delivery/$poSlug");
+        expect(link.getAttribute("data-slug")).toBe("po-y");
+    });
+
+    test("a phone card shows the ETA pairs, and leaves out an empty ETA 2 and ETA 3", () => {
+        vi.stubGlobal("innerWidth", 390);
+        feed = feedOf(parsePage([{ ...overdueRow, shipment_count: 0, shipment_etas: [], unshipped_eta: unshipped("2026-07-20") }]));
+        renderList({ tab: "open" });
+        const card = within(screen.getByRole("article"));
+        expect(card.getByText("ETA 1").nextSibling?.textContent).toBe("20/07/2026Belum dikirim");
+        expect(card.queryByText("ETA 2")).toBeNull();
+        expect(card.queryByText("ETA 3")).toBeNull();
+        expect(card.queryByText("ETA terbaru")).toBeNull();
     });
 });
 
