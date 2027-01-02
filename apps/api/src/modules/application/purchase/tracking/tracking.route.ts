@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { z } from "zod";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
@@ -45,10 +44,6 @@ import {
     shipmentUploadGuard,
     updateShipmentHandler,
 } from "./tracking.controller.js";
-
-// shipment-eta-list AC18 (api.md → Changed request): a body with the replaced `eta_date` key answers 400. Every other
-// refusal of the ETA body stays 422 in the schema that follows.
-const ReplacedEtaDateGuard = z.looseObject({ eta_date: z.never({ error: "Gunakan lead_time_days, bukan eta_date" }).optional() });
 
 // Purchase Order Tracking (docs/modules/purchase/tracking/api.md). Every route needs the tracking read key; the
 // writes also need the tracking write key. The PO category scope is applied in the service per PO (BR6, S01, S05).
@@ -130,7 +125,6 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         requirePerm(PERMISSIONS.purchase.trackingWrite),
         limitBody(),
         validate("param", ParamPurchaseTrackingPoSchema, 400),
-        validate("json", ReplacedEtaDateGuard, 400),
         validate("json", RequestPurchaseTrackingPoEtaDaysSchema),
         revisePoEtaHandler,
     )

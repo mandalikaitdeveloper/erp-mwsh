@@ -192,13 +192,14 @@ describe("validation (BR8)", () => {
         expect(text((await row(po))?.eta_date)).toBe("2027-12-01");
     });
 
-    test("AC18: a body with `eta_date` is 400 and nothing changes", async () => {
+    test("AC18: a body with `eta_date` is 422 and nothing changes", async () => {
         const po = await seedWithEta();
 
         const old = await put(tokens.writer, po.po_slug, { idempotency_key: key(), expected_version: 1, eta_date: "2027-01-15", reason: "Kendala produksi" });
         const both = await put(tokens.writer, po.po_slug, body({ eta_date: "2027-01-15" }));
 
-        expect([old.status, both.status]).toEqual([400, 400]);
+        expect([old.status, both.status]).toEqual([422, 422]);
+        expect([(await failure(old)).code, (await failure(both)).code]).toEqual(["VALIDATION_ERROR", "VALIDATION_ERROR"]);
         expect(text((await row(po))?.eta_date)).toBe("2027-01-10");
         expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
     });
