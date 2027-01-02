@@ -141,3 +141,8 @@ Notes:
 | T7 hand-off ARC | ARC (claude:opus-5-5) | this commit | Contract SHA 34dd3e04c = Fork SHA; PRD `contract-locked`, Next: BE, FE |
 | T8 be | claude:sonnet-5-6 (Orca ctx_ddda195bf2b6) | 34dd3e04c → eb431f6bf | RED 14 fail then GREEN; tracking folder 628/0; API typecheck 0 |
 | T9 be | claude:sonnet-5-6 (Orca ctx_ddda195bf2b6) | eb431f6bf → b4a30f134 | RED 5 fail then GREEN; checkpoint before T10 (L215). Orchestrator rerun: shipment-etas + deliveries 33/0 |
+| T13 fe | claude:sonnet-5-6 (Orca ctx_155ba39beabe) | 34dd3e04c → 78c76f979 | RED module missing; GREEN logic 491; typecheck 0 |
+| T14 fe | claude:sonnet-5-6 (Orca ctx_155ba39beabe) | 78c76f979 → d40903157 | RED 23; GREEN ui 668; visual pending (T22) |
+| T15 fe | claude:sonnet-5-6 (Orca ctx_155ba39beabe) | d40903157 → 72636a4b6 | RED 3; GREEN ui 672; visual pending (T22) |
+| T16 fe | claude:sonnet-5-6 (Orca ctx_155ba39beabe) | 72636a4b6 → 7b7732892 | RED logic 13, ui 22; GREEN logic 499, ui 677; also changed tracking-detail.tsx and tracking-eta-section.tsx (the sheet needs the PO date), tracking-list.test.tsx (old single ETA); same track folder, accepted |
+| self-review FE | FE (claude:sonnet-5-6; orchestrator check) | 7ea3d9a40, fc5d88453 | frontend-security-review PASS, no finding; check:security PASS (32 files); web gate 0 (8371 passed); L230 Elements check in the evidence file. Orchestrator rerun: test:ui tracking 677/0 |
