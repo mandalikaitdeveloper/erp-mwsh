@@ -152,7 +152,7 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1, BR11 | Given PO date 2027-01-05, master lead time 45 days, and a chain that is not complete (Produksi or Pengiriman empty), when a reader opens the detail, then the item shows `Estimasi Tiba` 19 Feb 2027 and `LT global · 45 hari` | `/purchase/po/$slug` | UI test |
+| AC1 | BR1, BR11 | Given PO date 2027-01-05, master lead time 45 days, and a chain that is not complete by BR7 (Produksi or Pengiriman empty and no ATA), when a reader opens the detail, then the item shows `Estimasi Tiba` 19 Feb 2027 and `LT global · 45 hari` | `/purchase/po/$slug` | UI test |
 | AC2 | BR3 | Given a PO created 2027-01-05 10:00 WIB and ordered 2027-01-08 14:00 WIB, then `Approval` = 3 hari `Aktual` | `/purchase/po/$slug` | service test |
 | AC3 | BR3 | Given a Draft PO created 2027-01-05, then `Approval` = 7 hari `Batas Ordered` | `/purchase/po/$slug` | service test |
 | AC4 | BR3, BR10 | Given an imported PO created 2026-12-10 with `ordered_at` 2026-11-01, then `Approval` = 0 hari | `/purchase/po/$slug` | service test |
