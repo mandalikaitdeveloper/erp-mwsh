@@ -54,7 +54,7 @@ The full gates (`backend-verify`, `frontend-verify`) run once on the final commi
 | T17 | fe | FE | self-review | – | `frontend-security-review` | – | Feature test folder and web typecheck green; evidence `docs/reviews/2027-01-02-po-tracking-shipment-eta-fe-security.md`; ledger row `self-review FE`; each `ui.md` `Elements` row and permission line checked against the components (L230) | T14, T15, T16 |
 | T18 | fe | FE | hand-off | – | none (hand-off) | – | Merge `feature/po-tracking-shipment-eta-fe` into the branch; next ARC. FE stops | T17 |
 | T19 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `packages/shared/src/purchase/tracking/tracking.schema.test.ts` | `backend-endpoint` | G01, H06 | see N1 (removal). `rg -n "RequestPurchaseTrackingPoEtaSchema\b" apps packages` prints nothing, and `rg -n "RequestPurchaseTrackingPoEtaDaysSchema" apps packages` finds the route (positive control); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T12, T18 |
-| T20 | docs | ARC | docs | `docs/modules/purchase/shipment-eta-list/`, `docs/modules/purchase/tracking-simplify/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Items `implemented` with the plan link; tracking-simplify change notes `implemented`; PRD row `qa`, `Next: QA`; Postman `PUT /:poSlug/eta` body uses `lead_time_days`; `bun run --cwd apps/api postman:validate` | T19 |
+| T20 | docs | ARC | docs | `docs/modules/purchase/shipment-eta-list/`, `docs/modules/purchase/tracking-simplify/README.md`, `docs/modules/purchase/tracking-simplify/ui.md`, `docs/modules/purchase/shipment-arrival/ui.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Items `implemented` with the plan link; tracking-simplify change notes `implemented`; PRD row `qa`, `Next: QA`; Postman `PUT /:poSlug/eta` body uses `lead_time_days`; `bun run --cwd apps/api postman:validate` | T19 |
 | T21 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (mikaeladityan.99). ARC stops | T20 |
 | T22 | qa | QA | black box | `docs/qa/2027-01-02-po-tracking-shipment-eta.md` → Black box | `frontend-testing` | – | One BB case per AC1–AC18 on a clone of the development database with sample POs (1, 2, 3, and 8 shipments; not shipped; history; no PO ETA), desktop and 390 px; before and after screenshots outside the repo for the PR | T21 |
 | T23 | qa | QA | white box | `docs/qa/2027-01-02-po-tracking-shipment-eta.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR9 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T21 |
@@ -92,7 +92,7 @@ Notes:
 - N5 (T16): the form field is `lead_time_days` (FF03: the wire name), a number input that converts to an integer before
   the request. Defaults from `eta.po_eta_lead_days`. The preview date `ETA PO baru` is the PO date plus the days, shown
   only; the server value replaces it after the save. Update `ETA_UNCHANGED_MESSAGE` to check days against
-  `po_eta_lead_days`. Keep the idempotency key lifecycle of the sheet (`useCommandAttemptSlot`).
+  `po_eta_lead_days`. Also update the `ETA Terbaru` comment at `use.tracking.ts:384` (L572). Keep the idempotency key lifecycle of the sheet (`useCommandAttemptSlot`).
 
 ## Ownership
 
@@ -101,7 +101,7 @@ Notes:
 | contract | ARC (this session as orchestrator, executor claude:sonnet-5-6) | `../ERP-FLAMBOYAN-po-shipment-eta`, `feature/po-tracking-shipment-eta` | `packages/shared/src/purchase/tracking/` | `apps/` |
 | be | claude:sonnet-5-6 (BE holder mikaeladityan.99) | `../ERP-FLAMBOYAN-po-shipment-eta-be`, `feature/po-tracking-shipment-eta-be` | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/test/purchase/tracking/`, `docs/reviews/2027-01-02-po-tracking-shipment-eta-be-security.md` | `packages/`, `apps/web/`, `docs/modules/`, the plan |
 | fe | claude:sonnet-5-6 (FE holder mikaeladityan.99) | `../ERP-FLAMBOYAN-po-shipment-eta-fe`, `feature/po-tracking-shipment-eta-fe` | `apps/web/src/features/purchase/tracking/`, `apps/web/src/test/purchase/tracking/`, `docs/reviews/2027-01-02-po-tracking-shipment-eta-fe-security.md` | `packages/`, `apps/api/`, `docs/modules/`, the plan |
-| docs | plan owner (ARC, this session) | `feature/po-tracking-shipment-eta` | `docs/modules/purchase/shipment-eta-list/`, `docs/modules/purchase/tracking-simplify/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, the plan | `apps/*/src/` |
+| docs | plan owner (ARC, this session) | `feature/po-tracking-shipment-eta` | `docs/modules/purchase/shipment-eta-list/`, `docs/modules/purchase/tracking-simplify/README.md`, `docs/modules/purchase/tracking-simplify/ui.md`, `docs/modules/purchase/shipment-arrival/ui.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, the plan | `apps/*/src/` |
 | qa | QA holder (this session) | `feature/po-tracking-shipment-eta`, after the records commit | `docs/qa/2027-01-02-po-tracking-shipment-eta.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
 ## Execution Context
@@ -130,3 +130,5 @@ Notes:
 
 | Step | Who | Commit / result | Notes |
 |---|---|---|---|
+| self-review SA | SA (claude:opus-5-5) | 7197e3f86, 9284d3303 | Part A PASS (README Ready → SA hand-off note); 1 ASSUMPTION (A1) |
+| self-review ARC | ARC (claude:opus-5-5) | this commit | Part B and the plan checklist PASS; plan-checks greps: `ETA Terbaru` prose (tracking-simplify ui.md, shipment-arrival ui.md → T20; `use.tracking.ts:384` → T16), no `/eta` caller outside the tracking tests, `latest_eta_date` readers stay (BR6) |
