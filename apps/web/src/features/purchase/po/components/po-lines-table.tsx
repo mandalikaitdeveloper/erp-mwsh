@@ -1,13 +1,13 @@
 import { Fragment } from "react";
 import { cn, formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import { usePurchaseOrderProdevSources } from "../use.po";
-import { leadTimeText } from "../po-arrival-segment-text";
-import { PurchaseOrderArrivalSegments } from "./po-arrival-segments";
+import { arrivalEstimate } from "../po-arrival-estimate";
+import { PurchaseOrderArrivalDate, PurchaseOrderArrivalSegments, PurchaseOrderArrivalToggle, useArrivalStrips } from "./po-arrival-segments";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { PoItemTypeChip } from "./po-item-type-chip";
-import { Table, TableCell, TableHead } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 import { sourceUnitText } from "../po-source-unit-text";
 import { PO_REVISION_LINE_MARKER } from "../po-blocker-text";
@@ -41,7 +41,7 @@ type PurchaseOrderLinesTableProps = {
     lineDetails?: ResponsePurchaseOrderDTO["line_details"];
     /** Slugs of the lines that hold a WO of a unit in revision: each shows the marker (transaction-control BR15, AC21). */
     revisionLineSlugs?: ReadonlySet<string>;
-    /** The PO detail only (po-eta-lead-time ui.md): the lead time and the segment strip of each line. */
+    /** The PO detail only (po-eta-lead-time ui.md): one arrival estimate and the segment strip of each line. */
     showArrival?: boolean;
 };
 
@@ -57,6 +57,11 @@ export const manualMarker = (detail: LineDetail, manualQty: number): string | nu
     return manualQty > 0 ? `Manual ${formatQuantity(manualQty)}` : null;
 };
 
+// The `Table*` defaults differ from this dense table: these classes keep its header and footer cells.
+const HEAD_CLASS = "h-auto px-3 py-2.5 text-[10px] font-semibold tracking-wide whitespace-normal";
+const LABEL_CELL_CLASS = "px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest whitespace-normal text-muted-foreground";
+const SUM_CELL_CLASS = "px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums whitespace-normal";
+
 export function PurchaseOrderLinesTable({
     items,
     currency,
@@ -66,6 +71,7 @@ export function PurchaseOrderLinesTable({
     const columnCount = 12 + (currency !== "IDR" ? 1 : 0) + (showSource ? 1 : 0);
     // One cell after the last column of a footer row keeps the footer under the same columns.
     const sourceFill = showSource ? <TableCell className="p-0" /> : null;
+    const strips = useArrivalStrips();
     // One lookup for all lines of the PO, by `items[].slug` (BR11).
     const prodevSources = usePurchaseOrderProdevSources([(items ?? []).map((item) => item.slug)]);
     const indexed = charges.map((charge, index) => ({ charge, index }));
@@ -75,7 +81,18 @@ export function PurchaseOrderLinesTable({
         const thirdParty = charge.billed_by === "THIRD_PARTY";
         // The amount of a discount row is positive on the wire; the screen shows a deduction (po-discount BR2, N6).
         const discount = charge.treatment === "DISCOUNT";
-        return <tr key={charge.slug} className="border-t border-border/60 bg-muted/10"><td colSpan={10} className={`px-3 py-2 text-right text-[10px] font-bold ${thirdParty ? "text-warning" : "text-muted-foreground"}`}><span className="mr-1 font-normal">{charge.category.name} ·</span>{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}{thirdParty && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}{corrected?.chargeIndexes.includes(chargeIndex) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</td><td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount, currency) : formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount_idr, "IDR") : formatIdr(charge.amount_idr)}</td>}<td />{sourceFill}</tr>;
+        const amountClass = "px-3 py-2 text-right font-mono text-xs font-bold tabular-nums whitespace-normal";
+        const chipClass = "ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning";
+        return <TableRow key={charge.slug} className="border-t border-b-0 border-border/60 bg-muted/10 hover:bg-muted/10">
+            <TableCell colSpan={10} className={cn("px-3 py-2 text-right text-[10px] font-bold whitespace-normal", thirdParty ? "text-warning" : "text-muted-foreground")}>
+                <span className="mr-1 font-normal">{charge.category.name} ·</span>{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}
+                {thirdParty && <span className={chipClass}>Pihak ketiga</span>}
+                {corrected?.chargeIndexes.includes(chargeIndex) && <span className={chipClass}>Dikoreksi</span>}
+            </TableCell>
+            <TableCell className={amountClass}>{discount ? formatDeduction(charge.amount, currency) : formatCurrencyAmount(charge.amount, currency)}</TableCell>
+            {currency !== "IDR" && <TableCell className={amountClass}>{discount ? formatDeduction(charge.amount_idr, "IDR") : formatIdr(charge.amount_idr)}</TableCell>}
+            <TableCell className="p-0" />{sourceFill}
+        </TableRow>;
     };
     return (
         <div className="overflow-x-auto rounded-md border border-border">
@@ -98,40 +115,39 @@ export function PurchaseOrderLinesTable({
                     <col className="w-[7%]" />
                     {showSource && <col className="w-[12%]" />}
                 </colgroup>
-                <thead className="bg-muted/50">
-                    <tr className="border-b border-border text-[10px] uppercase tracking-wide text-muted-foreground">
-                        <th className="px-3 py-2.5 font-semibold">SKU</th>
-                        <th className="px-3 py-2.5 font-semibold">Nama</th>
-                        <th className="px-3 py-2.5 font-semibold">Satuan</th>
-                        <th className="px-3 py-2.5 font-semibold">Estimasi Tiba</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Pesan</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Diterima</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Qty Kurang</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Dibatalkan</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Open</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Harga</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Subtotal</th>
-                        {currency !== "IDR" && (
-                            <th className="px-3 py-2.5 text-right font-semibold">Subtotal IDR</th>
-                        )}
-                        <th className="px-3 py-2.5 text-right font-semibold">Manual</th>
-                        {showSource && <TableHead className="h-auto px-3 py-2.5 text-[10px] font-semibold tracking-wide">Sumber</TableHead>}
-                    </tr>
-                </thead>
-                <tbody>
+                <TableHeader className="border-border bg-muted/50">
+                    <TableRow className="border-border text-[10px] uppercase tracking-wide text-muted-foreground hover:bg-transparent">
+                        <TableHead className={HEAD_CLASS}>SKU</TableHead>
+                        <TableHead className={HEAD_CLASS}>Nama</TableHead>
+                        <TableHead className={HEAD_CLASS}>Satuan</TableHead>
+                        <TableHead className={HEAD_CLASS}>Estimasi Tiba</TableHead>
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Pesan</TableHead>
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Diterima</TableHead>
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Qty Kurang</TableHead>
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Dibatalkan</TableHead>
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Open</TableHead>
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Harga</TableHead>
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Subtotal</TableHead>
+                        {currency !== "IDR" && <TableHead className={cn(HEAD_CLASS, "text-right")}>Subtotal IDR</TableHead>}
+                        <TableHead className={cn(HEAD_CLASS, "text-right")}>Manual</TableHead>
+                        {showSource && <TableHead className={HEAD_CLASS}>Sumber</TableHead>}
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
                     {(items ?? []).map((item) => {
                         const missingQty = item.missing_qty;
                         const extraReason = itemExtras?.[item.slug]?.manual_reason;
                         const source = recommendationLines?.[item.slug];
                         const detail = lineDetails?.[item.slug];
                         const marker = detail === undefined ? null : manualMarker(detail, item.manual_qty);
-                        const leadTime = showArrival ? leadTimeText(item.lead_time_days) : null;
+                        const estimate = showArrival ? arrivalEstimate(item) : null;
                         const segments = showArrival ? item.arrival_segments : null;
+                        const open = strips.isOpen(item.slug);
 
                         return <Fragment key={item.slug}>
-                        <tr className={cn("border-b border-border/60 last:border-b-0", segments && "border-b-0")}>
-                            <td data-label="SKU" className="px-3 py-3 align-top font-mono text-xs font-bold">{lineSku(item)}</td>
-                            <td data-label="Nama" className="px-3 py-3 align-top">
+                        <TableRow className={cn("border-border/60 last:border-b-0 hover:bg-transparent", segments && open && "border-b-0")}>
+                            <TableCell data-label="SKU" className="px-3 py-3 align-top font-mono text-xs font-bold whitespace-normal">{lineSku(item)}</TableCell>
+                            <TableCell data-label="Nama" className="px-3 py-3 align-top text-sm whitespace-normal">
                                 <span className="text-sm font-bold text-foreground">{lineItemName(item)}</span><PoItemTypeChip type={item.item?.type} />{corrected?.lineSlugs.includes(item.slug) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
                                 {detail !== undefined && (
                                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -143,28 +159,30 @@ export function PurchaseOrderLinesTable({
                                     <span className="mt-1 block w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[10px] font-semibold text-warning">{PO_REVISION_LINE_MARKER}</span>
                                 )}
                                 <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
-                            </td>
-                            <td data-label="Satuan" className="px-3 py-3 align-top text-xs">{lineUnitName(item)}</td>
-                            <td data-label="Estimasi tiba" className="px-3 py-3 align-top text-xs text-muted-foreground">
-                                {item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}
-                                {leadTime && <span className="block">{leadTime}</span>}
-                            </td>
-                            <td data-label="Jumlah pesan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
+                            </TableCell>
+                            <TableCell data-label="Satuan" className="px-3 py-3 align-top text-xs whitespace-normal">{lineUnitName(item)}</TableCell>
+                            <TableCell data-label="Estimasi tiba" className="px-3 py-3 align-top text-xs whitespace-normal text-muted-foreground">
+                                {estimate ? <PurchaseOrderArrivalDate estimate={estimate} />
+                                    : item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}
+                                {segments && <div><PurchaseOrderArrivalToggle itemName={lineItemName(item)} open={open}
+                                    controls={strips.idOf(item.slug, "row")} onToggle={() => strips.toggle(item.slug)} /></div>}
+                            </TableCell>
+                            <TableCell data-label="Jumlah pesan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal">
                                 <span>{formatQuantity(item.ordered_qty)}</span>
                                 {itemUnitEquivalent(item) && <span className="block text-[10px] text-muted-foreground">{itemUnitEquivalent(item)}</span>}
                                 {/* BR6, AC28: a warning from the read, not a blocker (DS-M06). */}
                                 {detail?.above_allocation && <span role="status" className="block text-[10px] font-medium text-warning">Qty melebihi kebutuhan WO</span>}
-                            </td>
-                            <td data-label="Diterima" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.net_received_qty)}</td>
-                            <td data-label="Qty kurang" className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{formatQuantity(missingQty)}</td>
-                            <td data-label="Dibatalkan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.cancelled_qty)}</td>
-                            <td data-label="Open" className="px-3 py-3 text-right align-top font-mono text-xs font-semibold tabular-nums">{formatQuantity(item.open_qty)}</td>
-                            <td data-label="Harga satuan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatUnitPrice(item.unit_price, currency)}</td>
-                            <td data-label="Subtotal" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatCurrencyAmount(item.line_total, currency)}</td>
+                            </TableCell>
+                            <TableCell data-label="Diterima" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal">{formatQuantity(item.net_received_qty)}</TableCell>
+                            <TableCell data-label="Qty kurang" className={cn("px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal", missingQty > 0 ? "font-semibold text-warning" : "text-muted-foreground")}>{formatQuantity(missingQty)}</TableCell>
+                            <TableCell data-label="Dibatalkan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal">{formatQuantity(item.cancelled_qty)}</TableCell>
+                            <TableCell data-label="Open" className="px-3 py-3 text-right align-top font-mono text-xs font-semibold tabular-nums whitespace-normal">{formatQuantity(item.open_qty)}</TableCell>
+                            <TableCell data-label="Harga satuan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal">{formatUnitPrice(item.unit_price, currency)}</TableCell>
+                            <TableCell data-label="Subtotal" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal">{formatCurrencyAmount(item.line_total, currency)}</TableCell>
                             {currency !== "IDR" && (
-                                <td data-label="Subtotal IDR" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatIdr(item.line_total_idr)}</td>
+                                <TableCell data-label="Subtotal IDR" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal">{formatIdr(item.line_total_idr)}</TableCell>
                             )}
-                            <td data-label="Manual" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
+                            <TableCell data-label="Manual" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums whitespace-normal">
                                 <span>{formatQuantity(item.manual_qty)}</span>
                                 {extraReason ? (
                                     <span className="block text-[10px] text-muted-foreground">
@@ -175,7 +193,7 @@ export function PurchaseOrderLinesTable({
                                         {item.manual_reason}
                                     </span>
                                 )}
-                            </td>
+                            </TableCell>
                             {showSource && (
                                 <TableCell data-label="Sumber" className="px-3 py-3 align-top text-xs whitespace-normal">
                                     {source === undefined ? <span className="text-muted-foreground">Manual</span> : (
@@ -186,33 +204,49 @@ export function PurchaseOrderLinesTable({
                                     )}
                                 </TableCell>
                             )}
-                        </tr>
-                        {segments && (
-                            <tr className="border-b border-border/60 last:border-b-0">
-                                <td colSpan={columnCount} className="px-3 pb-3">
-                                    <PurchaseOrderArrivalSegments segments={segments} itemName={lineItemName(item)} />
-                                </td>
-                            </tr>
+                        </TableRow>
+                        {segments && estimate && open && (
+                            <TableRow className="border-border/60 last:border-b-0 hover:bg-transparent">
+                                <TableCell colSpan={columnCount} className="px-3 pt-0 pb-3 whitespace-normal">
+                                    <PurchaseOrderArrivalSegments id={strips.idOf(item.slug, "row")} segments={segments} estimate={estimate} itemName={lineItemName(item)} />
+                                </TableCell>
+                            </TableRow>
                         )}
                         </Fragment>;
                     })}
-                </tbody>
-                <tfoot>
-                    <tr className="border-t border-border bg-muted/30">
-                        <td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Subtotal</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.subtotal_amount, currency)}</td>
-                        {currency !== "IDR" && (
-                            <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.subtotal_amount_idr)}</td>
-                        )}
-                        <td className="px-3 py-2.5" />
+                </TableBody>
+                <TableFooter className="border-t-0 bg-transparent font-normal">
+                    <TableRow className="border-t border-b-0 border-border bg-muted/30 hover:bg-muted/30">
+                        <TableCell colSpan={10} className={LABEL_CELL_CLASS}>Subtotal</TableCell>
+                        <TableCell className={SUM_CELL_CLASS}>{formatCurrencyAmount(totals.subtotal_amount, currency)}</TableCell>
+                        {currency !== "IDR" && <TableCell className={SUM_CELL_CLASS}>{formatIdr(totals.subtotal_amount_idr)}</TableCell>}
+                        <TableCell className="px-3 py-2.5" />
                         {sourceFill}
-                    </tr>
+                    </TableRow>
                     {supplierCharges.map(({ charge, index }) => chargeRow(charge, index))}
-                    <tr className="border-t border-border bg-muted/30"><td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Tagihan supplier</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.supplier_payable_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.supplier_payable_amount_idr)}</td>}<td />{sourceFill}</tr>
+                    <TableRow className="border-t border-b-0 border-border bg-muted/30 hover:bg-muted/30">
+                        <TableCell colSpan={10} className={LABEL_CELL_CLASS}>Tagihan supplier</TableCell>
+                        <TableCell className={SUM_CELL_CLASS}>{formatCurrencyAmount(totals.supplier_payable_amount, currency)}</TableCell>
+                        {currency !== "IDR" && <TableCell className={SUM_CELL_CLASS}>{formatIdr(totals.supplier_payable_amount_idr)}</TableCell>}
+                        <TableCell className="p-0" />{sourceFill}
+                    </TableRow>
                     {thirdPartyCharges.map(({ charge, index }) => chargeRow(charge, index))}
-                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={4} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kuantitas</td><td data-label="Jumlah pesan" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.ordered_qty)}</td><td data-label="Diterima" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.net_received_qty)}</td><td data-label="Qty kurang" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.missing_qty)}</td><td data-label="Dibatalkan" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.cancelled_qty)}</td><td data-label="Open" className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.open_qty)}</td><td colSpan={(currency !== "IDR" ? 4 : 3) + (showSource ? 1 : 0)} /></tr>
-                    <tr className="border-t border-border bg-muted/40"><td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kas keluar</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td />{sourceFill}</tr>
-                </tfoot>
+                    <TableRow className="border-t-2 border-b-0 border-border bg-muted/40 hover:bg-muted/40">
+                        <TableCell colSpan={4} className={cn(LABEL_CELL_CLASS, "text-left")}>Total kuantitas</TableCell>
+                        <TableCell data-label="Jumlah pesan" className={SUM_CELL_CLASS}>{formatQuantity(totals.ordered_qty)}</TableCell>
+                        <TableCell data-label="Diterima" className={SUM_CELL_CLASS}>{formatQuantity(totals.net_received_qty)}</TableCell>
+                        <TableCell data-label="Qty kurang" className={SUM_CELL_CLASS}>{formatQuantity(totals.missing_qty)}</TableCell>
+                        <TableCell data-label="Dibatalkan" className={SUM_CELL_CLASS}>{formatQuantity(totals.cancelled_qty)}</TableCell>
+                        <TableCell data-label="Open" className={SUM_CELL_CLASS}>{formatQuantity(totals.open_qty)}</TableCell>
+                        <TableCell colSpan={(currency !== "IDR" ? 4 : 3) + (showSource ? 1 : 0)} className="p-0" />
+                    </TableRow>
+                    <TableRow className="border-t border-b-0 border-border bg-muted/40 hover:bg-muted/40">
+                        <TableCell colSpan={10} className={LABEL_CELL_CLASS}>Total kas keluar</TableCell>
+                        <TableCell className={SUM_CELL_CLASS}>{formatCurrencyAmount(totals.total_amount, currency)}</TableCell>
+                        {currency !== "IDR" && <TableCell className={SUM_CELL_CLASS}>{formatIdr(totals.total_amount_idr)}</TableCell>}
+                        <TableCell className="p-0" />{sourceFill}
+                    </TableRow>
+                </TableFooter>
             </Table>
         </div>
     );

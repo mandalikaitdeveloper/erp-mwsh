@@ -5,13 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
-import { leadTimeText } from "../po-arrival-segment-text";
+import { arrivalEstimate } from "../po-arrival-estimate";
 import { PO_REVISION_LINE_MARKER, recommendationRevisionLineSlugs } from "../po-blocker-text";
 import { poDetailDate } from "../po-detail-date";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import type { PurchaseOrderPanelRequest } from "./po-action-panels";
-import { PurchaseOrderArrivalSegments } from "./po-arrival-segments";
+import { PurchaseOrderArrivalDate, PurchaseOrderArrivalSegments, PurchaseOrderArrivalToggle, useArrivalStrips } from "./po-arrival-segments";
 import { PoItemTypeChip } from "./po-item-type-chip";
 import { manualMarker, priorityText, PurchaseOrderLinesTable } from "./po-lines-table";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
@@ -33,11 +33,12 @@ const LABELS_COMPACT = ["Item", "Estimasi Tiba", "Jumlah Pesan", "Qty Manual", "
 const COMPACT_WIDTHS = ["w-[32%]", "w-[11%]", "w-[13%]", "w-[19%]", "w-[11%]", "w-[14%]"] as const;
 type ValueLabel = Exclude<(typeof LABELS_COMPACT)[number], "Item">;
 
-function Value({ label, children }: { label: ValueLabel; children: ReactNode }) {
-    return <TableCell className={cn("flex justify-between gap-2 px-0 py-1 text-right text-sm tabular-nums whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5",
+function Value({ label, children, footer }: { label: ValueLabel; children: ReactNode; /** A control under the value: on a phone it takes its own line. */ footer?: ReactNode }) {
+    return <TableCell className={cn("flex flex-wrap justify-between gap-2 px-0 py-1 text-right text-sm tabular-nums whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5",
         label === "Subtotal" && "font-semibold max-md:mt-1 max-md:border-t max-md:pt-2", label === "Estimasi Tiba" && "md:text-center")}>
         <span aria-hidden className="text-left font-normal text-muted-foreground md:hidden">{label}</span>
         <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
+        {footer && <div className="basis-full text-left md:text-center">{footer}</div>}
     </TableCell>;
 }
 
@@ -55,6 +56,7 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel,
     const sources = usePurchaseOrderProdevSources([items.map((line) => line.slug)]);
     const revisions = recommendationRevisionLineSlugs(po.blockers);
     const labels = compact ? LABELS_COMPACT : LABELS;
+    const strips = useArrivalStrips();
     return <Table aria-label={label} className={cn("max-md:block md:table-fixed",
         canChangeSupplier && "md:[&_:is(td,th):not(:first-child,:last-child)]:px-2 xl:[&_:is(td,th):not(:first-child,:last-child)]:px-3")}>
         <TableHeader className="bg-background max-md:sr-only">
@@ -71,11 +73,13 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel,
                 const detail = po.line_details?.[line.slug];
                 const reason = po.item_extras?.[line.slug]?.manual_reason;
                 const marker = detail && manualMarker(detail, line.manual_qty);
-                const leadTime = showArrival ? leadTimeText(line.lead_time_days) : null;
+                const estimate = showArrival ? arrivalEstimate(line) : null;
                 const segments = showArrival ? line.arrival_segments : null;
-                const strip = segments && <PurchaseOrderArrivalSegments segments={segments} itemName={lineItemName(line)} />;
+                const open = strips.isOpen(line.slug);
+                const strip = (copy: "card" | "row") => segments && estimate && open &&
+                    <PurchaseOrderArrivalSegments id={strips.idOf(line.slug, copy)} segments={segments} estimate={estimate} itemName={lineItemName(line)} />;
                 return <Fragment key={line.slug}>
-                <TableRow className={cn("max-md:block max-md:p-4", strip && "md:border-b-0")}>
+                <TableRow className={cn("max-md:block max-md:p-4", segments && open && "md:border-b-0")}>
                     <TableCell className="flex items-center gap-3 px-0 pt-0 pb-3 text-sm whitespace-normal md:table-cell md:px-3 md:py-4 xl:px-5">
                         <div className="flex items-center gap-3">
                             {!compact && <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary md:max-xl:hidden"><Package className="size-5" aria-hidden /></span>}
@@ -93,12 +97,13 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel,
                             </div>
                         </div>
                     </TableCell>
-                    <Value label="Estimasi Tiba">
-                        {line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}
-                        {leadTime && <span className="block text-xs text-muted-foreground">{leadTime}</span>}
+                    <Value label="Estimasi Tiba" footer={segments && <PurchaseOrderArrivalToggle itemName={lineItemName(line)} open={open}
+                        controls={`${strips.idOf(line.slug, "card")} ${strips.idOf(line.slug, "row")}`} onToggle={() => strips.toggle(line.slug)} />}>
+                        {estimate ? <PurchaseOrderArrivalDate estimate={estimate} />
+                            : line.estimated_arrival_date ? poDetailDate(line.estimated_arrival_date) : "—"}
                     </Value>
                     {/* The phone card shows the strip between "Estimasi Tiba" and "Jumlah Pesan"; `md` and up use the row below. */}
-                    {strip && <TableCell className="block px-0 py-2 whitespace-normal md:hidden">{strip}</TableCell>}
+                    {segments && open && <TableCell className="block px-0 py-2 whitespace-normal md:hidden">{strip("card")}</TableCell>}
                     <Value label="Jumlah Pesan">
                         {formatQuantity(line.ordered_qty)} {lineUnitName(line)}
                         {itemUnitEquivalent(line) && <span className="block text-xs text-muted-foreground">{itemUnitEquivalent(line)}</span>}
@@ -133,9 +138,9 @@ export function PurchaseOrderItemsSummary({ po, corrected, canEdit, onOpenPanel,
                         </TableCell>
                     )}
                 </TableRow>
-                {strip && (
+                {segments && open && (
                     <TableRow className="max-md:hidden">
-                        <TableCell colSpan={labels.length + (canChangeSupplier ? 1 : 0)} className="px-3 pt-0 pb-4 whitespace-normal xl:px-5">{strip}</TableCell>
+                        <TableCell colSpan={labels.length + (canChangeSupplier ? 1 : 0)} className="px-3 pt-0 pb-4 whitespace-normal xl:px-5">{strip("row")}</TableCell>
                     </TableRow>
                 )}
                 </Fragment>;

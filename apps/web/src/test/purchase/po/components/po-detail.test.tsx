@@ -509,8 +509,9 @@ describe("PurchaseOrderDetail", () => {
 
         const table = screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" });
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
-        expect(within(table).getByText("18/8/2026")).toBeDefined();
-        expect(within(table).getByText("-")).toBeDefined();
+        // po-eta-lead-time ui.md: the wide table shows the same `Estimasi Tiba` cell as the summary.
+        expect(within(table).getByText("18 Agu 2026")).toBeDefined();
+        expect(within(table).getByText("—")).toBeDefined();
         expect(within(table).getAllByRole("row").at(-2)?.children).toHaveLength(7);
         expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(3);
     });
