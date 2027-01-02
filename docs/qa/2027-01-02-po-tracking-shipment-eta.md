@@ -88,7 +88,7 @@ CODE review (another model family): `codex:gpt-6-luna high`, round 2, verdict AP
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | O7 baseline | The forecast test `recommendation-cross-track.approve-races` (M74-4) failed once under the full API suite with a Prisma P2028 transaction timeout (5,000 ms). It passed 8/0 twice alone. This branch does not touch the forecast module. | BE (forecast owner) | open, outside this change; reported in the PR |
+| Q1 | low | O7 baseline | The forecast test `recommendation-cross-track.approve-races` (M74-4) failed once under the full API suite with a Prisma P2028 transaction timeout (5,000 ms). It passed 8/0 twice alone. A second full run failed another forecast test, `sales-analytics.report.test.ts` "400 over the 50,000 row cap" (63 s), which passed 23/0 twice alone. This branch does not touch the forecast module. | BE (forecast owner) | open, outside this change; reported in the PR |
 | Q2 | info | BB17 | The first CLI click on `Simpan` missed: the Orca floating widget covered the button in the screenshot. A second click showed the message. Not a product defect. | – | closed, no change |
 
 ## Sign-off
