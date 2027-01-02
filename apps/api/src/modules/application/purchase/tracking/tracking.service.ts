@@ -564,13 +564,15 @@ export const listDeliveries = async (
             skip,
             take,
             select: {
-                slug: true, transport_method: true, reference: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true,
+                id: true, slug: true, transport_method: true, reference: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true,
                 po: { select: { id: true, slug: true, po_number: true, status: true, supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } } } },
                 items: { select: { po_item_id: true } },
             },
         });
         const total = await db.purchaseTrackingShipment.count({ where });
         const flags = await loadItemFlags(db, rows.map((row) => row.po));
+        // shipment-eta-list BR5: the entry number and the count over every shipment of the PO, not only the rows of the page.
+        const order = new Map((await loadShipmentOrder(db, [...new Set(rows.map((row) => row.po.id))])).map((row) => [row.id, row]));
         return {
             items: rows.map((row): ResponsePurchaseTrackingDeliveryDTO => {
                 // BR34: ATA − ETA; a stored legacy ETA without transit days counts (no extra query).
@@ -595,6 +597,8 @@ export const listDeliveries = async (
                 ...deliveryFlags(row, today),
                 arrival_deviation_days: arrival?.days ?? null,
                 arrival_status: arrival?.status ?? null,
+                shipment_no: order.get(row.id)?.no,
+                shipment_count: order.get(row.id)?.count,
                 };
             }),
             total,
