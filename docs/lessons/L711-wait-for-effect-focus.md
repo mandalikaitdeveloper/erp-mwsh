@@ -9,7 +9,7 @@ CI frontend-ui (1) on PR #1255 failed the AC14 focus assert of `hold-action-dial
 
 ## Cause
 
-`useFocusFirstError` moves the focus in a passive effect after the render that shows the error (L590). The test awaited the error text and then asserted the focus at once. A probe found the focus not moved at the first moment the text showed, in 30 of 30 runs. The assert passed only when the effect ran before `waitFor` returned. CI load breaks that order. Nine more asserts had the same form.
+`useFocusFirstError` moves the focus in a passive effect after the render that shows the error (L590). The test awaited the error text and then asserted the focus at once. A probe found the focus not moved at the first moment the text showed, in 30 of 30 runs. The assert passed only when the effect ran before `waitFor` returned. CI load breaks that order. Eight more asserts checked a focus that moves after a refusal, in the same form.
 
 ## Rule
 
