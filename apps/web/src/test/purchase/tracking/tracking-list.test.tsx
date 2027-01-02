@@ -224,7 +224,7 @@ describe("TrackingList tab Riwayat (BR28)", () => {
 
     test("keeps the history columns: PO, supplier, category, statuses, ETA, ATA, remark, and no follow-up (AC27)", () => {
         renderList({ tab: "history" });
-        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status Tracking", "Status Pembayaran", "ETA", "ATA", "Keterangan"]);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status Tracking", "Status Pembayaran", "ETA 1", "ETA 2", "ETA 3", "ATA", "Keterangan"]);
         expect(screen.getByText("Diterima")).toBeTruthy();
     });
 
@@ -242,13 +242,13 @@ describe("TrackingList tab Riwayat (BR28)", () => {
         expect(screen.getByText("Riwayat tracking belum tersedia")).toBeTruthy();
     });
 
-    test("shows the earliest ETA, the latest ATA, and - for a missing value", () => {
-        feed = feedOf(parsePage([{ eta_date: "2026-12-18T00:00:00.000Z", ata_date: "2026-12-10T00:00:00.000Z" }, { slug: "po-b", po_number: "PO-2", eta_date: null, ata_date: null, remark: null }]));
+    test("shows the shipment ETA, the latest ATA, and - for a missing value", () => {
+        feed = feedOf(parsePage([{ shipment_count: 1, shipment_etas: [{ no: 1, eta_date: "2026-12-18T00:00:00.000Z", arrived_on: null }], ata_date: "2026-12-10T00:00:00.000Z" }, { slug: "po-b", po_number: "PO-2", ata_date: null, remark: null }]));
         renderList({ tab: "history" });
         const first = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
-        expect([first[5]?.textContent, first[6]?.textContent]).toEqual(["18 Des 2026", "10 Des 2026"]);
+        expect([first[5]?.textContent, first[8]?.textContent]).toEqual(["18/12/2026", "10 Des 2026"]);
         const second = within(screen.getAllByRole("row")[2] as HTMLElement).getAllByRole("cell");
-        expect([second[5]?.textContent, second[6]?.textContent, second[7]?.textContent]).toEqual(["-", "-", "-"]);
+        expect([second[5]?.textContent, second[6]?.textContent, second[7]?.textContent, second[8]?.textContent, second[9]?.textContent]).toEqual(["-", "-", "-", "-", "-"]);
     });
 
     test("shows the remark in one line and opens the full text in a popover on click", async () => {
