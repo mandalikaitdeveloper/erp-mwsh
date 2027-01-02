@@ -1,6 +1,6 @@
 # PO arrival estimate by lead time segments — UI
 
-Status: implemented ([plan](../../../plans/2027-01-01-po-eta-lead-time.md)); revision 2027-01-02 planned (`docs/plans/2027-01-02-po-eta-display.md`)
+Status: implemented ([plan](../../../plans/2027-01-01-po-eta-lead-time.md)); revision 2027-01-02 implemented ([plan](../../../plans/2027-01-02-po-eta-display.md))
 Delta on the existing PO detail and PO print. No new route, no new screen, no new list.
 
 ## Screen design decisions
@@ -10,7 +10,8 @@ From `frontend-design`. Each row names the choice and its reason. Revision 2027-
 | Screen | Floorplan | Decision | Reason |
 |---|---|---|---|
 | PO detail (`/purchase/po/$slug`), section `Item PO` | Object page (existing), item table | The `Estimasi Tiba` cell shows one date (BR11) and its basis on a second line: `LT global · <n> hari`, or `Rinci · <n> hari` with the total days. A third line holds the toggle `Tahapan` | BR11; user 2027-01-02 (one date; "LT global jadi data pembanding") |
-| Same section, wide item table (`Lihat Rincian`) and the items dialog of the list | Object page (existing), wide item table | The same cell and the same toggle; the strip opens in the row under the item | One display of the same data (BR11, BR12) |
+| Same section, wide item table (`Lihat Rincian`) | Object page (existing), wide item table | The same cell and the same toggle; the strip opens in the row under the item | One display of the same data (BR11, BR12) |
+| PO list open row and the items dialog of the list (`compact`) | List report (existing) | Unchanged: the cell keeps the global date; no basis, no toggle, no strip | Scope: detail and print (user 2027-01-02, Q "Detail + cetak dulu"); ARC 2027-01-02 after the FE worker report (this row first named the dialog under the wide table by mistake) |
 | Segment strip | Pop-in area of a responsive table (Fiori `Show Details`), closed by default | Opens per item from the toggle; closed again from the same toggle. Several items may be open at once. The state lives in the table and resets when the page reloads | BR12; user 2027-01-02 (Q "Strip bisa dibuka-tutup", Q "Tertutup"); SAP Fiori responsive table pop-in |
 | Toggle `Tahapan` | Link-style ghost `Button` with a chevron, as the `Lihat Rincian` toggle of the same section (`po-detail-items.tsx:154-157`) | `aria-expanded` and `aria-controls` name the strip; the accessible name is "Tahapan estimasi tiba <item>". The content sits in the next table row, so a `Collapsible` root cannot wrap it; the button controls the row by state | A minor in-place action, at most one primary action per page (DS-B01); the section precedent; `Collapsible` maps one DOM subtree |
 | Strip layout (desktop, `md` and up) | Read-only facts | One row: four segment cells, then the total cell. No outer box: a light muted band (`bg-muted/30`) with thin separators. The total cell shows `Total <n> hari` and the basis with its date | The band reads as part of its row; the user compares five numbers left to right |
@@ -46,8 +47,8 @@ shipping estimates on PO Tracking (existing screens, no change).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Cetak (existing), Tahapan (no request) | implemented (delta); revision planned |
-| `/purchase/po` | PO list, view `Item PO` | `purchase:po:<category>:read` | – | revision planned (label only) |
+| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | Cetak (existing), Tahapan (no request) | implemented (delta); revision implemented |
+| `/purchase/po` | PO list, view `Item PO` | `purchase:po:<category>:read` | – | revision implemented (label only) |
 
 `<category>` is `local`, `import`, or `fragrance`, the category of the PO supplier.
 
