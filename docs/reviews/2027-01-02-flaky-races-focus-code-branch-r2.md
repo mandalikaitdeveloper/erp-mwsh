@@ -1,0 +1,15 @@
+# CODE review r2 — flaky-races-focus
+
+- Reviewer: codex gpt-6-luna high, through an Orca worker (dispatch ctx_8b890f5bc469) in the detached review worktree `../ERP-FLAMBOYAN-flaky-review`; `git status` empty after the review.
+- Reviewed commit: 237da4e9d
+- Prompt: /tmp/flaky-races-focus/review/code-r2-orca.spec
+
+Verdict: APPROVED
+Summary: [Certain] F1 is fixed: the guard removes SQL comments, requires a datname/current_database comparison or supported pid restriction, and controls reject comment and bare-call cases. [Certain] F2 is fixed: the plan and Record distinguish the AC14 assertion plus eight additional moved-focus assertions, while line 475 remains the focus-stays assertion; the architecture-tests note accurately describes the scan. The recorded evidence still shows seven reads flagged on 79058e7a3 and the controls exercise the revised behavior; I did not run tests or gates.
+
+Findings:
+- None.
+
+Coverage: Read AGENTS.md, CLAUDE.md, docs/product-context.md, the full plan mini and Record, the round-2 delta and all changed/new files, including apps/api/src/test/conventions/pg-locks-scope.test.ts, docs/conventions/architecture-tests.md, docs/lessons/L711-wait-for-effect-focus.md, docs/plans/2027-01-02-flaky-races-focus.md, and docs/reviews/2027-01-02-flaky-races-focus-code-branch-r1.md. Checked the changed guard, its positive and negative controls, seven affected pg_locks reads, focus assertion counts, L711, testing policy, backend rules, security checklist, and OWASP mapping. No module docs apply. Idempotency: n/a, test-only changes with no posting endpoint or form behavior. Race conditions: not found; checked seven database-scoped lock probes and the guard coverage. N+1: n/a; no application list query or API service changed. A01 Access control / API1 / API5 / API7: n/a; no routes, authorization, scope, or outbound calls changed. A02 Misconfiguration / API8: n/a; no runtime configuration or deployed surface changed. A03 Supply chain: n/a; no dependency changed. A04 Cryptography: n/a; no secret or credential handling changed. A05 Injection: not found; reviewed the added SQL text controls and no SQL execution path was added. A06 Insecure design / API6: n/a; no business flow changed. A07 Authentication / API2: n/a; no authentication code changed. A08 Data integrity: n/a; no production mutation or history path changed. A09 Logging and alerting: n/a; no logging or alert behavior changed. A10 Exceptional conditions: n/a; no production error handling changed. API3 Object properties: n/a; no API request or response contract changed. API4 Resource consumption: n/a; no request or resource limit changed. API9 Inventory: n/a; no route or integration surface changed. API10 Third-party APIs: n/a; no third-party response handling changed.
+
+Limitations: Tests and gates were not run as instructed. The guard classifies SQL text and does not prove a datname predicate binds to the pg_locks relation; that documented heuristic limit is acceptable for this test convention because it rejects the prior comment and bare-call false passes and has explicit controls for supported forms.

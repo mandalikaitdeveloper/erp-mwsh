@@ -59,6 +59,10 @@ its hand-off.
 | security | T1–T3 | claude:opus | 6c6641320 | `check:security` from e831016f7 | 0 | PASS (12 changed files, 0 security scope(s)); test files only, no production source |
 | review CODE r1 | T1–T3 | codex:gpt-6-luna high (Orca ctx_4b7ade549518) | f13c0a924 | whole branch from e831016f7; the CLI reviewer failed first (`~/.codex` login revoked, exit 1), the user chose Orca | 0 | REVISE: F1 medium (T3 guard passes on `current_database()` in a comment), F2 low (focus assert counts). Both accepted; F2 fixed in this commit. Record `docs/reviews/2027-01-02-flaky-races-focus-code-branch-r1.md`. No lesson for F2 (count slip); F1 gets its lesson with the fix |
 | fix dispatch | T3 | claude:sonnet-5-6 (Orca ctx_c2527f62d066) | 7dc1d3d75 → d3c2a49ba | CODE r1 F1: strip `--` and `/* */` comments; count `current_database()` only in a `datname =` comparison; 3 unscoped and 1 scoped controls added | 0 | guard 2 pass; RED 7 on 79058e7a3, 0 on HEAD; api typecheck 0; check:conventions 0 errors. Orchestrator rerun 2/0. Lesson: L296 owner line (`docs/conventions/architecture-tests.md`) now covers SQL text in strings |
+| review CODE r2 | T1–T3 | codex:gpt-6-luna high (Orca ctx_8b890f5bc469) | 237da4e9d | delta f13c0a924..237da4e9d | 0 | APPROVED, 0 findings; the text-level guard limit judged acceptable. Record `docs/reviews/2027-01-02-flaky-races-focus-code-branch-r2.md` |
+| gate (f13c0a924) | – | claude:opus | f13c0a924 | check:bun; api gate; api test (parallel); web gate; test:ui; check-parity --strict | 0 | api 15607 pass 0 fail; web gate 8339 pass 6 skipped; test:ui 8152 pass; parity 0 (`/tmp/flaky-races-focus/final-gate.log`). The web side has no change after f13c0a924 |
+| self-review BE | T1, T3 | claude:opus (BE) | 237da4e9d | `backend-testing` checklist | 0 | T1 RED/GREEN with a foreign holder; each read keeps its assertion; T3 guard with positive and negative controls (L542); no production source |
+| self-review FE | T2 | claude:opus (FE) | 237da4e9d | `frontend-testing` checklist | 0 | each waitFor keeps its target (L583); line 475 stays bare; 3 runs under CPU load green; no production source |
 
 ## Record
 
@@ -68,8 +72,8 @@ Fix: T1 joins `pg_stat_activity` and filters `datname = current_database()` in t
 Test: M74-3 with a foreign holder — 7/1 before, 8/0 after; the guard flags 7 of 7 reads on 79058e7a3 and 0 on HEAD; `test:ui src/test/qc/incoming` 1367 pass, 3 times under CPU load.
 Verification: T1 six paths 555 pass, 0 fail; api typecheck 0; T3 2 pass; check:conventions 0 errors; web typecheck 0; `check:security` PASS (0 security scope). The full gate follows in `branch-finish` §2.
 Security: none — checked: test code and skill docs only; no production source, route, query of the app, or secret changes; the new test reads files under `src/test/` only.
-Review: PENDING
+Review: `docs/reviews/2027-01-02-flaky-races-focus-code-branch-r1.md` (REVISE: F1 medium, F2 low, both fixed), `docs/reviews/2027-01-02-flaky-races-focus-code-branch-r2.md` (APPROVED at 237da4e9d)
 Related risks: the T3 guard reads SQL as text; it does not prove that a `datname` predicate binds the `pg_locks` relation itself (worker note after F1). A bare focus assert stays right when the focus moves in a click handler or must stay; the web side has no machine check (L711 names why).
 QA report: n/a — test code only; no endpoint, screen, or form change.
 
-Lessons: L711 (new); L153 owner line updated with the T3 guard.
+Lessons: L711 (new); L153 owner line updated with the T3 guard; L296 owner line covers SQL text in strings (CODE r1 F1).
