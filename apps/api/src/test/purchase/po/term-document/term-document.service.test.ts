@@ -174,7 +174,7 @@ describe("removeTermDocument and download", () => {
         const term = po.terms[0]!.slug;
         await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti", idempotency_key: randomUUID() }, pdf(), system, ACTOR);
         const amount = (await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: po.id, slug: term } })).amount.toFixed(2);
-        const paid = await recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR);
+        const paid = await recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), term_slug: term, expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR);
         const payment = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });
         await cancelPurchaseOrderPayment(po.slug, payment.slug, { note: "Salah", expected_version: paid.data.version, idempotency_key: crypto.randomUUID() }, system, ACTOR);
         expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: po.id, deleted_at: null } })).toBe(1);

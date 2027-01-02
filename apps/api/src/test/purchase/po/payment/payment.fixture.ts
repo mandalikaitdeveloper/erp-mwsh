@@ -88,6 +88,8 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         await prisma.purchaseTrackingChange.deleteMany({ where });
         await prisma.purchaseTrackingProductionBatch.deleteMany({ where });
         await prisma.purchaseTrackingProduction.deleteMany({ where });
+        // A term that a payment created restricts that payment (po-payment-term BR6, L290).
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where, data: { created_by_payment_id: null } });
         await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
         await prisma.purchaseTrackingPoEta.deleteMany({ where });
@@ -193,7 +195,14 @@ export async function seedPaymentPo(
     return { slug: draft.slug, id: po.id, version: po.version, terms: terms.map((term) => ({ id: term.id, slug: term.slug, sort_order: term.sort_order, due_date: term.due_date })) };
 }
 
-export type TermRow = { amount: string; paid: string; status: "PAID" | "UNPAID"; idr: string; paid_idr: string };
+/** The slug of the earliest open term of a PO: the target that a new payment names (po-payment-term BR2). */
+export async function openTermSlug(poId: string): Promise<string> {
+    const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { slug: true, status: true } });
+    // A fully paid PO has no open term: name the last one, so the request still reaches the server guards.
+    return (terms.find((term) => term.status === "UNPAID") ?? terms.at(-1)!).slug;
+}
+
+export type TermRow ={ amount: string; paid: string; status: "PAID" | "UNPAID"; idr: string; paid_idr: string };
 
 /** The term table of a PO as plain strings, in `sort_order`. */
 export async function readTerms(poId: string): Promise<TermRow[]> {

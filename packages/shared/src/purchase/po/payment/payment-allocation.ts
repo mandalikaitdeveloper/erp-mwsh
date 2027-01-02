@@ -11,7 +11,12 @@ export type AllocationTermInput = {
   key: string;
   planned_amount: string;
   planned_amount_idr: string;
+  /** po-payment-term BR6: the key of the payment that created the term; null or absent for a planned term. */
+  created_by_payment_key?: string | null;
 };
+
+/** po-payment-term BR5: `KEEP` leaves an underpaid target open; `MOVE` moves its remainder. `null`: the rule before the release (BR10). */
+export type AllocationRemainderChoice = "KEEP" | "MOVE";
 
 export type AllocationPaymentInput = {
   id: string;
@@ -23,6 +28,8 @@ export type AllocationPaymentInput = {
   created_at?: string;
   /** `key` of the pinned term; required for `LEGACY`, null for `MANUAL`. */
   legacy_term_key: string | null;
+  /** po-payment-term BR5, BR10: the stored choice; null or absent keeps the rule from before the release. */
+  remainder_choice?: AllocationRemainderChoice | null;
 };
 
 export type AllocationInput = {
@@ -32,6 +39,11 @@ export type AllocationInput = {
   payments: readonly AllocationPaymentInput[];
   /** Locked exchange rate of the PO, at most 6 decimals. */
   exchange_rate: string;
+  /**
+   * po-payment-term BR6: the one payment that may report `new_term` (the new payment of a preview or of a record). A `MOVE`
+   * of any other payment on the last open term without its created term keeps the money on the term.
+   */
+  pending_payment_key?: string;
 };
 
 export type AllocatedTerm = {
@@ -51,6 +63,8 @@ export type AllocationResult = {
   terms: AllocatedTerm[];
   /** Money of the payments that no open term could take. The service refuses a payment above the remaining payable, so this is `0.00` there. */
   unallocated_amount: string;
+  /** po-payment-term BR6: the remainder that the pending payment sends to a term that does not exist yet; null otherwise. */
+  new_term: { payment_key: string; amount: string; amount_idr: string } | null;
 };
 
 function parseScaled(value: string, scale: number, label: string): bigint {
@@ -78,6 +92,7 @@ function toIdr(amountMinor: bigint, rate: bigint): bigint {
 
 type TermState = {
   key: string;
+  createdBy: string | null;
   amount: bigint;
   amountIdr: bigint;
   paid: bigint;
@@ -98,17 +113,22 @@ function compareManual(left: AllocationPaymentInput, right: AllocationPaymentInp
 export function allocatePurchaseOrderPayments(input: AllocationInput): AllocationResult {
   const rate = parseScaled(input.exchange_rate, RATE_SCALE, "exchange_rate");
   // A term with planned amount 0 starts closed: it has nothing to pay, so it takes no money and no moved remainder.
+  // A created term (po-payment-term BR6) starts closed at 0 too: only its creating payment opens it.
   const states: TermState[] = input.terms.map((term) => {
-    const amount = parseMoney(term.planned_amount, "planned_amount");
+    const createdBy = term.created_by_payment_key ?? null;
+    const planned = parseMoney(term.planned_amount, "planned_amount");
+    const amount = createdBy === null ? planned : 0n;
     return {
       key: term.key,
+      createdBy,
       amount,
-      amountIdr: parseMoney(term.planned_amount_idr, "planned_amount_idr"),
+      amountIdr: createdBy === null ? parseMoney(term.planned_amount_idr, "planned_amount_idr") : 0n,
       paid: 0n,
       closed: amount === 0n,
       closingPaymentId: null,
     };
   });
+  let newTerm: AllocationResult["new_term"] = null;
 
   // Step 2: a LEGACY payment keeps its pinned term paid in full, even behind an unpaid term (BR12).
   for (const payment of input.payments) {
@@ -127,6 +147,8 @@ export function allocatePurchaseOrderPayments(input: AllocationInput): Allocatio
   const manualPayments = input.payments.filter((payment) => payment.source === "MANUAL").sort(compareManual);
   for (const payment of manualPayments) {
     let money = parseMoney(payment.amount, "payment amount");
+    const choice = payment.remainder_choice ?? null;
+    let target = true;
     for (let index = 0; index < states.length && money > 0n; index += 1) {
       const term = states[index]!;
       if (term.closed) continue;
@@ -136,26 +158,45 @@ export function allocatePurchaseOrderPayments(input: AllocationInput): Allocatio
         term.closed = true;
         term.closingPaymentId = payment.id;
         money -= remainder;
+        target = false;
         continue;
       }
-      const nextIndex = states.findIndex((candidate, candidateIndex) => candidateIndex > index && !candidate.closed);
-      if (nextIndex < 0) {
+      // Underpay. KEEP, and money that passed the target (AC8), leave the term open; null keeps the old rule (BR10).
+      if (choice === "KEEP" || (choice === "MOVE" && !target)) {
         term.paid += money;
         money = 0n;
         break;
       }
-      // Underpay with a later open term: close at what the term holds, move the rest (BR6), keep the IDR total (BR8).
-      const next = states[nextIndex]!;
-      const closedAmount = term.paid + money;
-      const closedIdr = toIdr(closedAmount, rate);
-      next.amount += term.amount - closedAmount;
-      next.amountIdr += term.amountIdr - closedIdr;
-      term.amount = closedAmount;
-      term.amountIdr = closedIdr;
-      term.paid = closedAmount;
-      term.closed = true;
-      term.closingPaymentId = payment.id;
+      const nextIndex = states.findIndex((candidate, candidateIndex) => candidateIndex > index && !candidate.closed);
+      if (nextIndex >= 0) {
+        // Underpay with a later open term: close at what the term holds, move the rest (BR6), keep the IDR total (BR8).
+        moveRemainder(term, states[nextIndex]!, money, rate, payment.id);
+        money = 0n;
+        break;
+      }
+      if (choice === "MOVE") {
+        const createdTerm = states.find((candidate) => candidate.createdBy === payment.id);
+        if (createdTerm !== undefined) {
+          // po-payment-term BR6: the created term of this payment opens with the remainder.
+          createdTerm.closed = false;
+          moveRemainder(term, createdTerm, money, rate, payment.id);
+          money = 0n;
+          break;
+        }
+        if (payment.id === input.pending_payment_key) {
+          // BR6: the pending payment reports the new term; the caller creates it or shows it in the preview.
+          const closedAmount = term.paid + money;
+          const closedIdr = toIdr(closedAmount, rate);
+          newTerm = { payment_key: payment.id, amount: formatMoney(term.amount - closedAmount), amount_idr: formatMoney(term.amountIdr - closedIdr) };
+          closeAt(term, closedAmount, closedIdr, payment.id);
+          money = 0n;
+          break;
+        }
+      }
+      // No later open term: the term stays open (termin-tracking BR7); a MOVE without its created term needs Ubah PO first.
+      term.paid += money;
       money = 0n;
+      break;
     }
     unallocated += money;
   }
@@ -176,7 +217,25 @@ export function allocatePurchaseOrderPayments(input: AllocationInput): Allocatio
       };
     }),
     unallocated_amount: formatMoney(unallocated),
+    new_term: newTerm,
   };
+}
+
+function closeAt(term: TermState, closedAmount: bigint, closedIdr: bigint, paymentId: string): void {
+  term.amount = closedAmount;
+  term.amountIdr = closedIdr;
+  term.paid = closedAmount;
+  term.closed = true;
+  term.closingPaymentId = paymentId;
+}
+
+/** Closes `term` at its paid total plus `money` and adds the rest, in the PO currency and in IDR, to `receiver`. */
+function moveRemainder(term: TermState, receiver: TermState, money: bigint, rate: bigint, paymentId: string): void {
+  const closedAmount = term.paid + money;
+  const closedIdr = toIdr(closedAmount, rate);
+  receiver.amount += term.amount - closedAmount;
+  receiver.amountIdr += term.amountIdr - closedIdr;
+  closeAt(term, closedAmount, closedIdr, paymentId);
 }
 
 const min = (left: bigint, right: bigint): bigint => (left < right ? left : right);

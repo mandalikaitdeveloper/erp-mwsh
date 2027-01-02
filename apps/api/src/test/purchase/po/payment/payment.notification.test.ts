@@ -6,7 +6,7 @@ import { notifyAccounts } from "../../../../lib/notification.js";
 import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
-    cleanupPaymentFixtures, cleanupRecipientAccounts, seedPaymentPo, seedRecipientAccount, todayFixture,
+    cleanupPaymentFixtures, cleanupRecipientAccounts, openTermSlug, seedPaymentPo, seedRecipientAccount, todayFixture,
     type PaymentPoFixture,
 } from "./payment.fixture.js";
 
@@ -43,7 +43,7 @@ const payerOf = (seeded: Seeded, act?: Seeded): RequestUser => ({
 });
 const currentVersion = async (): Promise<number> => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
 const pay = async (actor: RequestUser, key: string = randomUUID(), amount = "500") =>
-    recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), expected_version: await currentVersion(), idempotency_key: key }, actor, actor.email);
+    recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), term_slug: await openTermSlug(po.id), expected_version: await currentVersion(), idempotency_key: key }, actor, actor.email);
 
 /** Recipients of the PO, as account emails, sorted. */
 const recipientEmails = async (): Promise<string[]> =>
@@ -85,7 +85,7 @@ describe("recordPurchaseOrderPayment — notification fan-out", () => {
         const first = await pay(payerOf(accounts.p1), key);
         const before = await prisma.notification.count({ where: { po_id: po.id } });
 
-        const replay = await recordPurchaseOrderPayment(po.slug, { amount: "500", paid_on: todayFixture(), expected_version: 1, idempotency_key: key }, payerOf(accounts.p1), accounts.p1.email);
+        const replay = await recordPurchaseOrderPayment(po.slug, { amount: "500", paid_on: todayFixture(), term_slug: po.terms[0]!.slug, expected_version: 1, idempotency_key: key }, payerOf(accounts.p1), accounts.p1.email);
 
         expect(first.replayed).toBe(false);
         expect(replay.replayed).toBe(true);

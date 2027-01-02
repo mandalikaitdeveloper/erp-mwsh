@@ -162,6 +162,8 @@ export async function cleanupPaymentFixtures(): Promise<void> {
     const suppliers = await prisma.supplier.findMany({ where: { slug: { startsWith: `${PAYMENT_PREFIX}-sup-` } }, select: { id: true } });
     const where = { po: { supplier_id: { in: suppliers.map((row) => row.id) } } };
     await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
+    // A term that a payment created restricts that payment (po-payment-term BR6, L290).
+    await prisma.purchaseOrderPaymentTerm.updateMany({ where, data: { created_by_payment_id: null } });
     await prisma.purchaseOrderPayment.deleteMany({ where });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: { in: suppliers.map((row) => row.id) } } } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier_id: { in: suppliers.map((row) => row.id) } } });

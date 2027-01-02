@@ -155,6 +155,8 @@ export type PurchaseOrderDetailPayload = {
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
         planned_amount: Prisma.Decimal; planned_amount_idr: Prisma.Decimal;
         paid_amount: Prisma.Decimal; paid_amount_idr: Prisma.Decimal;
+        /** po-payment-term BR6: the payment that created the term; null for a planned term. */
+        created_by_payment: { slug: string } | null;
         documents?: TermDocumentRow[];
     }>;
     /** Ledger rows in the order of the wire (paid_on DESC, created_at DESC), read with the PO in one query (D09). */
@@ -163,6 +165,7 @@ export type PurchaseOrderDetailPayload = {
         status: "ACTIVE" | "CANCELLED"; source: "MANUAL" | "LEGACY"; created_by: string; created_at: Date;
         cancel_note: string | null; cancelled_by: string | null; cancelled_at: Date | null;
         legacy_term: { sort_order: number } | null;
+        remainder_choice: "KEEP" | "MOVE" | null;
     }>;
     approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: true } }>[];
 };
@@ -372,6 +375,7 @@ export function mapPurchaseOrderDetail(
             paid_at: toDate(term.paid_at),
             planned_amount: toMoneyNumber(term.planned_amount), planned_amount_idr: toMoneyNumber(term.planned_amount_idr),
             paid_amount: toMoneyNumber(term.paid_amount), paid_amount_idr: toMoneyNumber(term.paid_amount_idr),
+            created_by_payment_slug: term.created_by_payment?.slug ?? null,
             ...(term.documents ? { documents: term.documents.map(toTermDocumentDTO) } : {}),
         })),
         payment_summary: paymentSummary(payload),
@@ -382,6 +386,7 @@ export function mapPurchaseOrderDetail(
             term_index: payment.source === "LEGACY" && payment.legacy_term !== null ? payment.legacy_term.sort_order + 1 : null,
             created_by: payment.created_by, created_at: payment.created_at,
             cancel_note: payment.cancel_note, cancelled_by: payment.cancelled_by, cancelled_at: toDate(payment.cancelled_at),
+            remainder_choice: payment.remainder_choice,
         })),
         approvals: payload.approvals.map((approval) => ({
             id: approval.id,

@@ -795,8 +795,9 @@ const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, n
             }
             // Re-base the plan (flow.md#amend-interaction-br13): the amended amounts become the planned amounts, then the
             // allocation replays the active payments over them and sets amounts, paid state, and the payment status.
+            // po-payment-term BR8: after a re-base, a created term is a planned term of the new plan.
             await tx.$executeRaw(Prisma.sql`
-                UPDATE purchase_order_payment_terms SET planned_amount = amount, planned_amount_idr = amount_idr WHERE po_id = ${po.id}
+                UPDATE purchase_order_payment_terms SET planned_amount = amount, planned_amount_idr = amount_idr, created_by_payment_id = NULL WHERE po_id = ${po.id}
             `);
             nextPaymentStatus = (await reallocatePurchaseOrderTerms(tx, { id: po.id, exchange_rate: rate })).paymentStatus;
         }

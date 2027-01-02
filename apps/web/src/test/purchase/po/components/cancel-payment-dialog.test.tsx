@@ -52,6 +52,19 @@ describe("CancelPaymentDialog", () => {
         expect(useFormCancel).toHaveBeenCalledWith("po-new", "pay-a", undefined);
     });
 
+    test("AC10: the payment that created a term names the term that the cancel removes", () => {
+        const withCreated = buildLedgerPurchaseOrder({
+            terms: [{ amount: 1000, paid_amount: 1000 }, { amount: 700, planned_amount: 1000, paid_amount: 700 }, { amount: 300, planned_amount: 0, created_by_payment_slug: "pay-b" }],
+            payments: [{ slug: "pay-a", amount: 1000, paid_on: "2027-03-01" }, { slug: "pay-b", amount: 700, paid_on: "2027-03-05" }],
+        });
+        const view = render(<Provider store={store}><CancelPaymentDialog open onOpenChange={vi.fn()} po={withCreated} payment={withCreated.payments![1]!} /></Provider>);
+        expect(screen.getByText(/Termin 3 \(tambahan\) ikut dihapus\./)).toBeDefined();
+        view.unmount();
+        render(<Provider store={store}><CancelPaymentDialog open onOpenChange={vi.fn()} po={withCreated} payment={withCreated.payments![0]!} /></Provider>);
+        expect(screen.getByText("Termin dihitung ulang dari pembayaran yang tersisa.")).toBeDefined();
+        expect(screen.queryByText(/ikut dihapus/)).toBeNull();
+    });
+
     test("AC9: a missing note shows the field error and sends nothing", async () => {
         renderDialog();
         confirmCancel();

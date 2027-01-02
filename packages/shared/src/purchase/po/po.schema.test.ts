@@ -1401,7 +1401,7 @@ describe("PO decimal messages (BR10, AC16)", () => {
 describe("payment ledger contract (termin tracking S1)", () => {
   const createBody = {
     amount: 600, paid_on: "2026-12-11", note: "DP", expected_version: 3,
-    idempotency_key: "11111111-1111-4111-8111-111111111111",
+    idempotency_key: "11111111-1111-4111-8111-111111111111", term_slug: "pot-1",
   };
 
   test("accepts a payment create body and a string amount with 2 decimals", () => {

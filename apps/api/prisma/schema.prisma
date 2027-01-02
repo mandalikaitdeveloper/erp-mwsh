@@ -182,6 +182,12 @@ enum PurchaseOrderPaymentTermStatus {
   PAID
 }
 
+/// po-payment-term BR5: what happens to the remainder of an underpaid target term.
+enum PurchaseOrderPaymentRemainderChoice {
+  KEEP
+  MOVE
+}
+
 enum PurchaseReceiptType {
   RECEIPT
   REVERSAL
@@ -2575,8 +2581,11 @@ model PurchaseOrderPaymentTerm {
   paid_amount_idr    Decimal                        @default(0) @db.Decimal(18, 2)
   created_at         DateTime                       @default(now())
   updated_at         DateTime                       @updatedAt
+  // po-payment-term BR6, BR8: the payment that created the term; null on a planned term.
+  created_by_payment_id String?                     @unique
   po                 PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Cascade)
   legacy_payments    PurchaseOrderPayment[]
+  created_by_payment PurchaseOrderPayment?          @relation("PaymentCreatedTerm", fields: [created_by_payment_id], references: [id], onDelete: Restrict)
 
   @@unique([po_id, sort_order])
   @@index([po_id, status])
@@ -2618,9 +2627,12 @@ model PurchaseOrderPayment {
   cancelled_at           DateTime?
   cancel_idempotency_key String?                          @db.Uuid
   cancel_request_hash    String?                          @db.VarChar(64)
+  // po-payment-term BR5, BR7: the stored remainder choice; null on LEGACY rows and on rows from before the release (BR10).
+  remainder_choice       PurchaseOrderPaymentRemainderChoice?
 
   po            PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
   legacy_term   PurchaseOrderPaymentTerm? @relation(fields: [legacy_term_id], references: [id], onDelete: Restrict)
+  created_term  PurchaseOrderPaymentTerm? @relation("PaymentCreatedTerm")
   notifications Notification[]
 
   @@unique([po_id, created_by, idempotency_key])

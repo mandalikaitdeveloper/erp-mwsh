@@ -4,8 +4,11 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { createStore, Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PURCHASE_ORDER_PAYMENT_TERM_LIMIT, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildLedgerPurchaseOrder } from "../fixtures";
+
+// Radix measures the radio group; jsdom has no ResizeObserver.
+globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
 const grants = new Set<string>();
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -106,20 +109,19 @@ describe("RecordPaymentDialog preview rows of AC1 to AC4 (T14)", () => {
         expect(screen.queryByText("Termin 3")).toBeNull();
     });
 
-    test("AC2: 1.500 closes term 1, closes term 2 at 500, and term 3 becomes 1.500", () => {
+    test("po-payment-term BR4: 1.500 closes term 1 and leaves the rest on term 2", () => {
         renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
         type("1.500");
         expect(rowText("Termin 1")).toContain("Rp1.000 → Lunas");
-        expect(rowText("Termin 2")).toContain("Rp500 → Lunas, termin menjadi Rp500");
-        expect(rowText("Termin 3")).toContain("bertambah Rp500 dari termin sebelumnya, menjadi Rp1.500");
+        expect(rowText("Termin 2")).toContain("Rp500 → Dibayar Sebagian, sisa Rp500");
+        expect(screen.queryByText("Termin 3")).toBeNull();
     });
 
-    test("AC3: 600 closes term 1 at 600 and term 2 becomes 1.400", () => {
+    test("po-payment-term BR5: 600 stays on term 1 by default", () => {
         renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
         type("600");
-        expect(rowText("Termin 1")).toContain("Rp600 → Lunas, termin menjadi Rp600");
-        expect(rowText("Termin 2")).toContain("bertambah Rp400 dari termin sebelumnya, menjadi Rp1.400");
-        expect(screen.queryByText("Termin 3")).toBeNull();
+        expect(rowText("Termin 1")).toContain("Rp600 → Dibayar Sebagian, sisa Rp400");
+        expect(screen.queryByText("Termin 2")).toBeNull();
     });
 
     test("AC4: 600 on the last open term leaves 400", () => {
@@ -129,6 +131,150 @@ describe("RecordPaymentDialog preview rows of AC1 to AC4 (T14)", () => {
         }) });
         type("600");
         expect(rows()).toEqual(["Termin 3Rp600 → Dibayar Sebagian, sisa Rp400"]);
+    });
+});
+
+describe("RecordPaymentDialog target term and remainder choice (po-payment-term BR1, BR5, BR6, BR9)", () => {
+    const pair = () => buildLedgerPurchaseOrder({ terms: [{ amount: 10_000_000 }, { amount: 10_000_000 }] });
+    const lastOpen = () => buildLedgerPurchaseOrder({
+        terms: [{ amount: 10_000_000, paid_amount: 10_000_000 }, { amount: 10_000_000 }],
+        payments: [{ amount: 10_000_000, paid_on: "2027-03-01" }],
+    });
+    const radio = (name: string) => screen.getByRole("radio", { name }) as HTMLButtonElement;
+    const rows = () => within(screen.getByRole("region", { name: "Pratinjau alokasi" })).getAllByRole("listitem").map((item) => item.textContent);
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+
+    test("AC1: names the target term and its remainder, with no term picker", () => {
+        renderDialog({ order: pair() });
+        expect(screen.getByText("Untuk: Termin 1 · sisa Rp10.000.000")).toBeDefined();
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(screen.queryByRole("radio")).toBeNull();
+    });
+
+    test("AC12: an underpayment asks for the choice, KEEP selected, and the preview keeps the remainder on Termin 1", () => {
+        renderDialog({ order: pair() });
+        type("4.000.000");
+        expect(screen.getByRole("radiogroup", { name: "Sisa termin" })).toBeDefined();
+        expect(radio("Tetap di termin ini").getAttribute("aria-checked")).toBe("true");
+        expect(radio("Pindah ke termin berikutnya").getAttribute("aria-checked")).toBe("false");
+        expect(screen.getByText("Termin 1 tetap terbuka, sisa Rp6.000.000")).toBeDefined();
+        expect(screen.getByText("Termin 1 ditutup Rp4.000.000, sisa Rp6.000.000 masuk Termin 2")).toBeDefined();
+        expect(rows()).toEqual(["Termin 1Rp4.000.000 → Dibayar Sebagian, sisa Rp6.000.000"]);
+    });
+
+    test.each(["10.000.000", "12.000.000"])("AC8: %s asks no remainder choice", (amount) => {
+        renderDialog({ order: pair() });
+        type(amount);
+        expect(screen.queryByRole("radio")).toBeNull();
+        expect(screen.getByRole("region", { name: "Pratinjau alokasi" })).toBeDefined();
+    });
+
+    test("AC13: Pindah raises Termin 2 in the preview and sends MOVE without a due date", async () => {
+        submit.mockResolvedValue({ sent: true, response: pair() });
+        renderDialog({ order: pair() });
+        type("4.000.000");
+        fireEvent.click(radio("Pindah ke termin berikutnya"));
+        expect(rows()).toEqual([
+            "Termin 1Rp4.000.000 → Lunas, termin menjadi Rp4.000.000",
+            "Termin 2bertambah Rp6.000.000 dari termin sebelumnya, menjadi Rp16.000.000",
+        ]);
+        expect(screen.queryByRole("button", { name: "Jatuh Tempo Termin Baru" })).toBeNull();
+        save();
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+        expect(submit.mock.calls[0]?.[0]).toEqual({ body: { amount: "4000000", paid_on: "2027-03-05", expected_version: 3, term_slug: "pot-1", remainder_choice: "MOVE" } });
+    });
+
+    test("AC7: Pindah on the last term needs a due date; without it nothing is sent", async () => {
+        submit.mockResolvedValue({ sent: true, response: lastOpen() });
+        renderDialog({ order: lastOpen() });
+        type("7.000.000");
+        expect(screen.queryByRole("button", { name: "Jatuh Tempo Termin Baru" })).toBeNull();
+        fireEvent.click(radio("Pindah ke termin berikutnya"));
+        expect(screen.getByText("Termin 2 ditutup Rp7.000.000, sisa Rp3.000.000 masuk termin baru (Termin 3)")).toBeDefined();
+        expect(rows().at(-1)).toBe("Termin 3 (baru)Rp3.000.000, jatuh tempo belum diisi");
+        save();
+        expect(await screen.findByText("Jatuh tempo termin baru wajib diisi")).toBeDefined();
+        expect(submit).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "Jatuh Tempo Termin Baru" }));
+        expect(((await screen.findByRole("button", { name: "Kamis, 4 Maret 2027" })) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Rabu, 31 Maret 2027" }));
+        await waitFor(() => expect(rows().at(-1)).toBe("Termin 3 (baru)Rp3.000.000, jatuh tempo 31/3/2027"));
+        save();
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+        expect(submit.mock.calls[0]?.[0]).toEqual({ body: { amount: "7000000", paid_on: "2027-03-05", expected_version: 3, term_slug: "pot-2", remainder_choice: "MOVE", new_term_due_date: "2027-03-31" } });
+    });
+
+    test("AC2: a 422 for a term that is not the target shows in the alert line", async () => {
+        const error = new ApiClientError(422, "Lunasi Termin 1 dulu", { code: "PAYMENT_TERM_NOT_PAYABLE" });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k1", error, attempt: {} } };
+        renderDialog({ order: pair() });
+        expect((await screen.findByRole("alert")).textContent).toBe("Lunasi Termin 1 dulu");
+    });
+
+    test("the choice and the due date are read-only while the outcome is uncertain", () => {
+        submit.mockResolvedValue({ sent: false, reason: "blocked" });
+        const view = render(<Provider store={store}><RecordPaymentDialog open onOpenChange={vi.fn()} po={lastOpen()} /></Provider>);
+        type("7.000.000");
+        fireEvent.click(radio("Pindah ke termin berikutnya"));
+        outcome = { ...baseOutcome(), status: "uncertain", canResend: true };
+        view.rerender(<Provider store={store}><RecordPaymentDialog open onOpenChange={vi.fn()} po={lastOpen()} /></Provider>);
+        expect(radio("Tetap di termin ini").disabled).toBe(true);
+        expect(radio("Pindah ke termin berikutnya").disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Jatuh Tempo Termin Baru" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+});
+
+describe("RecordPaymentDialog payment term limit (po-payment-term BR6, api.md row 10)", () => {
+    const LIMIT_HELP = "Maksimal 20 termin pembayaran; sisa tetap di termin ini";
+    // `count` terms of 1.000; every term is paid except the last one, so `MOVE` needs a new term.
+    const lastOpenOf = (count: number) => buildLedgerPurchaseOrder({
+        terms: Array.from({ length: count }, (_, index) => ({ amount: 1000, due_date: "2027-12-31T00:00:00.000Z", ...(index < count - 1 ? { paid_amount: 1000 } : {}) })),
+        payments: [{ amount: (count - 1) * 1000, paid_on: "2027-03-01" }],
+    });
+    const radio = (name: string) => screen.getByRole("radio", { name }) as HTMLButtonElement;
+    const dialog = (order: ResponsePurchaseOrderDTO) => <Provider store={store}><RecordPaymentDialog open onOpenChange={vi.fn()} po={order} /></Provider>;
+
+    test("at the limit, Pindah is disabled with its reason and Tetap stays selected", () => {
+        renderDialog({ order: lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT) });
+        type("600");
+        expect(radio("Pindah ke termin berikutnya").disabled).toBe(true);
+        expect(screen.getByText(LIMIT_HELP)).toBeDefined();
+        expect(radio("Tetap di termin ini").getAttribute("aria-checked")).toBe("true");
+        expect(radio("Tetap di termin ini").disabled).toBe(false);
+    });
+
+    test("one term below the limit keeps Pindah enabled", () => {
+        renderDialog({ order: lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT - 1) });
+        type("600");
+        expect(radio("Pindah ke termin berikutnya").disabled).toBe(false);
+        expect(screen.queryByText(LIMIT_HELP)).toBeNull();
+    });
+
+    test("a reloaded PO at the limit drops a chosen Pindah and sends KEEP", async () => {
+        submit.mockResolvedValue({ sent: false, reason: "blocked" });
+        const view = render(dialog(lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT - 1)));
+        type("600");
+        fireEvent.click(radio("Pindah ke termin berikutnya"));
+        view.rerender(dialog(lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT)));
+        await waitFor(() => expect(radio("Tetap di termin ini").getAttribute("aria-checked")).toBe("true"));
+        expect(screen.queryByRole("button", { name: "Jatuh Tempo Termin Baru" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+        expect(submit.mock.calls[0]?.[0]).toMatchObject({ body: { remainder_choice: "KEEP" } });
+    });
+
+    test("a 422 on remainder_choice shows its message under Sisa termin", async () => {
+        const message = "Maksimal 20 termin pembayaran; pilih Tetap di termin ini";
+        const order = lastOpenOf(PURCHASE_ORDER_PAYMENT_TERM_LIMIT - 1);
+        const view = render(dialog(order));
+        type("600");
+        fireEvent.click(radio("Pindah ke termin berikutnya"));
+        const error = new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["remainder_choice"], message }] });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k-limit", error, attempt: {} } };
+        view.rerender(dialog(order));
+        expect(await screen.findByText(message)).toBeDefined();
+        expect(screen.getByRole("radiogroup", { name: "Sisa termin" }).getAttribute("aria-describedby")).toBe(screen.getByText(message).id);
     });
 });
 
@@ -159,7 +305,7 @@ describe("RecordPaymentDialog save", () => {
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Transfer BCA" } });
         fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-        expect(submit.mock.calls).toEqual([[{ body: { amount: "2000", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3 } }]]);
+        expect(submit.mock.calls).toEqual([[{ body: { amount: "2000", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3, term_slug: "pot-2", remainder_choice: "KEEP" } }]]);
         expect(store.get(notificationAtom)).toMatchObject({ message: "Pembayaran dicatat" });
     });
 
