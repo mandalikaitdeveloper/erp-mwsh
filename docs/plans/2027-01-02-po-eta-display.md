@@ -115,3 +115,5 @@ Notes:
 | self-review FE | T6–T10 | claude:opus-5-5 (FE) | 49d6d5b5d | `frontend-security-review` checklist; test content read | 0 | each AC1, AC9, AC16, AC18–AC27 has a named case that asserts the rendered value; the helper only selects by `null` (FA10); no effect for the open state (FT05); tokens only; components ≤ 400 lines (po-lines-table 253); security evidence PASS; L230 Elements and States check in the worker report, one gap (dialog) decided above |
 | merge fe track | T10 | claude:opus-5-5 | ef53a00ef → e58c9075e | `git merge --no-ff feature/po-eta-display-fe` | 0 | no conflict |
 | records | T11 | claude:opus-5-5 (ARC) | e58c9075e | module README and `ui.md` revision items `implemented`; `ui.md` dialog row; PRD row `qa`, `Next: QA` | 0 | links to the plan resolve |
+| hand-off ARC | T12 | claude:opus-5-5 (ARC) | 56d135ac0 | records commit | – | next QA (mikaeladityan.99); ARC stops |
+| review CODE r1 | – | codex:gpt-6-luna high (Orca ctx_eabc4f8f12cb) | 56d135ac0 | aff8dd79f..56d135ac0 | 0 | APPROVED, 0 findings. Record `-code-branch-r1.md` |
