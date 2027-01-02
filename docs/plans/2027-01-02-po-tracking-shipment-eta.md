@@ -1,0 +1,132 @@
+# Plan: PO Tracking lists — ETA per shipment, PO ETA as days
+
+Branch: `feature/po-tracking-shipment-eta` · Tier: Standard · Module docs: [shipment-eta-list](../modules/purchase/shipment-eta-list/README.md)
+([ui](../modules/purchase/shipment-eta-list/ui.md), [api](../modules/purchase/shipment-eta-list/api.md))
+
+## Change brief
+
+- **What.** The PO Tracking list and `Riwayat` replace their single ETA column with `ETA 1`, `ETA 2`, `ETA 3`: the ETA and
+  arrival of each shipment in entry order, the PO ETA of the quantity not shipped in the first empty column, and
+  `+n lainnya` to the PO Delivery detail after 3 shipments (BR1–BR4). PO Delivery rows show `Kirim n dari N` (BR5).
+  `Ubah ETA` takes `Lead time (hari)` from the PO date; the server computes the date (BR7–BR9).
+- **Why.** Purchasing follows split shipments as the workbook does (`ETA SHIP 1/2/3`); the lists show one date today, and
+  `Riwayat` always shows `-`. The user wants every ETA input as days (user 2027-01-02).
+- **Codebase findings.** [README → Codebase findings](../modules/purchase/shipment-eta-list/README.md#codebase-findings).
+  Schema fits: no migration. Inspected `PurchaseTrackingShipment` (`created_at`, index `(po_id, created_at DESC, id DESC)`)
+  and `PurchaseTrackingPoEta`.
+- **Non-goals.** Shipment ETA input (already ship date + days), PO amend `Expected Shipping Date`, cards, indicators, sort,
+  ETA history content, export, workbook link.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan.99 | T1–T3 | Ready stop, `ui.md` requirements, SA hand-off note | ARC (mikaeladityan.99) |
+| ARC | mikaeladityan.99 | T4–T7, T19–T21 | Start bundle approved, contract lock SHA; records: old request schema removed, docs `implemented`, PRD `qa`, Postman | BE, FE (mikaeladityan.99); after T21: QA |
+| BE | mikaeladityan.99 | T8–T12 | `be` tasks in the ledger, affected API tests and API typecheck green, security evidence, track merged | ARC (records) |
+| FE | mikaeladityan.99 | T13–T18 | `fe` tasks in the ledger, feature test folder and web typecheck green, security evidence, track merged | ARC (records) |
+| QA | mikaeladityan.99 | T22–T25 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gates (`backend-verify`, `frontend-verify`) run once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/shipment-eta-list/README.md`, `docs/modules/purchase/shipment-eta-list/ui.md`, `docs/prd/README.md` | `feature-discovery`, `feature-design`, `module-documentation` | – | Ready stop recorded (7197e3f86); design commit 9284d3303 | – |
+| T2 | docs | SA | self-review | – | `feature-design` | – | Ledger row `self-review SA`, copied from the SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA hand-off note in the README, next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist and `references/plan-checks.md` | T3 |
+| T5 | docs | ARC | docs | `docs/plans/2027-01-02-po-tracking-shipment-eta.md`, `docs/prd/README.md`, `docs/modules/purchase/shipment-eta-list/` | `feature-plan` | – | Approval commit `docs(plan): PO tracking shipment ETA approved`: PRD row `planned`, `Next: ARC`, plan links in the module docs | T4 |
+| T6 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `packages/shared/src/purchase/tracking/tracking.schema.test.ts` | `backend-endpoint`, `backend-testing` | H06, G01, G03, G12 | see N1. `bun test packages/shared/src/purchase/tracking` (new cases fail first); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (0 errors: the lock is additive) | T5 |
+| T7 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in the ledger = Fork SHA; PRD row `contract-locked`, `Next: BE, FE`; next BE and FE (mikaeladityan.99). ARC stops until T18 | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking-shipment-order.shared.ts` (new), `apps/api/src/modules/application/purchase/tracking/tracking-monitor.shared.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/tracking.shipment-etas.test.ts` (new), `apps/api/src/test/purchase/tracking/tracking-monitor.shared.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D04, D09, S01, S05, H06, T01, T05 | see N2. `bun run --cwd apps/api test src/test/purchase/tracking/tracking.shipment-etas.test.ts src/test/purchase/tracking/tracking-monitor.shared.test.ts src/test/purchase/tracking/tracking.open-list.test.ts` (AC1–AC5, AC7, AC11, AC12 fail first); `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/tracking.deliveries.test.ts` | `backend-endpoint`, `backend-testing` | D09, S05, H06, T01 | see N2. `bun run --cwd apps/api test src/test/purchase/tracking/tracking.deliveries.test.ts` (AC10 on both tabs and with a search fails first); `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.route.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/modules/application/purchase/tracking/tracking-monitor.shared.ts`, `apps/api/src/modules/application/purchase/tracking/tracking-eta-history.shared.ts`, `apps/api/src/test/purchase/tracking/` (every test that sends `PUT /:poSlug/eta`) | `backend-endpoint`, `backend-testing` | E02, E03, H06, S11, D12, D14, T01, T04 | see N3. `bun run --cwd apps/api test src/test/purchase/tracking` (AC13–AC18 fail first); `bun run --cwd apps/api typecheck` | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API typecheck green; evidence `docs/reviews/2027-01-02-po-tracking-shipment-eta-be-security.md`; ledger row `self-review BE` | T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | Merge `feature/po-tracking-shipment-eta-be` into the branch; next ARC (records). BE stops | T11 |
+| T13 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/tracking-shipment-eta.ts` (new), `apps/web/src/test/purchase/tracking/tracking-shipment-eta.test.ts` (new) | `frontend-api-client`, `frontend-testing` | FA01, FA10, FT02 | see N4. `bun run --cwd apps/web test:logic src/test/purchase/tracking` (slot cases for AC1, AC3–AC6, AC8, AC9 fail first); `bun run --cwd apps/web typecheck` | T7 |
+| T14 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-shipment-eta-cell.tsx` (new), `apps/web/src/features/purchase/tracking/components/tracking-open-list.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-history-list.tsx`, `apps/web/src/test/purchase/tracking/tracking-open-list.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-history-list.test.tsx`, `apps/web/src/test/purchase/tracking/fixtures.ts` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU01, FU05, FU08, FT05, DS-G02, DS-G03, DS-N01 | see N4. `bun run --cwd apps/web test:ui src/test/purchase/tracking` (headers `ETA 1`–`ETA 3`, AC1, AC3, AC4, AC6–AC9 fail first); `bun run --cwd apps/web typecheck`; visual: both tabs on desktop and at 390 px | T13 |
+| T15 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-delivery-list.tsx`, `apps/web/src/test/purchase/tracking/tracking-delivery-list.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, FU08 | AC10 case fails first; `bun run --cwd apps/web test:ui src/test/purchase/tracking`; `bun run --cwd apps/web typecheck`; visual: PO Delivery desktop and 390 px | T13 |
+| T16 | fe | FE | form | `apps/web/src/features/purchase/tracking/tracking-eta-form.schema.ts`, `apps/web/src/features/purchase/tracking/components/tracking-eta-sheet.tsx`, `apps/web/src/features/purchase/tracking/tracking.service.ts`, `apps/web/src/features/purchase/tracking/use.tracking.ts`, `apps/web/src/test/purchase/tracking/tracking-eta-form.test.ts`, `apps/web/src/test/purchase/tracking/tracking-eta-sheet.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx`, `apps/web/src/test/purchase/tracking/use.tracking.test.tsx`, `apps/web/src/test/purchase/tracking/tracking.service.test.ts` | `frontend-forms`, `frontend-api-client`, `frontend-testing` | FF01, FF02, FF03, FF05, FA01, FA10, FU08 | see N5. `bun run --cwd apps/web test:logic src/test/purchase/tracking`; `bun run --cwd apps/web test:ui src/test/purchase/tracking` (AC13–AC17 UI cases fail first); `bun run --cwd apps/web typecheck`; visual: `Ubah ETA` panel | T13 |
+| T17 | fe | FE | self-review | – | `frontend-security-review` | – | Feature test folder and web typecheck green; evidence `docs/reviews/2027-01-02-po-tracking-shipment-eta-fe-security.md`; ledger row `self-review FE`; each `ui.md` `Elements` row and permission line checked against the components (L230) | T14, T15, T16 |
+| T18 | fe | FE | hand-off | – | none (hand-off) | – | Merge `feature/po-tracking-shipment-eta-fe` into the branch; next ARC. FE stops | T17 |
+| T19 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `packages/shared/src/purchase/tracking/tracking.schema.test.ts` | `backend-endpoint` | G01, H06 | see N1 (removal). `rg -n "RequestPurchaseTrackingPoEtaSchema\b" apps packages` prints nothing, and `rg -n "RequestPurchaseTrackingPoEtaDaysSchema" apps packages` finds the route (positive control); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T12, T18 |
+| T20 | docs | ARC | docs | `docs/modules/purchase/shipment-eta-list/`, `docs/modules/purchase/tracking-simplify/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Items `implemented` with the plan link; tracking-simplify change notes `implemented`; PRD row `qa`, `Next: QA`; Postman `PUT /:poSlug/eta` body uses `lead_time_days`; `bun run --cwd apps/api postman:validate` | T19 |
+| T21 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (mikaeladityan.99). ARC stops | T20 |
+| T22 | qa | QA | black box | `docs/qa/2027-01-02-po-tracking-shipment-eta.md` → Black box | `frontend-testing` | – | One BB case per AC1–AC18 on a clone of the development database with sample POs (1, 2, 3, and 8 shipments; not shipped; history; no PO ETA), desktop and 390 px; before and after screenshots outside the repo for the PR | T21 |
+| T23 | qa | QA | white box | `docs/qa/2027-01-02-po-tracking-shipment-eta.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR9 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T21 |
+| T24 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T22, T23 |
+| T25 | qa | QA | hand-off | `docs/qa/2027-01-02-po-tracking-shipment-eta.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, PR to staging, CI, merge per `POLICY.md` → Manual merge rule | T24 |
+
+Notes:
+- N1 (T6, T19): the lock is additive for `apps/api` (L212, L446). T6 adds, all optional: on
+  `ResponsePurchaseTrackingRowSchema` `shipment_etas` (max 3 of `{ no, eta_date, arrived_on }`), `shipment_count`,
+  `unshipped_eta` (`{ eta_date } | null`); on `ResponsePurchaseTrackingDeliverySchema` `shipment_no`, `shipment_count`; on
+  `ResponsePurchaseTrackingEtaSchema` `po_eta_lead_days` (int ≥ 0, nullable). It adds the transitional request
+  `RequestPurchaseTrackingPoEtaDaysSchema` (strict: `idempotency_key`, `expected_version`, `lead_time_days` int 0–365 with the
+  api.md messages, optional `reason`) and its DTO, and keeps `RequestPurchaseTrackingPoEtaSchema` (date) unchanged. T10 and
+  T16 switch to the days schema. T19 removes the date schema, its DTO, and its tests.
+- N2 (T8, T9): `tracking.service.ts:386-395` builds the list rows; `:614-625` builds the detail row with the same
+  `toMonitorRow` (the detail ignores the new fields; T8 fills them there too for one shape). New
+  `loadShipmentOrder(db, poIds, firstN?)` runs one tagged-template statement with `ROW_NUMBER() OVER (PARTITION BY po_id
+  ORDER BY created_at, id)` and `COUNT(*) OVER (PARTITION BY po_id)` over `po_id = ANY(poIds)` (api.md → Reads). The monitor
+  statement (`tracking-monitor.shared.ts:161-197`) adds `has_unshipped = is_open AND unshipped_qty > 0` and `po_eta_date` to
+  the page row; `toMonitorRow` (`:464`) maps `unshipped_eta`. T9: `listDeliveries` (`tracking.service.ts:527-594`) calls the
+  helper for the distinct PO ids of the page, without `firstN`, and maps `shipment_no` and `shipment_count` by shipment id.
+  Both reads stay in the existing `readSnapshot`.
+- N3 (T10): the route (`tracking.route.ts:128`) validates with `RequestPurchaseTrackingPoEtaDaysSchema`.
+  `runRevisePoEta` (`tracking.service.ts:1903-1923`) computes `next = po.po_date + lead_time_days` days, hashes
+  `lead_time_days` instead of `eta_date`, keeps the same-ETA and reason checks with the path `lead_time_days`, and drops the
+  "before the PO date" check. Both ETA block builders add `po_eta_lead_days`: `buildEtaBlock`
+  (`tracking-monitor.shared.ts:431`, caller `tracking.service.ts:631`) and `buildPoEtaBlock`
+  (`tracking-eta-history.shared.ts:131`, the revise result). Each needs the PO date; pass it in from the caller. Grep the
+  tests that send the route (`rg -n -e "/eta" apps/api/src/test/purchase/tracking`) and move each body to `lead_time_days`.
+- N4 (T13, T14): one pure helper `shipmentEtaSlots(row)` returns three slots (`SHIPMENT` with ETA and arrival, `UNSHIPPED`
+  with the PO ETA, or `EMPTY`) plus the `ETA 3` extras (`Belum dikirim <date>`, `+n lainnya`), by the cell rules of
+  `ui.md`. It only places backend values; no date math (FA10). `tracking-shipment-eta-cell.tsx` renders one slot; the open
+  and history lists replace `latest_eta` and `eta` with `eta_1`–`eta_3`; each card shows the same values. A row without
+  the new fields (old response) shows `-`.
+- N5 (T16): the form field is `lead_time_days` (FF03: the wire name), a number input that converts to an integer before
+  the request. Defaults from `eta.po_eta_lead_days`. The preview date `ETA PO baru` is the PO date plus the days, shown
+  only; the server value replaces it after the save. Update `ETA_UNCHANGED_MESSAGE` to check days against
+  `po_eta_lead_days`. Keep the idempotency key lifecycle of the sheet (`useCommandAttemptSlot`).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (this session as orchestrator, executor claude:sonnet-5-6) | `../ERP-FLAMBOYAN-po-shipment-eta`, `feature/po-tracking-shipment-eta` | `packages/shared/src/purchase/tracking/` | `apps/` |
+| be | claude:sonnet-5-6 (BE holder mikaeladityan.99) | `../ERP-FLAMBOYAN-po-shipment-eta-be`, `feature/po-tracking-shipment-eta-be` | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/test/purchase/tracking/`, `docs/reviews/2027-01-02-po-tracking-shipment-eta-be-security.md` | `packages/`, `apps/web/`, `docs/modules/`, the plan |
+| fe | claude:sonnet-5-6 (FE holder mikaeladityan.99) | `../ERP-FLAMBOYAN-po-shipment-eta-fe`, `feature/po-tracking-shipment-eta-fe` | `apps/web/src/features/purchase/tracking/`, `apps/web/src/test/purchase/tracking/`, `docs/reviews/2027-01-02-po-tracking-shipment-eta-fe-security.md` | `packages/`, `apps/api/`, `docs/modules/`, the plan |
+| docs | plan owner (ARC, this session) | `feature/po-tracking-shipment-eta` | `docs/modules/purchase/shipment-eta-list/`, `docs/modules/purchase/tracking-simplify/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, the plan | `apps/*/src/` |
+| qa | QA holder (this session) | `feature/po-tracking-shipment-eta`, after the records commit | `docs/qa/2027-01-02-po-tracking-shipment-eta.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: PENDING (start bundle)
+- Transport: orca
+- Orchestrator: claude:opus-5-5 (this session)
+- Doc author: claude:opus-5-5 (this session)
+- Doc reviewer: codex:gpt-6-luna high (Orca), one combined DESIGN+PLAN review
+- Main executor: claude:sonnet-5-6 (Orca) for the contract tasks T6 and T19
+- Parallel executors: `be = claude:sonnet-5-6 (Orca); fe = claude:sonnet-5-6 (Orca)`
+- Per-position fields: `SA executor = claude:opus-5-5; Contract executor = claude:sonnet-5-6 (Orca); be run shape = one Orca worker per launch, worktree per track; fe run shape = one Orca worker, worktree per track; Code reviewer (branch) = codex:gpt-6-luna high (Orca); QA final reviewer = codex:gpt-6-luna high (Orca)`
+- Code reviewer: codex:gpt-6-luna high (Orca)
+- Review cap: 5
+- Finish: push + PR to staging + CI + merge per `POLICY.md` → Manual merge rule (roster "Sama seperti job PO", user 2027-01-02)
+- GitHub tracking: no
+- Team mode: team
+- Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
+- QA report: `docs/qa/2027-01-02-po-tracking-shipment-eta.md` (README QA scope: black box AC1–AC18; white box BR1–BR9)
+- Contract SHA: PENDING (T6)
+- Fork SHA: PENDING (= Contract SHA)
+- Base commit: 4852d367f (origin/staging)
+- Environment per track: PENDING (O3: one `_test` database and one `REDIS_DB` index for `be`; `fe` web suites only)
+
+## Ledger
+
+| Step | Who | Commit / result | Notes |
+|---|---|---|---|

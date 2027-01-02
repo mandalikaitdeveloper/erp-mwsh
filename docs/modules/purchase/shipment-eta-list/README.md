@@ -168,6 +168,12 @@ PENDING (feature-design).
 
 Ready: 2027-01-02, user (mikaeladityan.99). Next: SA writes the `ui.md` requirements (feature-design part A).
 
+SA hand-off (2027-01-02): part A self-review PASS. Every user answer is in the README and `ui.md` (Clarifications
+Q1–Q4, the design questions, and the days input); each AC is a black box case; `ui.md` has the decisions table before the
+`Elements` tables, and no empty permission cell. One ASSUMPTION (A1, bound 0–365). Open for ARC: the contract lock must stay
+additive for `apps/api` (L212), so the days request needs a transitional schema and a removal task. SA executor:
+claude:opus-5-5 (this session). Next: ARC (mikaeladityan.99).
+
 ## Open questions
 
 None.
