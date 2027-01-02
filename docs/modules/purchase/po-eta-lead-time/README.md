@@ -237,3 +237,5 @@ Ready: 2027-01-01, user — the Definition of Ready holds (`feature-discovery` s
 SA hand-off (2027-01-01): part A self-review PASS (every answer in the docs, ASSUMPTION A1 and A3 recorded, A2 void with its reason, AC1–AC19 testable, `ui.md` has the Screen design decisions table and an `Elements` row per shown field). SA executor: this session (Opus). Open questions for ARC: none. Same holder continues as ARC.
 
 Revision Ready: 2027-01-02, user — the Definition of Ready holds for BR1, BR7, BR9, BR11–BR13 and AC9, AC16, AC18–AC27. Next: SA (`ui.md` requirements).
+
+SA hand-off (revision 2027-01-02): part A self-review PASS (every 2027-01-02 answer in the README and `ui.md`; 0 ASSUMPTION; AC20–AC27 testable; `ui.md` Screen design decisions before the `Elements` tables; every new `Elements` row names its data). SA executor: this session (Opus). Open questions for ARC: none. No `api.md`, `data.md`, or `flow.md` change: the revision reads existing fields only.
