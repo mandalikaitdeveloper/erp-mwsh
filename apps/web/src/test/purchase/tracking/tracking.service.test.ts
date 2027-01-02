@@ -168,7 +168,7 @@ describe("tracking.service PU4 (open tab, ETA)", () => {
 
     test("revisePoEta PUTs the body with idempotency_key and expected_version and keeps the outcome flag (AB2)", async () => {
         apiFetchMock.mockResolvedValueOnce({ eta: etaBlock({ version: 3 }) });
-        const body = { idempotency_key: KEY, expected_version: 2, eta_date: "2027-01-18", reason: "Keterlambatan pengiriman" };
+        const body = { idempotency_key: KEY, expected_version: 2, lead_time_days: 95, reason: "Keterlambatan pengiriman" };
         const guard = () => true;
         const result = await trackingService.revisePoEta("po-a", body, guard);
         expect(calls()).toEqual([["/purchase/tracking/po-a/eta", { method: "PUT", json: body, throwOnUnknownOutcome: true, isCurrent: guard }]]);
@@ -177,7 +177,7 @@ describe("tracking.service PU4 (open tab, ETA)", () => {
     });
 
     test("a replay of the same key sends the same body again and returns replayed", async () => {
-        const body = { idempotency_key: KEY, expected_version: 0, eta_date: "2027-01-18" };
+        const body = { idempotency_key: KEY, expected_version: 0, lead_time_days: 60 };
         apiFetchMock.mockResolvedValueOnce({ eta: etaBlock({ version: 1 }) });
         apiFetchMock.mockResolvedValueOnce({ eta: etaBlock({ version: 1 }), replayed: true });
         await trackingService.revisePoEta("po-a", body);
@@ -191,7 +191,7 @@ describe("tracking.service PU4 (open tab, ETA)", () => {
 
     test("revisePoEta maps an invalid response to the generic API error", async () => {
         apiFetchMock.mockResolvedValueOnce({ eta: { version: -1 } });
-        await expect(trackingService.revisePoEta("po-a", { idempotency_key: KEY, expected_version: 0, eta_date: "2027-01-18" })).rejects.toMatchObject({ status: 500 });
+        await expect(trackingService.revisePoEta("po-a", { idempotency_key: KEY, expected_version: 0, lead_time_days: 60 })).rejects.toMatchObject({ status: 500 });
     });
 });
 

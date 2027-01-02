@@ -19,7 +19,6 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     revisePoEta: (...args: unknown[]) => revisePoEtaMock(...args),
     etaHistory: (...args: unknown[]) => etaHistoryMock(...args),
 }));
-vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 const NEVER = new Promise<never>(() => undefined);
 
 import { TrackingEtaSheet, type TrackingEtaSheetProps } from "@/features/purchase/tracking/components/tracking-eta-sheet";
@@ -33,11 +32,14 @@ const eta = (overrides: Record<string, unknown> = {}) =>
         initial_delay_days: 5,
         version: 2,
         can_revise: true,
+        po_eta_lead_days: 14,
         ...overrides,
     });
+const NO_ETA = { po_eta_date: null, latest_eta_date: null, initial_eta_date: null, initial_delay_days: null, po_eta_lead_days: null, version: 0 };
+const PO_DATE = new Date("2027-01-01T00:00:00.000Z");
 const onOpenChange = vi.fn();
 const sheetProps = (overrides: Partial<TrackingEtaSheetProps> = {}): TrackingEtaSheetProps => ({
-    open: true, onOpenChange, poSlug: "po-a", poNumber: "PO-A", eta: eta(), ...overrides,
+    open: true, onOpenChange, poSlug: "po-a", poNumber: "PO-A", poDate: PO_DATE, eta: eta(), ...overrides,
 });
 let lastStore: ReturnType<typeof signInWith>;
 const renderWith = (ui: ReactElement, permissions = WRITER_PERMISSIONS) => {
@@ -50,14 +52,14 @@ const renderSheet = (overrides: Partial<TrackingEtaSheetProps> = {}, permissions
 const sentBody = (index: number) => (revisePoEtaMock.mock.calls[index] as [string, Record<string, unknown>])[1];
 const KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
 const LOST = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
-const dateField = () => screen.getByLabelText("ETA PO baru") as HTMLInputElement;
-const reasonField = () => screen.getByLabelText(/^Alasan/) as HTMLTextAreaElement;
+const daysField = () => screen.getByLabelText(/^Lead time \(hari\)/) as HTMLInputElement;
+const reasonField = () => screen.getByLabelText(/^Alasan perubahan/) as HTMLTextAreaElement;
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-const fill = (date: string, reason?: string) => {
-    fireEvent.change(dateField(), { target: { value: date } });
+const fill = (days: string, reason?: string) => {
+    fireEvent.change(daysField(), { target: { value: days } });
     if (reason !== undefined) fireEvent.change(reasonField(), { target: { value: reason } });
 };
-const SAVED = { eta: { initial_eta_date: "2027-01-10T00:00:00.000Z", po_eta_date: "2027-01-18T00:00:00.000Z", latest_eta_date: "2027-01-18T00:00:00.000Z", initial_delay_days: 8, version: 3, can_revise: true } };
+const SAVED = { eta: { initial_eta_date: "2027-01-10T00:00:00.000Z", po_eta_date: "2027-01-18T00:00:00.000Z", latest_eta_date: "2027-01-18T00:00:00.000Z", initial_delay_days: 8, version: 3, can_revise: true, po_eta_lead_days: 17 } };
 
 beforeEach(() => {
     revisePoEtaMock.mockReset();
@@ -66,60 +68,80 @@ beforeEach(() => {
 });
 
 describe("Ubah ETA panel", () => {
-    test("shows the PO, the current ETA, and an empty form (DS-F04)", () => {
+    test("AC17: shows the PO, the current ETA in days, and the field with po_eta_lead_days (DS-F04)", () => {
         renderSheet();
         expect(screen.getByRole("dialog", { name: /Ubah ETA · PO-A/ })).toBeTruthy();
-        expect(screen.getByText(/ETA saat ini: 15\/01\/2027/)).toBeTruthy();
-        expect(dateField().value).toBe("");
+        expect(screen.getByText("ETA saat ini: 15/01/2027 (14 hari dari tanggal PO 01/01/2027)")).toBeTruthy();
+        expect(daysField().value).toBe("14");
+        expect(daysField().type).toBe("number");
+        expect(screen.getByText("ETA PO baru: 15/01/2027")).toBeTruthy();
         expect(reasonField().value).toBe("");
     });
 
-    test("shows Belum ada when the PO has no ETA yet", () => {
-        renderSheet({ eta: eta({ po_eta_date: null, latest_eta_date: null, initial_eta_date: null, initial_delay_days: null, version: 0 }) });
+    test("shows Belum ada, an empty field, and no preview when the PO has no ETA yet", () => {
+        renderSheet({ eta: eta(NO_ETA) });
         expect(screen.getByText(/ETA saat ini: Belum ada/)).toBeTruthy();
+        expect(daysField().value).toBe("");
+        expect(screen.queryByText(/ETA PO baru:/)).toBeNull();
     });
 
-    test("AC13: a changed ETA without a reason shows the error at the reason field and sends nothing", async () => {
+    test("BR7: the preview follows the entered days", () => {
         renderSheet();
-        fill("2027-01-20");
+        fill("95");
+        expect(screen.getByText("ETA PO baru: 06/04/2027")).toBeTruthy();
+        fill("12.5");
+        expect(screen.queryByText(/ETA PO baru:/)).toBeNull();
+    });
+
+    test("a changed ETA without a reason shows the error at the reason field and sends nothing", async () => {
+        renderSheet();
+        fill("20");
         save();
         expect(await screen.findByText("Isi alasan perubahan ETA.")).toBeTruthy();
         expect(revisePoEtaMock).not.toHaveBeenCalled();
     });
 
-    test("Q5: an empty ETA shows the required message, not the format hint", async () => {
+    test("an empty field shows the required message", async () => {
         renderSheet();
+        fill("", "Kendala");
         save();
-        expect(await screen.findByText("ETA baru wajib diisi")).toBeTruthy();
-        expect(screen.queryByText("Format tanggal YYYY-MM-DD")).toBeNull();
+        expect(await screen.findByText("Isi lead time dalam hari.")).toBeTruthy();
         expect(revisePoEtaMock).not.toHaveBeenCalled();
     });
 
-    test("an ETA equal to the current one shows the error at the date field", async () => {
+    test.each(["-1", "366", "12.5"])("AC15: %s shows the range message and sends nothing", async (value) => {
         renderSheet();
-        fill("2027-01-15", "Kendala produksi");
+        fill(value, "Kendala");
         save();
-        expect(await screen.findByText("ETA baru sama dengan ETA saat ini.")).toBeTruthy();
+        expect(await screen.findByText("Lead time harus bilangan bulat 0–365 hari.")).toBeTruthy();
         expect(revisePoEtaMock).not.toHaveBeenCalled();
     });
 
-    test("a first ETA needs no reason and sends version 0 (BR8)", async () => {
+    test("the current days again show the unchanged message at the field", async () => {
+        renderSheet();
+        fill("14", "Kendala produksi");
+        save();
+        expect(await screen.findByText("ETA sama dengan ETA PO saat ini")).toBeTruthy();
+        expect(revisePoEtaMock).not.toHaveBeenCalled();
+    });
+
+    test("AC14: a first ETA needs no reason and sends version 0", async () => {
         revisePoEtaMock.mockResolvedValue(SAVED);
-        renderSheet({ eta: eta({ po_eta_date: null, latest_eta_date: null, initial_eta_date: null, initial_delay_days: null, version: 0 }) });
-        fill("2027-01-18");
+        renderSheet({ eta: eta(NO_ETA) });
+        fill("60");
         save();
         await waitFor(() => expect(revisePoEtaMock).toHaveBeenCalledTimes(1));
-        expect(sentBody(0)).toEqual({ eta_date: "2027-01-18", expected_version: 0, idempotency_key: KEY });
+        expect(sentBody(0)).toEqual({ lead_time_days: 60, expected_version: 0, idempotency_key: KEY });
     });
 
-    test("AC11: sends the date, the trimmed reason, the version and the key, then toasts and closes", async () => {
+    test("AC13: sends integer days, the trimmed reason, the version and the key, then toasts and closes", async () => {
         revisePoEtaMock.mockResolvedValue(SAVED);
         renderSheet();
-        fill("2027-01-18", "  Keterlambatan pengiriman ");
+        fill("17", "  Keterlambatan pengiriman ");
         save();
         await waitFor(() => expect(revisePoEtaMock).toHaveBeenCalledTimes(1));
         expect(revisePoEtaMock.mock.calls[0]?.[0]).toBe("po-a");
-        expect(sentBody(0)).toEqual({ eta_date: "2027-01-18", reason: "Keterlambatan pengiriman", expected_version: 2, idempotency_key: KEY });
+        expect(sentBody(0)).toEqual({ lead_time_days: 17, reason: "Keterlambatan pengiriman", expected_version: 2, idempotency_key: KEY });
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
         expect(lastStore.get(notificationAtom)?.message).toBe("ETA PO diubah.");
     });
@@ -127,25 +149,26 @@ describe("Ubah ETA panel", () => {
     test("AC13: a 422 at the reason field reaches that field", async () => {
         revisePoEtaMock.mockRejectedValue(new ApiClientError(422, "Validasi gagal", { success: false, details: [{ path: ["reason"], message: "Alasan wajib diisi dari server" }] }));
         renderSheet();
-        fill("2027-01-18", "Kendala");
+        fill("17", "Kendala");
         save();
         expect(await screen.findByText("Alasan wajib diisi dari server")).toBeTruthy();
         expect(onOpenChange).not.toHaveBeenCalled();
     });
 
-    test("a 422 at the date field reaches that field and keeps the draft", async () => {
-        revisePoEtaMock.mockRejectedValue(new ApiClientError(422, "Validasi gagal", { success: false, details: [{ path: ["eta_date"], message: "ETA sebelum tanggal PO" }] }));
+    test("AC16: a 422 at lead_time_days reaches that field and keeps the draft", async () => {
+        revisePoEtaMock.mockRejectedValue(new ApiClientError(422, "Validasi gagal", { success: false, details: [{ path: ["lead_time_days"], message: "ETA sama dengan ETA PO saat ini" }] }));
         renderSheet();
-        fill("2027-01-18", "Kendala");
+        fill("17", "Kendala");
         save();
-        expect(await screen.findByText("ETA sebelum tanggal PO")).toBeTruthy();
+        expect(await screen.findByText("ETA sama dengan ETA PO saat ini")).toBeTruthy();
+        expect(daysField().value).toBe("17");
         expect(reasonField().value).toBe("Kendala");
     });
 
     test("a 409 ETA_NOT_REVISABLE shows the server message in an Alert and keeps the fields (BR22)", async () => {
         revisePoEtaMock.mockRejectedValue(new ApiClientError(409, "ETA PO tidak dapat diubah.", { success: false, code: "ETA_NOT_REVISABLE" }));
         renderSheet();
-        fill("2027-01-18", "Kendala");
+        fill("17", "Kendala");
         save();
         expect((await screen.findByRole("alert")).textContent).toContain("ETA PO tidak dapat diubah.");
         expect(reasonField().value).toBe("Kendala");
@@ -154,9 +177,9 @@ describe("Ubah ETA panel", () => {
     test("a 409 STALE_VERSION shows the stale text, and Muat Ulang uses the fresh version", async () => {
         revisePoEtaMock.mockRejectedValueOnce(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" }));
         revisePoEtaMock.mockResolvedValue(SAVED);
-        const onReload = vi.fn().mockResolvedValue(eta({ version: 5, po_eta_date: "2027-01-16T00:00:00.000Z" }));
+        const onReload = vi.fn().mockResolvedValue(eta({ version: 5, po_eta_date: "2027-01-16T00:00:00.000Z", po_eta_lead_days: 15 }));
         renderSheet({ onReload });
-        fill("2027-01-18", "Kendala");
+        fill("17", "Kendala");
         save();
         expect(await screen.findByText("ETA sudah diubah pengguna lain. Muat ulang untuk melihat ETA terbaru.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
@@ -170,7 +193,7 @@ describe("Ubah ETA panel", () => {
     test("shows Menyimpan... and blocks closing while a save runs", async () => {
         revisePoEtaMock.mockReturnValue(NEVER);
         renderSheet();
-        fill("2027-01-18", "Kendala");
+        fill("17", "Kendala");
         save();
         expect((await screen.findByRole("button", { name: "Menyimpan..." })).hasAttribute("disabled")).toBe(true);
         fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
@@ -179,7 +202,7 @@ describe("Ubah ETA panel", () => {
 
     test("asks Buang perubahan? before it closes a changed panel (DS-O05)", async () => {
         renderSheet();
-        fill("2027-01-18", "Kendala");
+        fill("17", "Kendala");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(await screen.findByText("Buang perubahan?")).toBeTruthy();
         expect(onOpenChange).not.toHaveBeenCalled();
@@ -197,7 +220,7 @@ describe("Ubah ETA panel", () => {
         const loseTheAnswer = async () => {
             revisePoEtaMock.mockRejectedValueOnce(LOST());
             renderSheet();
-            fill("2027-01-18", "Kendala");
+            fill("17", "Kendala");
             save();
             await screen.findByText("Status penyimpanan belum pasti");
         };
@@ -210,7 +233,7 @@ describe("Ubah ETA panel", () => {
             fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
             await waitFor(() => expect(revisePoEtaMock).toHaveBeenCalledTimes(2));
             expect(sentBody(1)).toEqual(sentBody(0));
-            expect(sentBody(0)).toEqual({ eta_date: "2027-01-18", reason: "Kendala", expected_version: 2, idempotency_key: KEY });
+            expect(sentBody(0)).toEqual({ lead_time_days: 17, reason: "Kendala", expected_version: 2, idempotency_key: KEY });
             await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
         });
 
@@ -246,7 +269,7 @@ const HISTORY = [
 
 describe("Section ETA (AC11, AC12, AC27)", () => {
     const renderSection = (overrides: Partial<React.ComponentProps<typeof TrackingEtaSection>> = {}, permissions = WRITER_PERMISSIONS) =>
-        renderWith(<TrackingEtaSection poSlug="po-a" poNumber="PO-A" status="ORDERED" eta={eta({ po_eta_date: "2027-01-18T00:00:00.000Z", latest_eta_date: "2027-01-18T00:00:00.000Z", initial_delay_days: 8 })} onReload={vi.fn()} {...overrides} />, permissions);
+        renderWith(<TrackingEtaSection poSlug="po-a" poNumber="PO-A" status="ORDERED" poDate={PO_DATE} eta={eta({ po_eta_date: "2027-01-18T00:00:00.000Z", latest_eta_date: "2027-01-18T00:00:00.000Z", initial_delay_days: 8 })} onReload={vi.fn()} {...overrides} />, permissions);
 
     test("explains missing dates without calculating a delay from a shipment alone", () => {
         etaHistoryMock.mockResolvedValue(historyPage([]));
@@ -323,7 +346,7 @@ describe("Section ETA (AC11, AC12, AC27)", () => {
         opener.focus();
         fireEvent.click(opener);
         await screen.findByRole("dialog", { name: /Ubah ETA/ });
-        fill("2027-01-19", "Kendala");
+        fill("19", "Kendala");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         fireEvent.click(await screen.findByRole("button", { name: "Buang perubahan" }));
         await waitFor(() => expect(document.activeElement === opener).toBe(true));

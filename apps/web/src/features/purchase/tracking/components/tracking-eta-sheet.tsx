@@ -10,7 +10,7 @@ import { Can } from "@/components/auth/can";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
-import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -19,7 +19,7 @@ import { setNotificationAtom } from "@/shared/store";
 import { TRACKING_WRITE } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import { formatTrackingNumericDate } from "../tracking-format";
-import { etaFieldForApiPath, etaFormDefaults, etaFormSchema, etaFormToRequest, type EtaFormValues } from "../tracking-eta-form.schema";
+import { etaFieldForApiPath, etaFormDefaults, etaFormSchema, etaFormToRequest, etaPreviewDate, type EtaFormValues } from "../tracking-eta-form.schema";
 import { useFormTrackingPoEta, type TrackingPoEtaTarget, type TrackingPoEtaVariables } from "../use.tracking";
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, trackingShipmentOutcomeDescription } from "./tracking-shipment-outcome";
@@ -35,16 +35,16 @@ export type TrackingEtaSheetProps = {
     restoreFocus?: () => void;
     poSlug: string;
     poNumber: string;
+    /** The PO date of the detail: `ETA PO baru` counts the entered days from it. */
+    poDate: Date;
     /** The ETA block as shown when the panel opened. Its version stays the base of a save until a reload succeeds. */
     eta: ResponsePurchaseTrackingEtaDTO;
     /** Refetches the detail and returns its ETA block. Rejects when the refetch fails. */
     onReload?: () => Promise<ResponsePurchaseTrackingEtaDTO | null>;
 };
 
-const dayOf = (date: Date | null): string | null => (date === null ? null : date.toISOString().slice(0, 10));
-
 /** Side panel `Ubah ETA` (ui.md → `Ubah ETA` side panel, DS-F04). It holds the attempt while it is mounted: closing it drops a pending save. */
-export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, eta, onReload, restoreFocus }: TrackingEtaSheetProps) {
+export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, poDate, eta, onReload, restoreFocus }: TrackingEtaSheetProps) {
     const slot = useCommandAttemptSlot<TrackingPoEtaVariables, string, TrackingPoEtaTarget>();
     const outcome = useFormTrackingPoEta({ poSlug, slot });
     const notify = useSetAtom(setNotificationAtom);
@@ -61,12 +61,15 @@ export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, eta, on
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const locked = saving || uncertain;
 
-    const currentEta = dayOf(base.po_eta_date);
+    const hasEta = base.po_eta_date !== null;
+    const currentDays = base.po_eta_lead_days ?? null;
     // BR8: a reason is required when the PO already has a PO ETA.
-    const schema = useMemo(() => etaFormSchema({ requireReason: currentEta !== null, currentEta }), [currentEta]);
-    const form = useForm<EtaFormValues>({ resolver: zodResolver(schema), defaultValues: etaFormDefaults() });
+    const schema = useMemo(() => etaFormSchema({ requireReason: hasEta, currentDays }), [hasEta, currentDays]);
+    const form = useForm<EtaFormValues>({ resolver: zodResolver(schema), defaultValues: etaFormDefaults(eta.po_eta_lead_days) });
     // Read during render so the form state proxy subscribes to it.
     const { isDirty } = form.formState;
+    const preview = etaPreviewDate(poDate, form.watch("lead_time_days"));
+    const daysFromPo = currentDays === null ? "" : ` (${currentDays} hari dari tanggal PO ${formatTrackingNumericDate(poDate)})`;
 
     const done = () => {
         notify({ title: "PO Tracking", message: "ETA PO diubah." });
@@ -186,7 +189,7 @@ export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, eta, on
             >
                 <SheetHeader className="border-b border-border p-4 pr-12">
                     <SheetTitle className="text-base font-bold text-foreground">Ubah ETA · {poNumber}</SheetTitle>
-                    <SheetDescription>ETA saat ini: {currentEta === null ? "Belum ada" : formatTrackingNumericDate(base.po_eta_date)}</SheetDescription>
+                    <SheetDescription>{`ETA saat ini: ${hasEta ? `${formatTrackingNumericDate(base.po_eta_date)}${daysFromPo}` : "Belum ada"}`}</SheetDescription>
                 </SheetHeader>
                 <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
                     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -206,12 +209,27 @@ export function TrackingEtaSheet({ open, onOpenChange, poSlug, poNumber, eta, on
                         )}
                         {uncertain && <TrackingShipmentUncertainNotice description={trackingShipmentOutcomeDescription(outcome.reloadError, outcome.error)} checking={checkingData} onCheckData={() => void checkData()} />}
                         <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-                            <DatePickerForm control={form.control} name="eta_date" label="ETA PO baru" required error={form.formState.errors.eta_date} />
+                            <div className="space-y-1">
+                                <InputForm
+                                    control={form.control}
+                                    name="lead_time_days"
+                                    label="Lead time (hari)"
+                                    type="number"
+                                    numberAsString
+                                    inputMode="numeric"
+                                    min={0}
+                                    max={365}
+                                    step={1}
+                                    required
+                                    error={form.formState.errors.lead_time_days}
+                                />
+                                {preview !== null && <p className="text-xs text-muted-foreground">{`ETA PO baru: ${formatTrackingNumericDate(preview)}`}</p>}
+                            </div>
                             <TextareaForm
                                 control={form.control}
                                 name="reason"
-                                label="Alasan"
-                                required={currentEta !== null}
+                                label="Alasan perubahan"
+                                required={hasEta}
                                 maxLength={500}
                                 placeholder="Contoh: Keterlambatan pengiriman"
                                 error={form.formState.errors.reason}
