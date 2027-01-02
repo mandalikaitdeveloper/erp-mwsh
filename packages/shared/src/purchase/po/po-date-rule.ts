@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BUSINESS_TIME_ZONE, currentPeriodMonth, periodMonthDiff } from "../../lib/period-month.js";
+import { BUSINESS_TIME_ZONE, periodMonthDiff } from "../../lib/period-month.js";
 
 /**
  * PO date rule and PO number format, shared by the API and the web app (BR2, BR3, BR4, BR10).
@@ -20,20 +20,6 @@ export const PurchaseOrderDateRuleSchema = z.object({
 const splitPeriod =(period: string): { year: number; month: number } => {
   const [year, month] = period.split("-");
   return { year: Number(year), month: Number(month) };
-};
-
-/**
- * `woMonths` are the `YYYY-MM` months of the WO of the PO lines. Exactly one distinct month locks the
- * PO date to it (BR2). Any other case allows every month up to the current business month (BR3).
- */
-export const resolvePurchaseOrderDateRule = (
-  woMonths: readonly string[],
-  currentPeriod: string,
-): PurchaseOrderDateRule => {
-  const distinct = [...new Set(woMonths)];
-  const only = distinct.length === 1 ? distinct[0] : undefined;
-  if (only !== undefined) return { kind: "WO_MONTH", ...splitPeriod(only) };
-  return { kind: "UP_TO_MONTH", ...splitPeriod(currentPeriod) };
 };
 
 const dateParts = (date: Date | string): { year: number; month: number } => {
@@ -64,16 +50,19 @@ const businessToday = (now: Date): Date => {
 };
 
 /**
- * The PO date of a new draft from Add To PO (BR4). `woMonth` is the `YYYY-MM` of the WO.
- * Current business month: the business today. Earlier month: its last day. Later month: its day 1.
+ * The PO date of a new Draft PO (po-date-lock BR1): the Asia/Jakarta calendar day of the insert time `now`,
+ * as a `Date` at UTC midnight (the form of a `DATE` column).
  */
-export const addToPoDefaultDate = (woMonth: string, now: Date = new Date()): Date => {
-  const { year, month } = splitPeriod(woMonth);
-  const diff = periodMonthDiff(woMonth, currentPeriodMonth(now));
-  if (diff === 0) return businessToday(now);
-  if (diff > 0) return new Date(Date.UTC(year, month, 0));
-  return new Date(Date.UTC(year, month - 1, 1));
-};
+export const businessDayOf = (now: Date): Date => businessToday(now);
+
+/**
+ * The PO date rule of every PO (po-date-lock BR4, BR5): any month up to the current business month.
+ * The WO month no longer limits the date.
+ */
+export const purchaseOrderDateRuleOf = (currentPeriod: string): PurchaseOrderDateRule => ({
+  kind: "UP_TO_MONTH",
+  ...splitPeriod(currentPeriod),
+});
 
 /**
  * A stored PO number: any text of 1-20 characters. It validates no format, because it reads history:

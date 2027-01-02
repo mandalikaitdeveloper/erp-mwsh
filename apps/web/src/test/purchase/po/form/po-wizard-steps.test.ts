@@ -8,6 +8,7 @@ import {
     wizardStepForPath,
     wizardStepFromSearch,
 } from "@/features/purchase/po/components/form/po-wizard-steps";
+import { purchaseOrderFormPath } from "@/features/purchase/po/components/form/po-form-path";
 
 describe("wizard steps (DS-F05)", () => {
     test("has the three steps in design order, without charges and terms (BR1)", () => {
@@ -19,6 +20,11 @@ describe("wizard steps (DS-F05)", () => {
         expect(Object.keys(WIZARD_STEP_FIELDS).sort()).toEqual(["material", "supplier"]);
     });
 
+    test("the PO date is not a form field (po-date-lock BR2)", () => {
+        expect(WIZARD_STEP_FIELDS.supplier).not.toContain("po_date");
+        expect(purchaseOrderFormPath("po_date")).toBeNull();
+    });
+
     test("moves forward and back, and stops at both ends", () => {
         expect(nextWizardStep("supplier")).toBe("material");
         expect(nextWizardStep("material")).toBe("summary");
@@ -28,7 +34,7 @@ describe("wizard steps (DS-F05)", () => {
     });
 
     test.each([
-        ["supplier_slug", "supplier"], ["currency", "supplier"], ["po_date", "supplier"], ["expected_delivery_date", "supplier"],
+        ["supplier_slug", "supplier"], ["currency", "supplier"], ["expected_delivery_date", "supplier"],
         ["exchange_rate", "supplier"], ["exchange_rate_date", "supplier"],
         ["items", "material"], ["items.0.ordered_qty", "material"], ["items.2.item_id", "material"],
         ["notes", "supplier"],

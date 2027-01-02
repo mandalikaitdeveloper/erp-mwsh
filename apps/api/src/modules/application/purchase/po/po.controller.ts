@@ -38,7 +38,8 @@ export const detailHandler = async (c: PurchaseContext) => {
 export const createDraftHandler = async (c: PurchaseContext) => {
     const body = getValidated<z.output<typeof RequestPurchaseOrderDraftCreateSchema>>(c, "json");
     const actor = c.get("user");
-    const { data, replayed } = await poService.createManualDraft(body, actor, actor.email);
+    // po-date-lock BR1, AB1: the server sets the PO date; a client value never reaches the service.
+    const { data, replayed } = await poService.createManualDraft({ ...body, po_date: undefined }, actor, actor.email);
     // A replay returns the first draft and writes no second activity log (po-draft-idempotency BR5).
     if (!replayed) await logActivity(c, "CREATE", `Purchase Order draft dibuat ${data.slug}`);
     return sendSuccess(c, data, 201);
@@ -48,7 +49,8 @@ export const replaceDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<z.output<typeof RequestPurchaseOrderDraftReplaceSchema>>(c, "json");
     const actor = c.get("user");
-    const data = await poService.replaceDraft(slug, body, actor, undefined, actor.email);
+    // po-date-lock BR2, AB1: a draft save keeps the stored PO date.
+    const data = await poService.replaceDraft(slug, { ...body, po_date: undefined }, actor, undefined, actor.email);
     await logActivity(c, "UPDATE", `Purchase Order draft diganti ${slug}`);
     return sendSuccess(c, data, 200);
 };

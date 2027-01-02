@@ -136,10 +136,10 @@ describe("PurchaseOrderEditor as one page", () => {
     });
 
     test("a mapped server 422 on a header field shows its message", async () => {
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Tidak valid", { success: false, details: [{ path: ["po_date"], message: "Tanggal PO tidak valid" }] }));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Tidak valid", { success: false, details: [{ path: ["expected_delivery_date"], message: "Perkiraan pengiriman tidak valid" }] }));
         renderEditor(draft());
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
-        expect((await screen.findAllByText("Tanggal PO tidak valid")).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText("Perkiraan pengiriman tidak valid")).length).toBeGreaterThan(0);
     });
 
     test("a manual draft saves through createDraft with the entered payload and one key (D)", async () => {

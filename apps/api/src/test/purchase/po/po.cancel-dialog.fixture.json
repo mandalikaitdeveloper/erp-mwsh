@@ -289,7 +289,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -513,7 +513,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -749,7 +749,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -1076,7 +1076,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -1300,7 +1300,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -1536,7 +1536,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -1800,7 +1800,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -2127,7 +2127,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -2351,7 +2351,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -2587,7 +2587,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -2913,7 +2913,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -3137,7 +3137,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -3373,7 +3373,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -3665,7 +3665,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -3917,7 +3917,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -4181,7 +4181,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -4507,7 +4507,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -4731,7 +4731,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -4967,7 +4967,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -5259,7 +5259,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -5511,7 +5511,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -5775,7 +5775,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -6101,7 +6101,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -6325,7 +6325,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -6561,7 +6561,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -6853,7 +6853,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -7105,7 +7105,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -7369,7 +7369,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -11697,7 +11697,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_QC_INCOMING",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -11972,7 +11972,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_QC_INCOMING",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -12196,7 +12196,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_QC_INCOMING",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -12432,7 +12432,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_QC_INCOMING",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -12758,7 +12758,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -12982,7 +12982,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -13218,7 +13218,7 @@
             "amend_choice_changes": [],
             "number_change_block": null,
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -13607,7 +13607,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_RECEIPT",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -13940,7 +13940,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_RECEIPT",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -14222,7 +14222,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_RECEIPT",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -14516,7 +14516,7 @@
             "amend_choice_changes": [],
             "number_change_block": "HAS_RECEIPT",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -14867,7 +14867,7 @@
             "amend_choice_changes": [],
             "number_change_block": "STATUS",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -15177,7 +15177,7 @@
             "amend_choice_changes": [],
             "number_change_block": "STATUS",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },
@@ -15499,7 +15499,7 @@
             "amend_choice_changes": [],
             "number_change_block": "STATUS",
             "po_date_rule": {
-              "kind": "WO_MONTH",
+              "kind": "UP_TO_MONTH",
               "month": "<now>",
               "year": "<now>"
             },

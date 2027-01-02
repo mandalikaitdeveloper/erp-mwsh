@@ -28,7 +28,7 @@ let novemberWorkOrder = 0;
 async function cleanup(): Promise<void> {
     await fixture.cleanup();
     await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: ["202610", "202611"] } } });
-    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: { in: ["20261031", "20261126"] } } });
+    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: { in: ["20261031", "20261126", "20261201"] } } });
 }
 
 beforeEach(async () => {
@@ -66,35 +66,35 @@ const draftBody = (poDate: string, items: DraftLine[]) => ({
 const dayOf = (value: Date | null | undefined): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
 describe("T7 PO date rule at draft save", () => {
-    test("AC2: a November date on a draft whose only WO is October gives 422 on po_date", async () => {
-        const error = await createDraft(draftBody("2026-11-25", [woLine(RM_OCT, octoberWorkOrder)]) as never, system, undefined, ACTOR)
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+    test("po-date-lock BR4: a draft whose only WO is October accepts a November date", async () => {
+        const draft = await createDraft(draftBody("2026-11-25", [woLine(RM_OCT, octoberWorkOrder)]) as never, system, undefined, ACTOR);
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal PO harus di bulan WO (Oktober 2026)");
-        expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO harus di bulan WO (Oktober 2026)" }]);
+        expect(dayOf(draft.po_date)).toBe("2026-11-25");
     });
 
-    test("AC4: one October WO line plus one manual line still locks the date to October", async () => {
-        const error = await createDraft(draftBody("2026-11-02", [woLine(RM_OCT, octoberWorkOrder), manualLine(RM_NOV)]) as never, system, undefined, ACTOR)
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string });
+    test("po-date-lock BR4: one October WO line plus one manual line does not lock the date to October", async () => {
+        const draft = await createDraft(
+            draftBody("2026-11-02", [woLine(RM_OCT, octoberWorkOrder), manualLine(RM_NOV)]) as never, system, undefined, ACTOR,
+        );
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal PO harus di bulan WO (Oktober 2026)");
+        expect(dayOf(draft.po_date)).toBe("2026-11-02");
+    });
+
+    test("po-date-lock AC3, BR1: a create at 02:30 WIB takes the WIB day, not the UTC day", async () => {
+        const now = new Date("2027-01-04T19:30:00.000Z");
+        setSystemTime(now);
+
+        const draft = await createDraft({ supplier_slug: supplierSlug, items: [manualLine(RM_NOV)] } as never, system, undefined, ACTOR);
+
+        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { po_date: true, created_at: true } });
+        expect(dayOf(stored.po_date)).toBe("2027-01-05");
+        expect(stored.created_at).toEqual(now);
     });
 
     test("AC5: a manual draft keeps a past date", async () => {
         const draft = await createDraft(draftBody("2026-09-10", [manualLine(RM_NOV)]) as never, system, undefined, ACTOR);
 
         expect(dayOf(draft.po_date)).toBe("2026-09-10");
-    });
-
-    test("AC6: a manual draft rejects a date in a month after the current business month", async () => {
-        const error = await createDraft(draftBody("2026-12-01", [manualLine(RM_NOV)]) as never, system, undefined, ACTOR)
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string });
-
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal PO tidak boleh di bulan setelah bulan berjalan");
     });
 
     test("AC7: WOs of two months make a free PO that accepts a past date", async () => {
@@ -116,20 +116,28 @@ describe("T7 PO date rule at draft save", () => {
 });
 
 describe("T7 PO date rule at publish", () => {
-    test("AC29: submit of an October-WO draft dated November gives 422 on po_date and leaves the status DRAFT", async () => {
+    test("po-date-lock BR4, BR7: a legacy draft dated day 1 of a later WO month submits and approves", async () => {
+        const december = await fixture.createWorkOrder(RM_NOV.id, 12, 2026, 100);
+        const draft = await createDraft(draftBody("2026-12-01", [woLine(RM_NOV, december.id)]) as never, system, undefined, ACTOR);
+        await completeDraftForGate(draft.slug);
+
+        const submitted = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, SUBMITTER);
+        const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: submitted.version }, system, APPROVER);
+
+        expect(ordered.status).toBe("ORDERED");
+        expect(dayOf(ordered.po_date)).toBe("2026-12-01");
+        expect(ordered.po_number).toStartWith("POL20261201");
+    });
+
+    test("po-date-lock BR4, BR7: submit of an October-WO draft dated November succeeds", async () => {
         const draft = await createDraft(draftBody("2026-10-31", [woLine(RM_OCT, octoberWorkOrder)]) as never, system, undefined, ACTOR);
         await completeDraftForGate(draft.slug);
-        // A draft made before this change: the stored date is outside the WO month.
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { po_date: new Date("2026-11-10T00:00:00Z") } });
 
-        const error = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, SUBMITTER)
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const submitted = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, SUBMITTER);
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal PO harus di bulan WO (Oktober 2026)");
-        expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO harus di bulan WO (Oktober 2026)" }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { status: true, version: true } });
-        expect(stored).toEqual({ status: "DRAFT", version: 1 });
+        expect(submitted.status).toBe("PENDING_APPROVAL");
+        expect(dayOf(submitted.po_date)).toBe("2026-11-10");
     });
 
     // po-number-format BR1, BR3, BR16: approve gives the POL number of the PO date; the old monthly PO

@@ -3,7 +3,7 @@ import { diffDraftValues } from "@/features/purchase/po/components/form/po-draft
 import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 
 const base = (over: Partial<PurchaseOrderFormValues> = {}): PurchaseOrderFormValues => ({
-    supplier_slug: "sup-a", po_date: "2026-11-19", notes: null, currency: "IDR",
+    supplier_slug: "sup-a", notes: null, currency: "IDR",
     items: [{ item_id: "kertas", unit_id: 11, ordered_qty: "10", manual_qty: "0", unit_price: "1000", sync_master_price: false, allocations: [] }],
     charges: [], payment_terms: [], ...over,
 } as PurchaseOrderFormValues);
@@ -14,9 +14,9 @@ describe("diffDraftValues (unsaved edits kept for review)", () => {
     });
 
     test("names each changed header field with both values", () => {
-        const diff = diffDraftValues(base({ po_date: "2026-11-25", notes: "Segera" }), base());
+        const diff = diffDraftValues(base({ expected_delivery_date: "2026-12-01", notes: "Segera" }), base());
         expect(diff).toEqual([
-            { label: "Tanggal PO", mine: "2026-11-25", saved: "2026-11-19" },
+            { label: "Perkiraan Pengiriman", mine: "2026-12-01", saved: "-" },
             { label: "Catatan", mine: "Segera", saved: "-" },
         ]);
     });

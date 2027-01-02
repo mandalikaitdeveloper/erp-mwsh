@@ -247,6 +247,7 @@ export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   // Deprecated (receipt flow BR7, plan N5): accepted and ignored by the server after T7; a later chore removes it.
   destination_warehouse_slug: z.string().trim().min(1).max(255).optional(),
+  // Deprecated (po-date-lock BR1, BR2): accepted and ignored by the draft create and replace; the server sets the PO date.
   po_date: zDate.optional(),
   expected_delivery_date: zDate.nullable().optional(),
   currency: z.enum(SupplierCurrency).optional(),
@@ -894,7 +895,7 @@ export const ResponsePurchaseOrderSchema = z.object({
   // po-number-edit (T4), detail-only, additive (H06). Optional until the BE task fills them (L212).
   // Why the PO date and number cannot change now (BR6); null = allowed. UX only; the PATCH checks again.
   number_change_block: z.enum(["STATUS", "HAS_RECEIPT", "HAS_QC_INCOMING"]).nullable().optional(),
-  // The allowed range of the PO date (BR2, BR3), from resolvePurchaseOrderDateRule.
+  // The allowed range of the PO date: always UP_TO_MONTH of the current business month (po-date-lock BR4, BR5).
   po_date_rule: PurchaseOrderDateRuleSchema.optional(),
   // Retired numbers of this PO, oldest first (BR11).
   retired_po_numbers: z.array(z.string()).optional(),

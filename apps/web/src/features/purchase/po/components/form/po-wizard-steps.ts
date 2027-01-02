@@ -25,7 +25,7 @@ export const previousWizardStep = (step: PurchaseOrderWizardStep): PurchaseOrder
 
 /** Form fields that the "Lanjut" check covers per step. The summary step owns none. */
 export const WIZARD_STEP_FIELDS = {
-    supplier: ["supplier_slug", "currency", "po_date", "expected_delivery_date", "exchange_rate", "exchange_rate_date", "notes"],
+    supplier: ["supplier_slug", "currency", "expected_delivery_date", "exchange_rate", "exchange_rate_date", "notes"],
     material: ["items"],
 } as const;
 

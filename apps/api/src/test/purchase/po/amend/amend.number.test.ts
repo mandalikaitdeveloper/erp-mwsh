@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
-import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { createDraft, detail, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import { amendNowForTest } from "../../../fixtures/revision.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "../po-gate.fixture.js";
@@ -216,18 +216,41 @@ describe("amendPurchaseOrder — PO date rule (BR2, BR3)", () => {
         expect(await lastValueOf("POL", "20270115")).toBeNull();
     });
 
-    test("CODE be r2 F5: a legacy WO-locked PO refuses a number-only change on po_date", async () => {
+    test("po-date-lock BR4: a number-only change on a PO dated outside its WO month succeeds", async () => {
         const po = await orderedPo(isoDate("2026-10-31"), [woLine(RM_OCT, woOct)]);
-        // Legacy data: the stored date is not in the WO month, and the request sends no po_date.
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { po_date: isoDate("2026-11-05") } });
 
-        const error = await amendError(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number_change: { mode: "MANUAL", sequence: "007" } });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number_change: { mode: "MANUAL", sequence: "007" } });
 
-        expect(error).toMatchObject({ statusCode: 422, message: "Tanggal PO harus di bulan WO (Oktober 2026)" });
-        expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO harus di bulan WO (Oktober 2026)" }]);
+        expect(dayOf(data.po_date)).toBe("2026-11-05");
+        expect(data.po_number).toContain("007");
+    });
+
+    test("po-date-lock AC8, BR3, BR4: Ubah PO moves a December-WO PO dated 2027-01-05 to 2026-12-20 and stores the history", async () => {
+        setSystemTime(new Date("2027-01-05T03:00:00Z"));
+        const december = (await fixture.createWorkOrder(RM_NOV.id, 12, 2026, 100)).id;
+        const po = await orderedPo(isoDate("2027-01-05"), [woLine(RM_NOV, december)]);
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Tanggal PO salah", po_date: "2026-12-20" });
+
+        expect(dayOf(data.po_date)).toBe("2026-12-20");
+        const amended = (await detail(po.slug, system)).timeline?.find((row) => row.type === "AMENDED");
+        if (!amended || amended.type !== "AMENDED") throw new Error("Expected an AMENDED timeline entry");
+        expect(amended.reason).toBe("Tanggal PO salah");
+        expect([dayOf(amended.before.po_date), dayOf(amended.after.po_date)]).toEqual(["2027-01-05", "2026-12-20"]);
+    });
+
+    test("po-date-lock AC9, BR5: Ubah PO refuses a PO date in a month after the current business month", async () => {
+        setSystemTime(new Date("2027-01-05T03:00:00Z"));
+        const december = (await fixture.createWorkOrder(RM_NOV.id, 12, 2026, 100)).id;
+        const po = await orderedPo(isoDate("2027-01-05"), [woLine(RM_NOV, december)]);
+
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Maju", po_date: "2027-02-03" });
+
+        expect(error).toMatchObject({ statusCode: 422, message: "Tanggal PO tidak boleh di bulan setelah bulan berjalan" });
+        expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO tidak boleh di bulan setelah bulan berjalan" }]);
         const stored = await storedOf(po.slug);
-        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-11-05", "POL20261031001", po.version]);
-        expect(await lastValueOf("POL", "20261105")).toBeNull();
+        expect([dayOf(stored.po_date), stored.version]).toEqual(["2027-01-05", po.version]);
     });
 
     test("AC26 (date rule): a free PO moved to a month where another PO holds the RM is refused on po_date", async () => {
