@@ -472,7 +472,7 @@ describe("B4 the focus after a refused save", () => {
     act(() => field("Kesimpulan").focus());
     await act(async () => read.reject(new ApiClientError(503, "x")));
     await dialog().findByRole("button", { name: "Muat Ulang" });
-    await waitFor(() => expect(document.activeElement).toBe(field("Kesimpulan")));
+    expect(document.activeElement).toBe(field("Kesimpulan"));
   });
 });
 
