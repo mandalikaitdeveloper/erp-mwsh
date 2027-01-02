@@ -8,10 +8,14 @@ import ts from "typescript";
 const TEST_ROOT = dirname(import.meta.dir);
 // A SQL text, not a test title: it has `SELECT`, or it reads `FROM`/`JOIN pg_locks`.
 const SQL = /\bSELECT\b|\b(?:FROM|JOIN)\s*\(?\s*pg_locks\b/i;
-// The classifier judges one whole SQL text. It is scoped by `current_database()`, or by a pid restriction: `pid =` (also
-// `"pid"` and `x.pid`) with `pg_backend_pid()`, `${...}` or `$n`, or `= ANY(pg_blocking_pids(`. A correlated
-// `l.pid = w.pid` alone does not count; where `w` is scoped, that restriction of `w` is in the same text.
-const SCOPED = /current_database\(\)|\bpid"?\s*=\s*(?:pg_backend_pid\(\)|\$\{|\$\d)|=\s*ANY\s*\(\s*pg_blocking_pids\s*\(/i;
+// The classifier judges one whole SQL text, without its SQL comments. It is scoped by a `datname = current_database()`
+// comparison (either side, also in a `database = (SELECT oid FROM pg_database ...)` subquery), or by a pid restriction:
+// `pid =` (also `"pid"` and `x.pid`) with `pg_backend_pid()`, `${...}` or `$n`, or `= ANY(pg_blocking_pids(`. A bare
+// `current_database()` does not count. A correlated `l.pid = w.pid` alone does not count; where `w` is scoped, that
+// restriction of `w` is in the same text.
+const COMMENT = /--[^\n]*|\/\*[\s\S]*?\*\//g;
+const SCOPED =
+    /\bdatname"?\s*=\s*current_database\(\)|current_database\(\)\s*=\s*(?:"?\w+"?\.)?"?datname\b|\bpid"?\s*=\s*(?:pg_backend_pid\(\)|\$\{|\$\d)|=\s*ANY\s*\(\s*pg_blocking_pids\s*\(/i;
 
 /** The line of each SQL literal that reads `pg_locks` without a scope. */
 function unscopedLines(source: string): number[] {
@@ -22,7 +26,7 @@ function unscopedLines(source: string): number[] {
             ts.forEachChild(node, visit);
             return;
         }
-        const text = node.getText(file);
+        const text = node.getText(file).replace(COMMENT, " ");
         if (text.includes("pg_locks") && SQL.test(text) && !SCOPED.test(text)) {
             lines.push(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
         }
@@ -47,6 +51,9 @@ describe("pg_locks reads are scoped", () => {
             "const q = `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`;",
             'const q = "SELECT 1 FROM pg_locks WHERE pid <> pg_backend_pid()";',
             "const q = `SELECT (SELECT 1 FROM pg_locks l WHERE l.pid = w.pid) FROM pg_locks w`;",
+            'const q = "SELECT 1 FROM pg_locks -- current_database()";',
+            "const q = `SELECT 1 FROM pg_locks /* pid = pg_backend_pid() */ WHERE NOT granted`;",
+            "const q = `SELECT current_database(), l.pid FROM pg_locks l`;",
         ];
         const scoped = [
             "const q = `SELECT l.pid, l.mode, l.granted FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid\n        WHERE a.datname = current_database() AND l.locktype = 'advisory'`;",
@@ -56,6 +63,7 @@ describe("pg_locks reads are scoped", () => {
             'const q = `SELECT "mode" FROM pg_locks WHERE "pid" = ${wait.pid}`;',
             'const q = "SELECT 1 FROM pg_locks WHERE pid = $1 AND NOT granted";',
             "const q = `SELECT 1 FROM pg_stat_activity b WHERE $1 = ANY(pg_blocking_pids(b.pid)) AND EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = b.pid)`;",
+            "const q = `SELECT 1 FROM pg_locks l\n        WHERE l.database = (SELECT oid FROM pg_database WHERE datname = current_database())`;",
         ];
 
         expect(unscoped.map(unscopedLines)).toEqual(unscoped.map(() => [1]));
