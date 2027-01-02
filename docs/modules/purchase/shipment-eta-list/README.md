@@ -115,7 +115,7 @@ the lists hide them.
 | AC15 | BR8 | Given `Lead time (hari)` -1, 366, or 12.5, when Purchasing saves, then the API returns 422 at `lead_time_days` and nothing changes. | `Ubah ETA` | API + logic test |
 | AC16 | BR8 | Given ETA PO 25/07/2026 (95 days), when Purchasing enters 95 again, then 422 "ETA sama dengan ETA PO saat ini". | `Ubah ETA` | API test |
 | AC17 | BR9 | Given ETA PO 25/07/2026 and PO date 21/04/2026, when the detail opens, then the response has `po_eta_lead_days` 95 and the sheet opens with 95. | `Ubah ETA` | API + UI test |
-| AC18 | BR7 | Given a request body with `eta_date`, when it reaches `PUT /:poSlug/eta`, then the API returns 400 (strict body). | API | API test |
+| AC18 | BR7 | Given a request body with `eta_date`, when it reaches `PUT /:poSlug/eta`, then the API returns 422 (strict body; a body answers 422 in this module, L292). | API | API test |
 
 ## Abuse cases
 

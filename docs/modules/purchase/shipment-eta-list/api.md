@@ -29,7 +29,7 @@ Every new response field is optional in `@erp/shared`, so a deployed client stil
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `po_eta_lead_days` | int ≥ 0 \| null | Latest PO ETA − PO date in calendar days; null without a PO ETA (BR9). Optional in the schema |
+| `po_eta_lead_days` | int ≥ 0 \| null | Latest PO ETA − PO date in calendar days; null without a PO ETA (BR9), and null when an old stored PO ETA is before the PO date. Optional in the schema |
 
 ## Changed request
 
@@ -37,7 +37,7 @@ Every new response field is optional in `@erp/shared`, so a deployed client stil
 
 | Field | Before | After |
 | --- | --- | --- |
-| `eta_date` | date, required | removed; a body with it gets 400 (strict object, AC18) |
+| `eta_date` | date, required | removed; a body with it gets 422 (strict object, AC18; a body answers 422 in this module) |
 | `lead_time_days` | — | int 0–365, required (BR7, BR8). Messages: `Lead time harus berupa angka`, `Lead time harus bilangan bulat`, `Lead time minimal 0 hari`, `Lead time maksimal 365 hari` |
 | `idempotency_key`, `expected_version`, `reason` | — | unchanged |
 
