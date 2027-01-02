@@ -5,6 +5,7 @@ import { brand } from "@/lib/brand";
 import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderRevisionPrintModelDTO, PurchaseOrderRevisionSplitReadDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { arrivalEstimate } from "../po-arrival-estimate";
 import { leadTimeText } from "../po-arrival-segment-text";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
@@ -61,8 +62,7 @@ function toPrintModel(po: ResponsePurchaseOrderDTO): PrintModel {
     lines: (po.items ?? []).map((item) => ({
       sku: lineSku(item),
       name: lineItemName(item),
-      arrival: formatPrintDate(item.estimated_arrival_date),
-      arrivalParts: arrivalPartsOf(item),
+      ...printArrivalOf(item),
       reason: po.item_extras?.[item.slug]?.manual_reason ?? null,
       qty: String(item.ordered_qty),
       itemUnitQty: itemUnitEquivalent(item),
@@ -175,14 +175,16 @@ function formatPrintDate(value: Date | string | null | undefined, dateStyle: "lo
   return date.toLocaleDateString("id-ID", { dateStyle, timeZone: "Asia/Jakarta" });
 }
 
-/** BR9: the global date, the lead time, and the detailed date. The print goes to the supplier, so no segment shows. */
-function arrivalPartsOf(item: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]): string[] {
-  const detailed = formatPrintDate(item.arrival_segments?.estimated_arrival_date, "medium");
-  return [
-    formatPrintDate(item.estimated_arrival_date, "medium"),
-    leadTimeText(item.lead_time_days) ?? "",
-    detailed ? `Rinci ${detailed}` : "",
-  ];
+/**
+ * BR9, BR11: the one arrival date of a line, for the header and for the text under the item name. The lead time shows only
+ * with the global estimate. The print goes to the supplier, so no segment and no comparison shows.
+ */
+function printArrivalOf(item: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]): Required<Pick<PrintLine, "arrival" | "arrivalParts">> {
+  const { date, basis, days } = arrivalEstimate(item);
+  return {
+    arrival: formatPrintDate(date),
+    arrivalParts: [formatPrintDate(date, "medium"), basis === "GLOBAL" ? leadTimeText(days) : null],
+  };
 }
 
 function renderFields(fields: ReadonlyArray<readonly [string, string?]>): string {
@@ -454,7 +456,7 @@ function proposedToPrintModel(po: ResponsePurchaseOrderDTO, proposed: PurchaseOr
     return {
       sku: current === undefined ? "—" : lineSku(current),
       name: textOf(line.item_name) || "—",
-      arrival: current === undefined ? formatPrintDate("") : formatPrintDate(current.estimated_arrival_date),
+      ...(current === undefined ? { arrival: "" } : printArrivalOf(current)),
       reason: current === undefined ? null : po.item_extras?.[current.slug]?.manual_reason ?? null,
       qty: textOf(line.ordered_qty),
       itemUnitQty: null,

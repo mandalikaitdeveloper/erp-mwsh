@@ -1,5 +1,6 @@
 // po-eta-lead-time ui.md → Elements: the Indonesian texts of the segment chain of a PO item line (BR2, BR5, BR6, BR7).
 import type { PurchaseOrderArrivalSegmentSourceDTO, PurchaseOrderArrivalSegmentsDTO } from "@erp/shared/purchase/po/po.schema";
+import type { ArrivalBasis } from "./po-arrival-estimate";
 
 const SOURCE_LABELS: Record<PurchaseOrderArrivalSegmentSourceDTO, string> = {
     ACTUAL: "Aktual",
@@ -32,6 +33,13 @@ export function arrivalSegmentRows(segments: PurchaseOrderArrivalSegmentsDTO): A
 }
 
 export const arrivalTotalText = (totalDays: number | null): string => totalDays === null ? "Total —" : `Total ${totalDays} hari`;
+
+/** BR11: the name of the basis of an arrival date. */
+export const ARRIVAL_BASIS_LABELS: Record<ArrivalBasis, string> = { DETAIL: "Rinci", GLOBAL: "LT global" };
+
+/** The second line of the `Estimasi Tiba` cell: the basis with its days; null without a basis. */
+export const arrivalBasisText = (basis: ArrivalBasis | null, days: number | null): string | null =>
+    basis === null || days === null ? null : `${ARRIVAL_BASIS_LABELS[basis]} · ${days} hari`;
 
 /** BR1: the master lead time text; null when the item supplier has none, or the reader sends none. */
 export const leadTimeText = (days: number | null | undefined): string | null => days === null || days === undefined ? null : `LT ${days} hari`;
