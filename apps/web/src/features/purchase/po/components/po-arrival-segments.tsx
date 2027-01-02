@@ -30,8 +30,8 @@ export function useArrivalStrips() {
 export function PurchaseOrderArrivalDate({ estimate }: { estimate: ArrivalEstimate }) {
     const basis = arrivalBasisText(estimate.basis, estimate.days);
     return <>
-        {arrivalDate(estimate.date)}
-        {basis !== null && <span className="block text-xs font-normal text-muted-foreground">{basis}</span>}
+        <span className="whitespace-nowrap">{arrivalDate(estimate.date)}</span>
+        {basis !== null && <span className="block whitespace-nowrap text-xs font-normal text-muted-foreground">{basis}</span>}
     </>;
 }
 
