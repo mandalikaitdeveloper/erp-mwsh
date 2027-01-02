@@ -92,7 +92,7 @@ detailed date. The global estimate stays as a comparison. The segment strip open
   (`packages/shared/src/purchase/po/po.schema.ts:573`; `po.service.ts:437`, `"include"` only at `:726`). The rule of BR11 needs
   no new field: the detailed date when it is not `null`, else the global date.
 - Exists, revision: readers of the item arrival date on the web: detail item rows `po-detail-items.tsx:96-97` (global date) and
-  the always-open strip `:76`, `:100`; the draft and edit item table `po-lines-table.tsx:148-149` and its strip `:193`; the PO
+  the always-open strip `:76`, `:100`; the wide item table of `Lihat Rincian` and the list items dialog `po-lines-table.tsx:148-149` and its strip `:193`; the PO
   list view `Item PO` `po-item-view-table.tsx:76` (global only: the list read runs with `"omit"`, `po.service.ts:343`); the
   print item text `po-print.ts:64`, `:180-186`, the header `Estimated Arrival Date` `:291` (one date when all lines agree, else
   blank), and the revision print `:457` (global date).
@@ -103,7 +103,7 @@ detailed date. The global estimate stays as a comparison. The segment strip open
 - Practice: SAP Fiori shows status text with the object status control and semantic colors
   ([SAP Fiori responsive table cheat sheet](https://www.sap.com/design-system/fiori-design-web/v1-136/ui-elements/responsive-table/responsive-table-content-formatting-cheat-sheet/usage)).
 - Recommendation: compute the revision rule on the web from the existing fields (no contract change), in one helper that the
-  detail, the draft table, and the print share.
+  detail item rows, the wide item table, and the print share.
 - Recommendation: compute the segments on read in the PO detail service, with one grouped query per source (no N+1). Keep the
   master lead time and its `Estimasi Tiba` as the global estimate. Add the segment days and their source per item line.
 
@@ -134,7 +134,7 @@ Produksi = D3 − D2, Pengiriman = D4 − D3. Total = D4 − D0.
 | BR8 | An item in two or more shipments uses the latest date over its shipments, each with its ATA, else its ETA. A shipment without an ETA adds no date. | ASSUMPTION A1 | service | implemented |
 | BR9 | Revision: on the PO print and the revision print, the small detail text under each item name shows the `Estimasi Tiba` of BR11. With the global basis it adds `LT <n> hari`, joined by ` · `. With the detailed basis it shows the date only. The header field `Estimated Arrival Date` shows that date when every line has the same one, else blank (as today). The print shows no segment and no comparison. | user 2027-01-01 (Q "Ringkas: hari + tanggal"); user 2027-01-02 (Q "Ikut aturan baru"; Q "Hanya saat pakai LT global") | UI (print) | implemented; revision planned (`docs/plans/2027-01-02-po-eta-display.md`) |
 | BR10 | A segment that comes out below 0 from stored dates shows 0. The total is D4 − D0, not the sum of the shown segments, and at least 0. | ASSUMPTION A3 | service | implemented |
-| BR11 | The `Estimasi Tiba` of an item line on the PO detail and the draft and edit item table is one date: `Estimasi Tiba Rinci` when the chain is complete (BR7), with the label `Rinci`; else the global estimate of BR1, with the label `LT global`. A partial chain (for example Produksi known, Pengiriman empty) keeps the global estimate. | user 2027-01-02 ("total itu tetap estimasi tiba"; Q "Tetap LT global") | UI | planned (`docs/plans/2027-01-02-po-eta-display.md`) |
+| BR11 | The `Estimasi Tiba` of an item line on the PO detail item rows and the wide item table (`Lihat Rincian`) is one date: `Estimasi Tiba Rinci` when the chain is complete (BR7), with the label `Rinci`; else the global estimate of BR1, with the label `LT global`. A partial chain (for example Produksi known, Pengiriman empty) keeps the global estimate. | user 2027-01-02 ("total itu tetap estimasi tiba"; Q "Tetap LT global") | UI | planned (`docs/plans/2027-01-02-po-eta-display.md`) |
 | BR12 | The segment strip of an item is closed by default. The user opens and closes it per item from the `Estimasi Tiba` cell. When open it shows the four segments, the total, and the global estimate as a comparison. | user 2027-01-02 (Q "Strip bisa dibuka-tutup"; Q "Tertutup") | UI | planned (`docs/plans/2027-01-02-po-eta-display.md`) |
 | BR13 | The PO list view `Item PO` keeps the global estimate (the list read computes no segments) and labels it `LT global`. | user 2027-01-02 (Q "Detail + cetak dulu") | UI | planned (`docs/plans/2027-01-02-po-eta-display.md`) |
 
