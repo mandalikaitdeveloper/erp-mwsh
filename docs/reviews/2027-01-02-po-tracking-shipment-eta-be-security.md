@@ -42,8 +42,7 @@ Section result: pass.
 - `loadShipmentOrder` is one `Prisma.sql` tagged template. The PO ids are a bound array and `firstN` is a bound value.
 - The monitor statement adds two columns of its own CTEs. It adds no request value to the text.
 - The request schema is strict. `lead_time_days` is an integer from 0 to 365. The server computes the date (S10).
-- A route guard answers 400 for the replaced `eta_date` key (AC18). It runs after `requirePerm` and `limitBody`,
-  and the strict schema still validates the raw body after it.
+- The strict schema answers 422 for the replaced `eta_date` key (AC18), after `requirePerm` and `limitBody`.
 - The request hash covers `lead_time_days`. A key with the old hash answers 409 before the stored result is parsed.
 - The PO lock and the version guard stay (D12, D14). The journal stores the computed date.
 - The check "ETA before the PO date" is gone: a value of 0 or more cannot break it.
