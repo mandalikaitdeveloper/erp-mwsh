@@ -331,6 +331,8 @@ async function arrivalSegmentsByLine(
     })]));
 }
 
+type ArrivalSegmentsMode = "include" | "omit";
+
 export async function resolveDetail(
     slug: string,
     actor: RequestUser,
@@ -338,7 +340,7 @@ export async function resolveDetail(
     // A transaction client reads the uncommitted state (the decision replay stores it, data.md).
     db: Prisma.TransactionClient = prisma,
     // po-eta-lead-time (api.md): only `GET /:slug` adds the lead time segments; action responses and replay snapshots do not.
-    withArrivalSegments = false,
+    arrivalSegments: ArrivalSegmentsMode = "omit",
 ): Promise<ResponsePurchaseOrderDTO> {
     const po = await db.purchaseOrder.findUnique({
         where: { slug },
@@ -432,7 +434,7 @@ export async function resolveDetail(
     const woOpenQty = woOpenQtyByItem(allocationRows, workOrderRows, reserved);
     const coverageRows = await loadSupplierCoverage(db, [po.id]);
     const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
-    const segmentsByLineId = withArrivalSegments ? await arrivalSegmentsByLine(db, po) : null;
+    const segmentsByLineId = arrivalSegments === "include" ? await arrivalSegmentsByLine(db, po) : null;
     const detailItems: PurchaseOrderItemPayload[] = po.items.map((item) => {
         const coverage = coverageByItemId.get(item.id);
         // supplier_received = net receipts + net count corrections; missing keeps the legacy settled meaning.
@@ -721,7 +723,7 @@ function viewerCanDecide(
     return true;
 }
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
-    resolveDetail(slug, actor, true, prisma, true);
+    resolveDetail(slug, actor, true, prisma, "include");
 // The answer of an action that reads with the permission check: no lead time segments (po-eta-lead-time, api.md).
 const detailOfAction = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
     resolveDetail(slug, actor);
