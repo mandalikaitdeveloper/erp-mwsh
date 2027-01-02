@@ -1,5 +1,8 @@
-import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
+import { Fragment } from "react";
+import { cn, formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import { usePurchaseOrderProdevSources } from "../use.po";
+import { leadTimeText } from "../po-arrival-segment-text";
+import { PurchaseOrderArrivalSegments } from "./po-arrival-segments";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
@@ -38,6 +41,8 @@ type PurchaseOrderLinesTableProps = {
     lineDetails?: ResponsePurchaseOrderDTO["line_details"];
     /** Slugs of the lines that hold a WO of a unit in revision: each shows the marker (transaction-control BR15, AC21). */
     revisionLineSlugs?: ReadonlySet<string>;
+    /** The PO detail only (po-eta-lead-time ui.md): the lead time and the segment strip of each line. */
+    showArrival?: boolean;
 };
 
 type LineDetail = NonNullable<ResponsePurchaseOrderDTO["line_details"]>[string];
@@ -55,9 +60,10 @@ export const manualMarker = (detail: LineDetail, manualQty: number): string | nu
 export function PurchaseOrderLinesTable({
     items,
     currency,
-    totals, charges = [], corrected, itemExtras, recommendationLines, lineDetails, revisionLineSlugs,
+    totals, charges = [], corrected, itemExtras, recommendationLines, lineDetails, revisionLineSlugs, showArrival = false,
 }: PurchaseOrderLinesTableProps) {
     const showSource = recommendationLines !== undefined && Object.keys(recommendationLines).length > 0;
+    const columnCount = 12 + (currency !== "IDR" ? 1 : 0) + (showSource ? 1 : 0);
     // One cell after the last column of a footer row keeps the footer under the same columns.
     const sourceFill = showSource ? <TableCell className="p-0" /> : null;
     // One lookup for all lines of the PO, by `items[].slug` (BR11).
@@ -119,8 +125,11 @@ export function PurchaseOrderLinesTable({
                         const source = recommendationLines?.[item.slug];
                         const detail = lineDetails?.[item.slug];
                         const marker = detail === undefined ? null : manualMarker(detail, item.manual_qty);
+                        const leadTime = showArrival ? leadTimeText(item.lead_time_days) : null;
+                        const segments = showArrival ? item.arrival_segments : null;
 
-                        return <tr key={item.slug} className="border-b border-border/60 last:border-b-0">
+                        return <Fragment key={item.slug}>
+                        <tr className={cn("border-b border-border/60 last:border-b-0", segments && "border-b-0")}>
                             <td data-label="SKU" className="px-3 py-3 align-top font-mono text-xs font-bold">{lineSku(item)}</td>
                             <td data-label="Nama" className="px-3 py-3 align-top">
                                 <span className="text-sm font-bold text-foreground">{lineItemName(item)}</span><PoItemTypeChip type={item.item?.type} />{corrected?.lineSlugs.includes(item.slug) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
@@ -136,7 +145,10 @@ export function PurchaseOrderLinesTable({
                                 <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
                             </td>
                             <td data-label="Satuan" className="px-3 py-3 align-top text-xs">{lineUnitName(item)}</td>
-                            <td data-label="Estimasi tiba" className="px-3 py-3 align-top text-xs text-muted-foreground">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
+                            <td data-label="Estimasi tiba" className="px-3 py-3 align-top text-xs text-muted-foreground">
+                                {item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}
+                                {leadTime && <span className="block">{leadTime}</span>}
+                            </td>
                             <td data-label="Jumlah pesan" className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
                                 <span>{formatQuantity(item.ordered_qty)}</span>
                                 {itemUnitEquivalent(item) && <span className="block text-[10px] text-muted-foreground">{itemUnitEquivalent(item)}</span>}
@@ -175,6 +187,14 @@ export function PurchaseOrderLinesTable({
                                 </TableCell>
                             )}
                         </tr>
+                        {segments && (
+                            <tr className="border-b border-border/60 last:border-b-0">
+                                <td colSpan={columnCount} className="px-3 pb-3">
+                                    <PurchaseOrderArrivalSegments segments={segments} itemName={lineItemName(item)} />
+                                </td>
+                            </tr>
+                        )}
+                        </Fragment>;
                     })}
                 </tbody>
                 <tfoot>

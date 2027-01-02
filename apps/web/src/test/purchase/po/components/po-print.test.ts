@@ -184,7 +184,8 @@ describe("po-print (Purchase Order document print)", () => {
         const html = await getHtml();
         expect(html).toContain("Expected Shipping Date: 10 September 2026");
         expect(html).toContain("<dt>Estimated Arrival Date</dt><dd></dd>");
-        expect(html).toContain("<small>12 September 2026</small>");
+        // po-eta-lead-time AC18: the text under the item name uses the short month.
+        expect(html).toContain("<small>12 Sep 2026</small>");
     });
 
     test("prints a 4-decimal unit price in full", async () => {

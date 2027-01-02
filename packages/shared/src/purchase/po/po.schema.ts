@@ -510,6 +510,28 @@ export const PurchaseOrderPaymentSummaryResponseSchema = z.object({
 }).strict();
 export type PurchaseOrderPaymentSummaryResponseDTO = z.infer<typeof PurchaseOrderPaymentSummaryResponseSchema>;
 
+// po-eta-lead-time (api.md → Contract changes, BR2–BR10): the lead time segment chain of a PO detail item line.
+// The wire names stay English; the screen maps them to the Indonesian labels of ui.md.
+export const PurchaseOrderArrivalSegmentSourceSchema = z.enum(["ACTUAL", "ORDER_DEADLINE", "TERM_DUE", "NO_TERM", "PURCHASE_INPUT", "HISTORY"]);
+export type PurchaseOrderArrivalSegmentSourceDTO = z.infer<typeof PurchaseOrderArrivalSegmentSourceSchema>;
+const segmentDays = z.number().int().nonnegative();
+const knownSegment = <T extends readonly [PurchaseOrderArrivalSegmentSourceDTO, ...PurchaseOrderArrivalSegmentSourceDTO[]]>(sources: T) =>
+  z.object({ days: segmentDays, source: z.enum(sources) }).strict();
+// Produksi and Pengiriman may have no source: both values are null together (BR5, BR6).
+const optionalSegment = z.union([
+  z.object({ days: segmentDays, source: z.enum(["ACTUAL", "PURCHASE_INPUT", "HISTORY"]) }).strict(),
+  z.object({ days: z.null(), source: z.null() }).strict(),
+]);
+export const PurchaseOrderArrivalSegmentsSchema = z.object({
+  approval: knownSegment(["ACTUAL", "ORDER_DEADLINE"] as const),
+  payment_wait: knownSegment(["ACTUAL", "TERM_DUE", "NO_TERM"] as const),
+  production: optionalSegment,
+  shipping: optionalSegment,
+  total_days: segmentDays.nullable(),
+  estimated_arrival_date: zDate.nullable(),
+}).strict();
+export type PurchaseOrderArrivalSegmentsDTO = z.infer<typeof PurchaseOrderArrivalSegmentsSchema>;
+
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
   // S4-1 (BR6, BR8, BR18, AC19): the item, the line unit (the unit of ordered_qty, cancelled_qty, manual_qty,
@@ -534,6 +556,10 @@ const PurchaseOrderItemResponseSchema = z.object({
   line_total_idr: z.number().nonnegative(),
   expected_delivery_date: zDate.nullable(),
   estimated_arrival_date: zDate.nullable(),
+  // po-eta-lead-time (BR1, BR2), detail read only, additive (H06): the master lead time of the PO supplier on the item, and
+  // the segment chain. Absent on every other reader of this shape.
+  lead_time_days: z.number().int().nonnegative().nullable().optional(),
+  arrival_segments: PurchaseOrderArrivalSegmentsSchema.nullable().optional(),
   notes: z.string().nullable(),
   override_reason: z.string().nullable(),
   allocations: z.array(
