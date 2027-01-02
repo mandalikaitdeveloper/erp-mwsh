@@ -32,8 +32,8 @@ export async function supplierCategoryWaiters(): Promise<Array<{ pid: number; ro
             WHERE l.pid = w.pid AND l.granted
               AND (l.locktype = 'transactionid' OR (l.locktype = 'relation' AND l.mode IN ('RowShareLock', 'RowExclusiveLock')))
         ) AS row_locks
-        FROM pg_locks w
-        WHERE w.locktype = 'advisory' AND NOT w.granted
+        FROM pg_locks w JOIN pg_stat_activity a ON a.pid = w.pid
+        WHERE a.datname = current_database() AND w.locktype = 'advisory' AND NOT w.granted
           AND w.classid = 0 AND w.objid = ${SUPPLIER_CATEGORY}::oid AND w.objsubid = 1`;
 }
 

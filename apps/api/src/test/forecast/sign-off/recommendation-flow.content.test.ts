@@ -244,7 +244,8 @@ describe("lockUnits (flow.md → Lock order, PD2, L153)", () => {
              COUNT(l.pid) FILTER (WHERE l.granted)::int AS granted,
              COUNT(l.pid) FILTER (WHERE NOT l.granted)::int AS waiting
       FROM unnest(${keys}::text[]) AS k(key)
-      LEFT JOIN pg_locks l ON l.locktype = 'advisory' AND l.objsubid = 2
+      LEFT JOIN (pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid AND a.datname = current_database())
+        ON l.locktype = 'advisory' AND l.objsubid = 2
         AND l.classid::bigint = (hashtext('recommendation_unit')::bigint & 4294967295)
         AND l.objid::bigint = (hashtext(k.key)::bigint & 4294967295)
       GROUP BY k.key ORDER BY k.key`;

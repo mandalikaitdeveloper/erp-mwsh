@@ -317,8 +317,8 @@ describe("ordering under the account session lock", () => {
     async function waitForLockWaiters(accountId: string, count: number) {
         for (let attempt = 0; attempt < 200; attempt += 1) {
             const rows = await prisma.$queryRaw<Array<{ waiting: bigint }>>`
-                SELECT count(*) AS waiting FROM pg_locks
-                WHERE locktype = 'advisory' AND NOT granted AND classid = 7302001
+                SELECT count(*) AS waiting FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                WHERE a.datname = current_database() AND locktype = 'advisory' AND NOT granted AND classid = 7302001
                   AND objid::bigint = (hashtext(${accountId}) & x'7fffffff'::int)::bigint + CASE WHEN hashtext(${accountId}) < 0 THEN 2147483648 ELSE 0 END`;
             if (Number(rows[0]?.waiting ?? 0) >= count) return;
             await Bun.sleep(25);

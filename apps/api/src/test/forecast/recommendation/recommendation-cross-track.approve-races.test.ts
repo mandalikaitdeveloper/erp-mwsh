@@ -118,8 +118,8 @@ async function waiters(known: readonly SignOffUnit[]): Promise<Waiter[]> {
 /** The advisory locks of one domain key (`takeDomainLock`, `takeSharedDomainLock`), granted and waiting, with their modes (T1-R1-F1). */
 async function domainLocksOf(key: number): Promise<Array<{ pid: number; mode: string; granted: boolean }>> {
     return prisma.$queryRaw<Array<{ pid: number; mode: string; granted: boolean }>>`
-        SELECT l.pid, l.mode, l.granted FROM pg_locks l
-        WHERE l.locktype = 'advisory' AND l.objsubid = 1 AND l.classid::bigint = ${Math.floor(key / 2 ** 32)}::bigint AND l.objid::bigint = ${key % 2 ** 32}::bigint
+        SELECT l.pid, l.mode, l.granted FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+        WHERE a.datname = current_database() AND l.locktype = 'advisory' AND l.objsubid = 1 AND l.classid::bigint = ${Math.floor(key / 2 ** 32)}::bigint AND l.objid::bigint = ${key % 2 ** 32}::bigint
         ORDER BY l.pid`;
 }
 
