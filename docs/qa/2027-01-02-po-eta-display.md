@@ -41,8 +41,10 @@ touch emulation toggled the strip, and a DOM `click()` opened it. This is a tool
 
 ### Automated evidence
 
-Ledger rows `build`, `security FE`, and `review CODE` of the plan. Web logic `src/test/purchase/po` 1491 pass, 6 skipped;
-web UI `src/test/purchase/po` 1668 pass; web gate 8353 pass. The final gate runs in `branch-finish` on the final commit.
+Final run on `12e23598b` (the last code commit is `9a4a73fbf`, merged in `ea8a3b693`):
+web gate (conventions 0 error, arch 13 passed, logic 8353 passed, 6 skipped); full `test:ui` 537 files, 8167 passed;
+PO UI folder `src/test/purchase/po` 1670 passed (with the F1 case). `check:security` PASS (26 changed files).
+Counts before the Q1 and F1 fixes (ledger rows `build`, `fix Q1`): logic 1491 passed, 6 skipped; PO UI folder 1668 passed.
 
 ## Black box
 
