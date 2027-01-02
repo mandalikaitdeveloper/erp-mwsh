@@ -2,7 +2,7 @@
 
 Date: 2027-01-02 · Branch: `feature/po-eta-display` · Plan: [2027-01-02-po-eta-display](../plans/2027-01-02-po-eta-display.md)
 Modules: [purchase/po-eta-lead-time](../modules/purchase/po-eta-lead-time/README.md)
-Head commit: `bd4bf3b7d` · Team mode: team · QA holder: mikaeladityan.99
+Head commit: `ea8a3b693` · Team mode: team · QA holder: mikaeladityan.99
 Result: PASS · Sign-off: mikaeladityan.99, 2027-01-02
 
 ## Environment
@@ -64,6 +64,7 @@ web UI `src/test/purchase/po` 1668 pass; web gate 8353 pass. The final gate runs
 | BB14 | AC26 | boundary | Automated: all lines on one date | Header shows that date | As expected | PASS | `po-print-preview.test.ts` → "AC26: the header date is the one date of all lines, else blank" |
 | BB15 | AC27 | main | Live: PO list, category Impor, tab Ordered, panel `Item PO` | Both PO B lines show the global date 22/04/2027 with `LT global`, also the ATA line | As expected | PASS | `after-list-itempo.png` |
 | BB16 | – | state | Loading and error of the detail page | Unchanged existing states | Not changed by this branch; not run live | PASS | diff review: no loading or error code changed |
+| BB17 | AC25 | a11y | Live: PO A, `Tahapan` of `GB-2GOREXT` closed, then open | Closed: no `aria-controls`; open: `aria-expanded=true` and every `aria-controls` id resolves | Closed: `aria-controls` absent; open: two ids (card and row), both resolve | PASS | `po-arrival-segments.test.tsx` → "F1: aria-controls names only mounted strips"; live DOM read |
 
 Before and after: `before-desktop-A-closed.png`, `before-desktop-A-open.png`, and `before-phone-A-open.png` show the old
 screen. The cell showed 2 Apr 2027 `LT 90 hari` for `GB-2GOREXT`, while its open strip showed 24 Feb 2027; the partial
@@ -92,13 +93,16 @@ line showed `Total —` and "Belum lengkap". The new screen shows one date per l
 
 CODE review (another model family): `codex:gpt-6-luna high`, round 1 APPROVED at `56d135ac0`, record
 `docs/reviews/2027-01-02-po-eta-display-code-branch-r1.md`; round 2 (delta Q1) APPROVED at `7c88a99b1`, record
-`docs/reviews/2027-01-02-po-eta-display-code-branch-r2.md`.
+`docs/reviews/2027-01-02-po-eta-display-code-branch-r2.md`; round 3 (delta F1), record
+`docs/reviews/2027-01-02-po-eta-display-code-branch-r3.md`. QA final review: r1 APPROVED with F1 low at `e85f6b198`
+(`docs/reviews/2027-01-02-po-eta-display-qa-final-r1.md`); r2 on the F1 fix (`docs/reviews/2027-01-02-po-eta-display-qa-final-r2.md`).
 
 ## Findings
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | BB10 | Wide table: the basis line "LT global · 90 hari" wrapped onto three lines in the `Estimasi Tiba` column | FE | fixed in `a38a83db5` |
+| F1 | low | QA final review r1 | The `Tahapan` toggle named strip ids in `aria-controls` while the strips were not mounted (FU05, IDREF) | FE | fixed in `9a4a73fbf` |
 
 The `Tahapan` button is 36 px high at 390 px. The 44 px touch target is a target in `docs/DESIGN.md` → Fiori Visual
 Alignment, not a rule; a feature file must not apply it. WCAG 2.5.8 (24 px) holds. No finding.
