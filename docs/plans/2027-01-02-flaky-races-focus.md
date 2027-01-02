@@ -48,6 +48,15 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| repro | – | claude:opus | e831016f7 | M74-3 with a `flamboyan_frf` holder of `pg_advisory_lock_shared(7302001)`; focus probe (30 runs) in a scratch worktree | 1; 0 | M74-3 1 fail with a foreign pid (`/tmp/flaky-races-focus/m743-repro.log`); focus not moved at the message in 30 of 30 (`/tmp/flaky-races-focus/probe.txt`); scratch removed |
+| build | T1 | claude:sonnet-5-6 (Orca ctx_75e090b5f055) | 79058e7a3 → bf1c74c34 | approve-races with the foreign holder (RED, GREEN); six T1 paths; api typecheck | 1 → 0; 0; 0 | RED 7/1, GREEN 8/0, 555 pass 0 fail. Orchestrator rerun GREEN with a holder: 8/0 |
+| build | T2 | claude:sonnet-5-6 (Orca ctx_9f9d4293c17b) | 79058e7a3 → 1cab2a6a4 (bugfix/flaky-races-focus-fe) | probe; `test:ui src/test/qc/incoming` x1 and x3 under 8 `yes` processes; web typecheck | 0 | probe 30/30 unfocused; 1367 pass each run (`/tmp/flaky-races-focus/t2-load.log`) |
+| fix dispatch | T2 | claude:sonnet-5-6 (Orca ctx_07b2b9e5afcc) | 1cab2a6a4 → fd13e614b | restore the bare assert at `hold-action-dialog.test.tsx:475` (the focus must stay there; the plan listed it by mistake, worker note accepted) | 0 | hold-action-dialog 40 pass; web typecheck 0. No lesson: a plan line slip found at once |
+| merge fe track | T2 | claude:opus | bf1c74c34 → 88eb7c15c | `git merge --no-ff bugfix/flaky-races-focus-fe` | 0 | no conflict |
+| plan change | T3 | claude:opus | 88eb7c15c → c92094d64 | user chose a machine guard after L153 and L524 did not stop seven unscoped reads | 0 | T3 added |
+| build | T3 | claude:sonnet-5-6 (Orca ctx_6bfe2a4ef4eb) | c92094d64 → 6c6641320 | `test src/test/conventions/pg-locks-scope.test.ts`; api typecheck; check:conventions | 0 | 2 pass; RED 7 of 7 flagged on 79058e7a3, 0 on HEAD (`/tmp/flaky-races-focus/t3-red.log`). Orchestrator rerun 2/0 |
+| lessons | – | claude:opus | 6c6641320 | `lessons.ts new` L711; L153 owner line in `backend-testing/references/integrity.md` names the new guard; `frontend-testing` flaky row | 0 | `lessons.ts check` ok (fold warning: 150 active) |
+| security | T1–T3 | claude:opus | 6c6641320 | `check:security` from e831016f7 | 0 | PASS (12 changed files, 0 security scope(s)); test files only, no production source |
 
 ## Record
 

@@ -190,6 +190,7 @@ confirmed environment, account, scope, and data boundary. Otherwise record
 | `document is not defined` | jsdom pragma missing | Add `/** @vitest-environment jsdom */` |
 | Test runs in the wrong suite | File name does not match the config globs | `.test.ts` / `use.*.test.tsx` = logic; other `.test.tsx` = UI |
 | Element not found right after a click | Assertion did not wait | `await waitFor(...)` or `findBy*` |
+| Focus on another element after a refused save | The focus moves in an effect after the error render (`useFocusFirstError`) | `await waitFor(() => expect(document.activeElement).toBe(target))` (L711) |
 | Radix act warning or unmount timer error | Pending Radix timers | Keep `src/test/setup.ts`; with fake timers, run pending timers before the test ends |
 | Value differs per machine | Real env or host time zone | `vi.stubEnv`; format with `@/lib/utils` (FD08) |
 
