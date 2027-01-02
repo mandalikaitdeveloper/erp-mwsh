@@ -95,7 +95,7 @@ Notes:
 - Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=n/a; FE=mikaeladityan.99; QA=mikaeladityan.99`
 - QA report: `docs/qa/2027-01-02-po-eta-display.md` (README QA scope, revision 2027-01-02: black box AC1, AC9, AC16, AC18–AC27; white box BR1, BR7, BR9, BR11–BR13)
 - Contract SHA: n/a
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): the approval commit `docs(plan): PO arrival estimate display approved` (recorded in the ledger)
 - Base commit: aff8dd79f (origin/staging)
 - Environment per track: fe — no database; web test suites only (`test:logic`, `test:ui`); QA live check: dev database of the main checkout read-only, API and Vite ports chosen at T13
 
@@ -104,3 +104,8 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus-5-5 (SA) | 3fc997d08 | SA hand-off note | 0 | part A PASS: every 2027-01-02 answer in the README and `ui.md`; 0 ASSUMPTION; AC20–AC27 testable; Screen design decisions before the `Elements` tables |
+| self-review ARC | – | claude:opus-5-5 (ARC) | 9aa9df7b9 | `feature-plan` checklist; `references/plan-checks.md` greps (callers and tests of the changed labels and helpers) | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; BE n/a; no contract lock (no Prisma or `@erp/shared` change, inspected in the brief); `po-print-preview.test.ts` added to T9 from the grep |
+| review DESIGN+PLAN r1 | – | codex:gpt-6-luna high (Orca ctx_0d596e1897c6) | 9aa9df7b9 | docs delta aff8dd79f..9aa9df7b9 | 0 | REVISE: F1 medium (AC1 vs BR11), F2 low (no SOP decisions). Both accepted and fixed in d37c8d3e8. Record `docs/reviews/2027-01-02-po-eta-display-plan-r1.md`. No lesson: a revised rule left one old AC; L178 already says to grep the README after a rule change |
+| review DESIGN+PLAN r2 | – | codex:gpt-6-luna high (Orca ctx_5dd78b831cbf) | d37c8d3e8 | delta 9aa9df7b9..d37c8d3e8 | 0 | REVISE: F1 medium (AC1 must exclude the BR7 ATA exception). Accepted, fixed in 6138153b4. Record `-plan-r2.md`. No lesson: same AC as r1 |
+| review DESIGN+PLAN r3 | – | codex:gpt-6-luna high (Orca ctx_a9f14b5ea6c9) | 6138153b4 | delta d37c8d3e8..6138153b4 | 0 | APPROVED, 0 findings. Record `-plan-r3.md` |
+| start bundle | – | user | 6138153b4 | module docs delta + plan, execution mode, executors | – | user 2027-01-02: "lanjut semuanya sampai selesai dan merge" = approve docs and plan, mode 1, roster "Sama" (asked before discovery) |
