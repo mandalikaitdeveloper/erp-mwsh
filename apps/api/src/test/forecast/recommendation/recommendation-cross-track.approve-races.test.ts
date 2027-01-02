@@ -142,7 +142,7 @@ const DOMAIN_KEY = `DOMAIN:domain:${SUPPLIER_CATEGORY}`;
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** A connection that keeps the unit lock until `release()`. It resolves after the lock is taken. */
-const holdUnit = async (unit: SignOffUnit): Promise<Held> => track(await holdRows((tx) => lockUnits(tx, [unit], "EXCLUSIVE"), async () => undefined));
+const holdUnit = async (unit: SignOffUnit): Promise<Held> => track(await holdRows((tx) => lockUnits(tx, [unit], "EXCLUSIVE"), async () => undefined, { timeout: 180_000 }));
 
 /** A connection that keeps the supplier row `FOR UPDATE` until `release()`. */
 const holdSupplier = async (supplierId: number): Promise<Held> =>
