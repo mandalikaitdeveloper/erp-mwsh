@@ -139,3 +139,5 @@ Notes:
 | start bundle | user | approved 2027-01-02 | design + plan, mode 1, executors claude:sonnet-5-6 (Orca) for contract, be, fe |
 | T6 contract | claude:sonnet-5-6 (Orca ctx_15e39190ccc8) | 34779a080 → 34dd3e04c | RED 154/6 then 160/0; shared gate 3671/0; api+web typecheck 0 errors with NODE_OPTIONS 8192 (first run OOM exit 137, L067 known; no lesson). Orchestrator rerun: shared tracking 160/0 |
 | T7 hand-off ARC | ARC (claude:opus-5-5) | this commit | Contract SHA 34dd3e04c = Fork SHA; PRD `contract-locked`, Next: BE, FE |
+| T8 be | claude:sonnet-5-6 (Orca ctx_ddda195bf2b6) | 34dd3e04c → eb431f6bf | RED 14 fail then GREEN; tracking folder 628/0; API typecheck 0 |
+| T9 be | claude:sonnet-5-6 (Orca ctx_ddda195bf2b6) | eb431f6bf → b4a30f134 | RED 5 fail then GREEN; checkpoint before T10 (L215). Orchestrator rerun: shipment-etas + deliveries 33/0 |
