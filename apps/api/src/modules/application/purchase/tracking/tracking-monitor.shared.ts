@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { escapeLike } from "../../../../lib/sql-like.js";
 import type { ShipmentOrderRow } from "./tracking-shipment-order.shared.js";
+import { poEtaLeadDays } from "./tracking-eta-history.shared.js";
 import {
     PURCHASE_TRACKING_INDICATOR,
     PURCHASE_TRACKING_PO_ACTIVE_STATUS,
@@ -443,6 +444,7 @@ const MS_PER_DAY = 86_400_000;
 /** api.md → Response (GET /:poSlug): the `eta` block. Without an ETA row the PO ETA is both the first and the latest PO ETA. */
 export const buildEtaBlock = (input: {
     row: { initial_eta_date: Date; eta_date: Date; version: number } | null;
+    po_date: Date;
     expected_delivery_date: Date | null;
     latest_eta_date: Date | null;
     canRevise: boolean;
@@ -459,6 +461,7 @@ export const buildEtaBlock = (input: {
             : null,
         version: input.row?.version ?? 0,
         can_revise: input.canRevise,
+        po_eta_lead_days: poEtaLeadDays(poEta, input.po_date),
     };
 };
 

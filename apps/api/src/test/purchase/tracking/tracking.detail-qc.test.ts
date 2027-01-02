@@ -135,7 +135,8 @@ describe("AC9: scope", () => {
 
 describe("AC12: the ETA block", () => {
     const seedRevised = async () => {
-        const po = await seedItemTrackingPo({ quantities: [10_000] });
+        // The PO date is fixed: `po_eta_lead_days` counts from it.
+        const po = await seedItemTrackingPo({ quantities: [10_000], po_date: day("2026-12-01") });
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { expected_delivery_date: day("2027-01-10") } });
         await prisma.purchaseTrackingPoEta.create({
             data: { po_id: po.po_id, initial_eta_date: day("2027-01-10"), eta_date: day("2027-01-18"), version: 3, updated_by: "seed@test.local" },
@@ -150,7 +151,7 @@ describe("AC12: the ETA block", () => {
 
         expect(detail.eta).toEqual({
             initial_eta_date: day("2027-01-10"), po_eta_date: day("2027-01-18"), latest_eta_date: day("2027-01-18"),
-            initial_delay_days: 8, version: 3, can_revise: false,
+            initial_delay_days: 8, version: 3, can_revise: false, po_eta_lead_days: 48,
         });
         expect(detail).toMatchObject({ latest_eta_date: day("2027-01-18"), overdue_days: 2, indicators: ["OVERDUE"], next_action: "FOLLOW_UP_SUPPLIER" });
     });
@@ -176,7 +177,7 @@ describe("AC12: the ETA block", () => {
 
         expect((await detailOf(withEta)).eta).toMatchObject({ initial_eta_date: day("2027-01-30"), po_eta_date: day("2027-01-30"), latest_eta_date: day("2027-01-30"), initial_delay_days: 0, version: 0 });
         expect((await detailOf(without)).eta).toEqual({
-            initial_eta_date: null, po_eta_date: null, latest_eta_date: null, initial_delay_days: null, version: 0, can_revise: false,
+            initial_eta_date: null, po_eta_date: null, latest_eta_date: null, initial_delay_days: null, version: 0, can_revise: false, po_eta_lead_days: null,
         });
     });
 

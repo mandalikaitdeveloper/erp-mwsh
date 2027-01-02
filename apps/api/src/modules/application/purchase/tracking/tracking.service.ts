@@ -65,7 +65,7 @@ import {
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingEtaHistoryDTO,
-    type RequestPurchaseTrackingPoEtaDTO,
+    type RequestPurchaseTrackingPoEtaDaysDTO,
     type ResponsePurchaseTrackingEtaHistoryListDTO,
     type ResponsePurchaseTrackingPoEtaResultDTO,
     type QueryPurchaseTrackingProductionItemDTO,
@@ -641,6 +641,7 @@ export const detail = async (poSlug: string, actor: Actor, now: Date = new Date(
             ...quantities,
             eta: buildEtaBlock({
                 row: etaRow,
+                po_date: po.po_date,
                 expected_delivery_date: po.expected_delivery_date,
                 latest_eta_date: monitor.latest_eta_date,
                 // BR22: a revisable status, Belum dikirim above 0, and the write key.
@@ -1909,16 +1910,15 @@ export const setRemark = (poSlug: string, body: RequestPurchaseTrackingRemarkDTO
 export type PoEtaResult = { eta: ResponsePurchaseTrackingPoEtaResultDTO["eta"]; replayed: boolean };
 
 const etaNotRevisable = (message: string): ConflictError => new ConflictError(message, PURCHASE_TRACKING_ERROR_CODE.ETA_NOT_REVISABLE);
-const dayOfText = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 
-const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> => {
+const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDaysDTO, actor: Actor): Promise<PoEtaResult> => {
     const reason = body.reason?.trim() || undefined;
     const outcome = await executeCommand<ResponsePurchaseTrackingPoEtaResultDTO>({
         poSlug,
         itemLinesOnly: true,
         actor,
         idempotencyKey: body.idempotency_key,
-        hash: hashRequest({ action: "PO_ETA_SET", po_slug: poSlug, expected_version: body.expected_version, eta_date: body.eta_date, reason: reason ?? null }),
+        hash: hashRequest({ action: "PO_ETA_SET", po_slug: poSlug, expected_version: body.expected_version, lead_time_days: body.lead_time_days, reason: reason ?? null }),
         parse: (stored) => ResponsePurchaseTrackingPoEtaResultSchema.parse(stored),
         run: async (tx, po, identity) => {
             // A draft or a PO that waits for approval is not in PO Tracking (404); BR22 closes the rest.
@@ -1928,9 +1928,9 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
             if (!isPoEtaRevisable(po.status, Number(unshipped.toFixed(2)))) throw etaNotRevisable("ETA PO tidak dapat diubah: semua kuantitas sudah dikirim.");
             const existing = await tx.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id } });
             if (body.expected_version !== (existing?.version ?? 0)) throw staleRevision();
-            const next = dayOfText(body.eta_date);
-            if (next.getTime() < po.po_date.getTime()) throw fieldRefused([{ path: ["eta_date"], message: "ETA tidak boleh sebelum tanggal PO" }]);
-            if (existing && sameDay(existing.eta_date, next)) throw fieldRefused([{ path: ["eta_date"], message: "ETA sama dengan ETA PO saat ini" }]);
+            // shipment-eta-list BR7: the server computes the date from the PO date in calendar days (both are UTC midnight).
+            const next = new Date(po.po_date.getTime() + body.lead_time_days * MS_PER_DAY);
+            if (existing && sameDay(existing.eta_date, next)) throw fieldRefused([{ path: ["lead_time_days"], message: "ETA sama dengan ETA PO saat ini" }]);
             if (existing && !reason) throw fieldRefused([{ path: ["reason"], message: "Alasan wajib diisi" }]);
             // The PO lock above serializes writers; the version guard keeps the update atomic (D12, D14).
             let row: { initial_eta_date: Date; eta_date: Date; version: number };
@@ -1948,7 +1948,7 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
             return {
                 result: {
                     eta: buildPoEtaBlock({
-                        status: po.status, expectedDeliveryDate: po.expected_delivery_date, row, unshippedQty: unshipped,
+                        status: po.status, poDate: po.po_date, expectedDeliveryDate: po.expected_delivery_date, row, unshippedQty: unshipped,
                         earliestOpenShipmentEta: openEta._min.eta_date, canWrite: true,
                     }),
                 },
@@ -1958,7 +1958,7 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
                     operation: existing ? "UPDATE" : "SET",
                     reason,
                     before: existing ? { eta_date: dayText(existing.eta_date) } : null,
-                    after: { eta_date: body.eta_date },
+                    after: { eta_date: dayText(next) },
                 },
             };
         },
@@ -1966,7 +1966,7 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
     return { eta: outcome.result.eta, replayed: outcome.replayed };
 };
 
-export const revisePoEta = (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> =>
+export const revisePoEta = (poSlug: string, body: RequestPurchaseTrackingPoEtaDaysDTO, actor: Actor): Promise<PoEtaResult> =>
     runRevisePoEta(poSlug, body, actor);
 
 export const listEtaHistory = async (

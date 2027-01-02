@@ -27,7 +27,7 @@ import {
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
-    type RequestPurchaseTrackingPoEtaDTO,
+    type RequestPurchaseTrackingPoEtaDaysDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
@@ -134,7 +134,7 @@ export const listEtaHistoryHandler = async (c: TrackingContext) => {
 // A replay returns the first result and writes no second event.
 export const revisePoEtaHandler = async (c: TrackingContext) => {
     const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
-    const body = getValidated<RequestPurchaseTrackingPoEtaDTO>(c, "json");
+    const body = getValidated<RequestPurchaseTrackingPoEtaDaysDTO>(c, "json");
     const { eta, replayed } = await trackingService.revisePoEta(poSlug, body, c.get("user"));
     if (replayed) return sendSuccess(c, { eta, replayed: true }, 200);
     await logActivity(c, "UPDATE", `Revised tracking PO ETA of PO ${poSlug}`);
