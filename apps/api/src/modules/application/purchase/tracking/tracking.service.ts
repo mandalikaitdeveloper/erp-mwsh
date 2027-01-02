@@ -19,6 +19,7 @@ import {
     addDays,
 } from "../internal/purchase-order.shared.js";
 import { productionRowItemFields, readProductionItemPage, readProductionItemTotals } from "./production-items.shared.js";
+import { groupShipmentOrder, loadShipmentOrder } from "./tracking-shipment-order.shared.js";
 import {
     assertBatchTotal,
     assertBatchNotInDelivery,
@@ -358,6 +359,9 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
 // ─── List ────────────────────────────────────────────────────────────────────
 const dayTextOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
+/** shipment-eta-list BR1: a list row shows the ETA of at most this many shipments. */
+const LIST_SHIPMENT_ETAS = 3;
+
 /** The PO record of a list page: the shared select plus the PO source of the row (BR5, N3). */
 const monitorPoSelect = { ...poSelect, source: true } satisfies Prisma.PurchaseOrderSelect;
 
@@ -388,11 +392,13 @@ export const list = async (
         const records = new Map((await db.purchaseOrder.findMany({ where: { id: { in: ids } }, select: monitorPoSelect })).map((record) => [record.id, record]));
         const facts = await loadFacts(db, ids);
         const inTransit = await loadInTransitByItem(db, ids);
+        // shipment-eta-list BR1, BR2: the first three shipments of each PO of the page, in one statement.
+        const shipments = groupShipmentOrder(await loadShipmentOrder(db, ids, LIST_SHIPMENT_ETAS));
         return {
             items: monitor.rows.map((row) => {
                 const record = records.get(row.po_id);
                 if (!record) throw poNotFound();
-                return toMonitorRow(buildRow(toPoRow(record), facts.get(row.po_id) ?? emptyFacts(), now), row, record, inTransit);
+                return toMonitorRow(buildRow(toPoRow(record), facts.get(row.po_id) ?? emptyFacts(), now), row, record, inTransit, shipments.get(row.po_id) ?? []);
             }),
             total: monitor.total,
             page: query.page,
@@ -622,7 +628,8 @@ export const detail = async (poSlug: string, actor: Actor, now: Date = new Date(
         const etaRow = await db.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id }, select: { initial_eta_date: true, eta_date: true, version: true } });
         const pendingFollowups = await db.purchaseRejectFollowup.count({ where: { po_id: po.id, status: "PENDING" } });
         const unshipped = base.items.reduce((sum, item) => sum + (item.remaining_to_ship_qty ?? 0), 0);
-        const row = toMonitorRow(base, monitor, { source: extra.source, items: po.items }, inTransit);
+        const shipments = await loadShipmentOrder(db, [po.id], LIST_SHIPMENT_ETAS);
+        const row = toMonitorRow(base, monitor, { source: extra.source, items: po.items }, inTransit, shipments);
         const quantities = withDetailQuantities({ items: base.items, totals: row.totals }, itemIds, qc, inTransit);
         return {
             ...base,

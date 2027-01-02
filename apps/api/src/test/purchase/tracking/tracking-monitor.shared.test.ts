@@ -97,6 +97,23 @@ describe("AC12: the latest ETA follows the PO ETA revision and the shipments", (
     });
 });
 
+describe("the PO ETA of the quantity not shipped (shipment-eta-list BR3)", () => {
+    test("an open PO with a quantity not shipped has it, with the PO ETA; with everything shipped it does not", async () => {
+        const po = await seedPoWithEta("2027-01-15");
+        expect(await monitor(po, "2027-01-01")).toMatchObject({ has_unshipped: true, po_eta_date: day("2027-01-15") });
+
+        await seedShipment(po, { shipped_on: day("2027-01-02"), eta_date: day("2027-01-20"), items: [{ index: 0, qty: 10_000 }] });
+        expect(await monitor(po, "2027-01-03")).toMatchObject({ has_unshipped: false });
+    });
+
+    test("a history PO never has it, even with a quantity not shipped", async () => {
+        const po = await seedPoWithEta("2027-01-15");
+        await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
+
+        expect(await monitor(po, "2027-01-03", { tab: "history" })).toMatchObject({ has_unshipped: false });
+    });
+});
+
 describe("one statement", () => {
     test("the rows and the seven cards come from one $queryRaw call", async () => {
         await seedPoWithEta("2027-01-15");
