@@ -29,7 +29,7 @@ Every new response field is optional in `@erp/shared`, so a deployed client stil
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `po_eta_lead_days` | int ≥ 0 \| null | Latest PO ETA − PO date in calendar days; null without a PO ETA (BR9). A stored replay result without the field still parses |
+| `po_eta_lead_days` | int ≥ 0 \| null | Latest PO ETA − PO date in calendar days; null without a PO ETA (BR9). Optional in the schema |
 
 ## Changed request
 
@@ -44,7 +44,9 @@ Every new response field is optional in `@erp/shared`, so a deployed client stil
 Service: ETA PO = `po_date` + `lead_time_days` (calendar days, UTC date arithmetic on the `@db.Date` value). The request hash
 uses `lead_time_days`. The checks keep their order and codes: state guards (409 `ETA_NOT_REVISABLE`), version (409
 `STALE_VERSION`), same ETA (422 at `lead_time_days`), reason (422 at `reason`). The check "ETA before the PO date" goes: a
-value ≥ 0 cannot break it. The journal row keeps the old and new dates (tracking-simplify BR8).
+value ≥ 0 cannot break it. The journal row keeps the old and new dates (tracking-simplify BR8). A command key stored before the release holds a hash over `eta_date`; the same key with the new
+body has another hash, so the route returns 409 `IDEMPOTENCY_CONFLICT` before it parses the stored result
+(`tracking.service.ts:765`). No stored result of the old shape is ever returned.
 
 This is a request change. The web app and the API deploy together from one release; no other client calls this route
 (`apps/api/src/modules/integration/` has no tracking route).
