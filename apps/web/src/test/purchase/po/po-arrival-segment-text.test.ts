@@ -1,7 +1,7 @@
 // po-eta-lead-time ui.md → Elements (BR2, BR5, BR6): the Indonesian label of each wire source, and the note of a segment without a source.
 import { describe, expect, test } from "vitest";
 import type { PurchaseOrderArrivalSegmentsDTO } from "@erp/shared/purchase/po/po.schema";
-import { arrivalSegmentRows, arrivalTotalText, leadTimeText } from "@/features/purchase/po/po-arrival-segment-text";
+import { arrivalBasisText, arrivalSegmentRows, arrivalTotalText, leadTimeText } from "@/features/purchase/po/po-arrival-segment-text";
 
 const segments = (over: Partial<PurchaseOrderArrivalSegmentsDTO> = {}): PurchaseOrderArrivalSegmentsDTO => ({
     approval: { days: 7, source: "ORDER_DEADLINE" },
@@ -59,6 +59,13 @@ describe("arrivalTotalText and leadTimeText", () => {
         expect(arrivalTotalText(49)).toBe("Total 49 hari");
         expect(arrivalTotalText(0)).toBe("Total 0 hari");
         expect(arrivalTotalText(null)).toBe("Total —");
+    });
+
+    test("AC20, AC21: the basis reads LT global or Rinci, with its days", () => {
+        expect(arrivalBasisText("GLOBAL", 45)).toBe("LT global · 45 hari");
+        expect(arrivalBasisText("DETAIL", 49)).toBe("Rinci · 49 hari");
+        expect(arrivalBasisText("DETAIL", 0)).toBe("Rinci · 0 hari");
+        expect(arrivalBasisText(null, null)).toBeNull();
     });
 
     test("the lead time reads LT <n> hari, and nothing when not set", () => {
