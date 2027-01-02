@@ -60,6 +60,14 @@ its hand-off.
 
 ## Record
 
+Bug: (1) M74-3 of `recommendation-cross-track.approve-races.test.ts` saw a second granted ShareLock of a foreign pid under the parallel suite. (2) The AC14 focus assert of `hold-action-dialog.test.tsx` saw another textarea focused in CI frontend-ui (1).
+Root cause: (1) `domainLocksOf` read `pg_locks` for the whole cluster; each parallel worker has its own database clone — evidence: foreign-database holder repro (`/tmp/flaky-races-focus/m743-repro.log`). Six more reads had the same gap. (2) `useFocusFirstError` moves the focus in a passive effect after the error render; the test asserted the focus at once — evidence: probe 30 of 30 unfocused at the message (`/tmp/flaky-races-focus/probe.txt`). Nine more asserts had the same form.
+Fix: T1 joins `pg_stat_activity` and filters `datname = current_database()` in the seven reads (bf1c74c34). T2 waits for the moved focus with `waitFor` in ten asserts (1cab2a6a4, fd13e614b). T3 adds the guard `src/test/conventions/pg-locks-scope.test.ts` (6c6641320).
+Test: M74-3 with a foreign holder — 7/1 before, 8/0 after; the guard flags 7 of 7 reads on 79058e7a3 and 0 on HEAD; `test:ui src/test/qc/incoming` 1367 pass, 3 times under CPU load.
+Verification: T1 six paths 555 pass, 0 fail; api typecheck 0; T3 2 pass; check:conventions 0 errors; web typecheck 0; `check:security` PASS (0 security scope). The full gate follows in `branch-finish` §2.
+Security: none — checked: test code and skill docs only; no production source, route, query of the app, or secret changes; the new test reads files under `src/test/` only.
+Review: PENDING
+Related risks: a bare focus assert stays right when the focus moves in a click handler or must stay; the web side has no machine check (L711 names why).
 QA report: n/a — test code only; no endpoint, screen, or form change.
 
-Lessons: PENDING
+Lessons: L711 (new); L153 owner line updated with the T3 guard.
