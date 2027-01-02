@@ -368,16 +368,21 @@ export const RequestPurchaseTrackingRemarkSchema = z.strictObject({
 });
 export type RequestPurchaseTrackingRemarkDTO = z.input<typeof RequestPurchaseTrackingRemarkSchema>;
 
-// PUT /:poSlug/eta (PU4 BR8, BR22). expected_version 0 means no ETA row yet. The strict object has no status, count,
-// first-ETA, or version-result key (AB3). The reason is required when the PO has a latest PO ETA; the service checks that
-// (422 at `reason`); the schema bounds it to 1-500 characters after trim. The service also checks the date against the PO date.
-export const RequestPurchaseTrackingPoEtaSchema = z.strictObject({
+// PUT /:poSlug/eta (shipment-eta-list BR7, BR8; PU4 BR8, BR22). The service computes ETA PO = PO date + lead_time_days.
+// expected_version 0 means no ETA row yet. The strict object has no eta_date, status, count, first-ETA, or version-result
+// key (AB3). The reason is required when the PO has a latest PO ETA; the service checks that (422 at `reason`); the schema
+// bounds it to 1-500 characters after trim.
+export const RequestPurchaseTrackingPoEtaDaysSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
   expected_version: PoRemarkVersionSchema,
-  eta_date: StockBusinessDateSchema,
+  lead_time_days: z
+    .number({ error: "Lead time harus berupa angka" })
+    .int("Lead time harus bilangan bulat")
+    .min(0, "Lead time minimal 0 hari")
+    .max(365, "Lead time maksimal 365 hari"),
   reason: StockReasonSchema.optional(),
 });
-export type RequestPurchaseTrackingPoEtaDTO = z.input<typeof RequestPurchaseTrackingPoEtaSchema>;
+export type RequestPurchaseTrackingPoEtaDaysDTO = z.input<typeof RequestPurchaseTrackingPoEtaDaysSchema>;
 
 // Multipart part names of the shipment save (api.md → "Shipment create and edit").
 // Part `payload` holds one JSON text that the shipment create or update schema validates;
@@ -607,6 +612,14 @@ export const ResponsePurchaseTrackingTotalSchema = z.object({
 });
 export type ResponsePurchaseTrackingTotalDTO = z.infer<typeof ResponsePurchaseTrackingTotalSchema>;
 
+// shipment-eta-list BR1, BR2: one shipment of a list row; `no` is its entry number in the PO (created_at, id).
+export const ResponsePurchaseTrackingShipmentEtaSchema = z.object({
+  no: z.number().int().min(1),
+  eta_date: zDate.nullable(),
+  arrived_on: zDate.nullable(),
+});
+export type ResponsePurchaseTrackingShipmentEtaDTO = z.infer<typeof ResponsePurchaseTrackingShipmentEtaSchema>;
+
 export const ResponsePurchaseTrackingRowSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),
@@ -644,6 +657,11 @@ export const ResponsePurchaseTrackingRowSchema = z.object({
   // BR5: PU1 fields. Until the PU1 lock `source` is the PO source and `priority` is null.
   source: PurchaseOrderSourceEnumSchema.optional(),
   priority: z.string().nullable().optional(),
+  // Additive (shipment-eta-list BR1 to BR4, H06): the first three shipments, the count of all shipments, and the PO ETA
+  // of the quantity not shipped (BR3; null when the PO has none).
+  shipment_etas: z.array(ResponsePurchaseTrackingShipmentEtaSchema).max(3).optional(),
+  shipment_count: z.number().int().nonnegative().optional(),
+  unshipped_eta: z.object({ eta_date: zDate.nullable() }).nullable().optional(),
 });
 export type ResponsePurchaseTrackingRowDTO = z.infer<typeof ResponsePurchaseTrackingRowSchema>;
 
@@ -674,6 +692,8 @@ export const ResponsePurchaseTrackingEtaSchema = z.object({
   version: PoRemarkVersionSchema,
   // BR22 and the write key.
   can_revise: z.boolean(),
+  // Additive (shipment-eta-list BR9): latest PO ETA − PO date in calendar days; null without a PO ETA.
+  po_eta_lead_days: z.number().int().nonnegative().nullable().optional(),
 });
 export type ResponsePurchaseTrackingEtaDTO = z.infer<typeof ResponsePurchaseTrackingEtaSchema>;
 
@@ -822,6 +842,9 @@ export const ResponsePurchaseTrackingDeliverySchema = z.object({
   arrival_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
   // lot-inspection BR31: the different flags of the items in this shipment.
   quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)),
+  // Additive (shipment-eta-list BR5): entry number of this shipment and the count of all shipments of its PO.
+  shipment_no: z.number().int().min(1).optional(),
+  shipment_count: z.number().int().min(1).optional(),
 });
 export type ResponsePurchaseTrackingDeliveryDTO = z.infer<typeof ResponsePurchaseTrackingDeliverySchema>;
 

@@ -77,7 +77,7 @@ describe("Riwayat: column Status Tracking (BR1)", () => {
     test("the column Status Tracking replaces Status PO and shows the tracking status pill", () => {
         renderHistory();
         const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
-        expect(headers).toEqual(["Nomor PO", "Supplier", "Kategori", "Status Tracking", "Status Pembayaran", "ETA", "ATA", "Keterangan"]);
+        expect(headers).toEqual(["Nomor PO", "Supplier", "Kategori", "Status Tracking", "Status Pembayaran", "ETA 1", "ETA 2", "ETA 3", "ATA", "Keterangan"]);
         const cell = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell")[3] as HTMLElement;
         expect(within(cell).getByText("Selesai")).toBeTruthy();
     });
@@ -87,6 +87,49 @@ describe("Riwayat: column Status Tracking (BR1)", () => {
         renderHistory();
         const cell = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell")[3] as HTMLElement;
         expect(within(cell).getByText("Dibatalkan")).toBeTruthy();
+    });
+});
+
+const TWO_ARRIVED = {
+    tracking_status: "COMPLETED",
+    status: "RECEIVED",
+    shipment_count: 2,
+    unshipped_eta: null,
+    shipment_etas: [
+        { no: 1, eta_date: "2026-03-14T00:00:00.000Z", arrived_on: "2026-04-20T00:00:00.000Z" },
+        { no: 2, eta_date: "2026-07-16T00:00:00.000Z", arrived_on: "2026-07-18T00:00:00.000Z" },
+    ],
+};
+
+describe("Riwayat: columns ETA 1 to ETA 3 (shipment-eta-list BR1)", () => {
+    const etaCells = () => within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell").slice(5, 8);
+
+    test("AC7: two arrived shipments show their ETA and Tiba dates, and ETA 3 is -", () => {
+        feed = { ...feed, data: { pages: [page([TWO_ARRIVED])] } };
+        renderHistory();
+        expect(etaCells().map((cell) => cell.textContent)).toEqual(["14/03/2026Tiba 20/04/2026", "16/07/2026Tiba 18/07/2026", "-"]);
+    });
+
+    test("a phone card shows ETA 1 and ETA 2, and leaves out the empty ETA 3", () => {
+        vi.stubGlobal("innerWidth", 390);
+        feed = { ...feed, data: { pages: [page([TWO_ARRIVED])] } };
+        renderHistory();
+        const card = within(screen.getByRole("article"));
+        expect(card.getByText("ETA 1").nextSibling?.textContent).toBe("14/03/2026Tiba 20/04/2026");
+        expect(card.getByText("ETA 2").nextSibling?.textContent).toBe("16/07/2026Tiba 18/07/2026");
+        expect(card.queryByText("ETA 3")).toBeNull();
+        expect(card.queryByText("ETA")).toBeNull();
+    });
+
+    test("a row of an old response shows - in ETA 1, and the card keeps ETA 1 only", () => {
+        renderHistory();
+        expect(etaCells().map((cell) => cell.textContent)).toEqual(["-", "-", "-"]);
+        cleanup();
+        vi.stubGlobal("innerWidth", 390);
+        renderHistory();
+        const card = within(screen.getByRole("article"));
+        expect(card.getByText("ETA 1").nextSibling?.textContent).toBe("-");
+        expect(card.queryByText("ETA 2")).toBeNull();
     });
 });
 

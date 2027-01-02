@@ -20,7 +20,7 @@ import {
     RequestPurchaseTrackingBatchCreateSchema,
     RequestPurchaseTrackingBatchDeleteSchema,
     RequestPurchaseTrackingBatchUpdateSchema,
-    RequestPurchaseTrackingPoEtaSchema,
+    RequestPurchaseTrackingPoEtaDaysSchema,
     RequestPurchaseTrackingProductionSchema,
     RequestPurchaseTrackingRemarkSchema,
 } from "./tracking.schema.js";
@@ -125,7 +125,7 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         requirePerm(PERMISSIONS.purchase.trackingWrite),
         limitBody(),
         validate("param", ParamPurchaseTrackingPoSchema, 400),
-        validate("json", RequestPurchaseTrackingPoEtaSchema),
+        validate("json", RequestPurchaseTrackingPoEtaDaysSchema),
         revisePoEtaHandler,
     )
     .put(

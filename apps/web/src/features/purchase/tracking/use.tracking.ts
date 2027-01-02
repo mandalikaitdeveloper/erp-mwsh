@@ -9,7 +9,7 @@ import { useCommandKey } from "@/hooks/use-command-key";
 import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingShipmentDTO,
-    type RequestPurchaseTrackingPoEtaDTO,
+    type RequestPurchaseTrackingPoEtaDaysDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
@@ -373,7 +373,7 @@ export function useFormTrackingRemark(options: { poSlug: string; slot: TrackingR
     });
 }
 
-export type TrackingPoEtaVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingPoEtaDTO> };
+export type TrackingPoEtaVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingPoEtaDaysDTO> };
 export type TrackingPoEtaTarget = { poSlug: string };
 export type TrackingPoEtaAttemptSlot = CommandAttemptSlot<TrackingPoEtaVariables, string, TrackingPoEtaTarget>;
 export const TRACKING_PO_ETA_POST_REPLAY_CODES = ["STALE_VERSION", "ETA_NOT_REVISABLE"] as const;
@@ -381,7 +381,7 @@ export const TRACKING_PO_ETA_POST_REPLAY_CODES = ["STALE_VERSION", "ETA_NOT_REVI
 /**
  * `Ubah ETA` save (PU4 BR8, BR22) with the shared outcome layer (FS12). The panel owns the attempt slot while it is
  * mounted. A confirmed save refreshes the detail (the `eta` block), the ETA history and the change journal of the PO and
- * marks every other tracking read stale (the lists show `ETA Terbaru`). A 409 or 422 stays an error for the panel.
+ * marks every other tracking read stale (the lists show `ETA 1` to `ETA 3`). A 409 or 422 stays an error for the panel.
  */
 export function useFormTrackingPoEta(options: { poSlug: string; slot: TrackingPoEtaAttemptSlot }) {
     const queryClient = useQueryClient();

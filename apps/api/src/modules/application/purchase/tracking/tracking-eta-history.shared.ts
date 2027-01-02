@@ -117,11 +117,23 @@ export const loadUnshippedQty = async (db: Db, poId: string): Promise<Prisma.Dec
 
 export type PoEtaFacts = {
     status: PurchaseTrackingPoStatus;
+    poDate: Date;
     expectedDeliveryDate: Date | null;
     row: { initial_eta_date: Date; eta_date: Date; version: number } | null;
     unshippedQty: Prisma.Decimal;
     earliestOpenShipmentEta: Date | null;
     canWrite: boolean;
+};
+
+/**
+ * shipment-eta-list BR9: latest PO ETA − PO date in calendar days; null without a PO ETA. A stored PO ETA before the PO
+ * date (an old `expected_delivery_date`) has no lead time: the contract takes no negative value.
+ */
+export const poEtaLeadDays = (poEta: Date | null, poDate: Date): number | null => {
+    if (poEta === null) return null;
+    // Both are `@db.Date` values at UTC midnight, so the quotient is a whole number of days.
+    const days = (poEta.getTime() - poDate.getTime()) / MS_PER_DAY;
+    return days < 0 ? null : days;
 };
 
 /**
@@ -140,5 +152,6 @@ export const buildPoEtaBlock = (facts: PoEtaFacts): ResponsePurchaseTrackingEtaD
         initial_delay_days: initial !== null && latest !== null ? (latest.getTime() - initial.getTime()) / MS_PER_DAY : null,
         version: facts.row?.version ?? 0,
         can_revise: facts.canWrite && isPoEtaRevisable(facts.status, Number(facts.unshippedQty.toFixed(2))),
+        po_eta_lead_days: poEtaLeadDays(poEta, facts.poDate),
     };
 };

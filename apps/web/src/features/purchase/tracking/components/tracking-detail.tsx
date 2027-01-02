@@ -224,7 +224,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
 
             {view === "production" && detail.eta !== undefined && (
                 <ObjectPageSection id="tracking-eta" label="ETA">
-                    <TrackingEtaSection poSlug={poSlug} poNumber={detail.po_number ?? detail.slug} status={detail.status} eta={detail.eta} onReload={async () => (await reload()).eta ?? null} />
+                    <TrackingEtaSection poSlug={poSlug} poNumber={detail.po_number ?? detail.slug} poDate={detail.po_date} status={detail.status} eta={detail.eta} onReload={async () => (await reload()).eta ?? null} />
                 </ObjectPageSection>
             )}
 

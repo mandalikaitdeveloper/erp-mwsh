@@ -19,6 +19,7 @@ import {
     addDays,
 } from "../internal/purchase-order.shared.js";
 import { productionRowItemFields, readProductionItemPage, readProductionItemTotals } from "./production-items.shared.js";
+import { groupShipmentOrder, loadShipmentOrder } from "./tracking-shipment-order.shared.js";
 import {
     assertBatchTotal,
     assertBatchNotInDelivery,
@@ -64,7 +65,7 @@ import {
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingEtaHistoryDTO,
-    type RequestPurchaseTrackingPoEtaDTO,
+    type RequestPurchaseTrackingPoEtaDaysDTO,
     type ResponsePurchaseTrackingEtaHistoryListDTO,
     type ResponsePurchaseTrackingPoEtaResultDTO,
     type QueryPurchaseTrackingProductionItemDTO,
@@ -358,6 +359,9 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
 // ─── List ────────────────────────────────────────────────────────────────────
 const dayTextOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
+/** shipment-eta-list BR1: a list row shows the ETA of at most this many shipments. */
+const LIST_SHIPMENT_ETAS = 3;
+
 /** The PO record of a list page: the shared select plus the PO source of the row (BR5, N3). */
 const monitorPoSelect = { ...poSelect, source: true } satisfies Prisma.PurchaseOrderSelect;
 
@@ -388,11 +392,13 @@ export const list = async (
         const records = new Map((await db.purchaseOrder.findMany({ where: { id: { in: ids } }, select: monitorPoSelect })).map((record) => [record.id, record]));
         const facts = await loadFacts(db, ids);
         const inTransit = await loadInTransitByItem(db, ids);
+        // shipment-eta-list BR1, BR2: the first three shipments of each PO of the page, in one statement.
+        const shipments = groupShipmentOrder(await loadShipmentOrder(db, ids, LIST_SHIPMENT_ETAS));
         return {
             items: monitor.rows.map((row) => {
                 const record = records.get(row.po_id);
                 if (!record) throw poNotFound();
-                return toMonitorRow(buildRow(toPoRow(record), facts.get(row.po_id) ?? emptyFacts(), now), row, record, inTransit);
+                return toMonitorRow(buildRow(toPoRow(record), facts.get(row.po_id) ?? emptyFacts(), now), row, record, inTransit, shipments.get(row.po_id) ?? []);
             }),
             total: monitor.total,
             page: query.page,
@@ -558,13 +564,15 @@ export const listDeliveries = async (
             skip,
             take,
             select: {
-                slug: true, transport_method: true, reference: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true,
+                id: true, slug: true, transport_method: true, reference: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true,
                 po: { select: { id: true, slug: true, po_number: true, status: true, supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } } } },
                 items: { select: { po_item_id: true } },
             },
         });
         const total = await db.purchaseTrackingShipment.count({ where });
         const flags = await loadItemFlags(db, rows.map((row) => row.po));
+        // shipment-eta-list BR5: the entry number and the count over every shipment of the PO, not only the rows of the page.
+        const order = new Map((await loadShipmentOrder(db, [...new Set(rows.map((row) => row.po.id))])).map((row) => [row.id, row]));
         return {
             items: rows.map((row): ResponsePurchaseTrackingDeliveryDTO => {
                 // BR34: ATA − ETA; a stored legacy ETA without transit days counts (no extra query).
@@ -589,6 +597,8 @@ export const listDeliveries = async (
                 ...deliveryFlags(row, today),
                 arrival_deviation_days: arrival?.days ?? null,
                 arrival_status: arrival?.status ?? null,
+                shipment_no: order.get(row.id)?.no,
+                shipment_count: order.get(row.id)?.count,
                 };
             }),
             total,
@@ -622,7 +632,8 @@ export const detail = async (poSlug: string, actor: Actor, now: Date = new Date(
         const etaRow = await db.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id }, select: { initial_eta_date: true, eta_date: true, version: true } });
         const pendingFollowups = await db.purchaseRejectFollowup.count({ where: { po_id: po.id, status: "PENDING" } });
         const unshipped = base.items.reduce((sum, item) => sum + (item.remaining_to_ship_qty ?? 0), 0);
-        const row = toMonitorRow(base, monitor, { source: extra.source, items: po.items }, inTransit);
+        const shipments = await loadShipmentOrder(db, [po.id], LIST_SHIPMENT_ETAS);
+        const row = toMonitorRow(base, monitor, { source: extra.source, items: po.items }, inTransit, shipments);
         const quantities = withDetailQuantities({ items: base.items, totals: row.totals }, itemIds, qc, inTransit);
         return {
             ...base,
@@ -630,6 +641,7 @@ export const detail = async (poSlug: string, actor: Actor, now: Date = new Date(
             ...quantities,
             eta: buildEtaBlock({
                 row: etaRow,
+                po_date: po.po_date,
                 expected_delivery_date: po.expected_delivery_date,
                 latest_eta_date: monitor.latest_eta_date,
                 // BR22: a revisable status, Belum dikirim above 0, and the write key.
@@ -1898,16 +1910,15 @@ export const setRemark = (poSlug: string, body: RequestPurchaseTrackingRemarkDTO
 export type PoEtaResult = { eta: ResponsePurchaseTrackingPoEtaResultDTO["eta"]; replayed: boolean };
 
 const etaNotRevisable = (message: string): ConflictError => new ConflictError(message, PURCHASE_TRACKING_ERROR_CODE.ETA_NOT_REVISABLE);
-const dayOfText = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 
-const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> => {
+const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDaysDTO, actor: Actor): Promise<PoEtaResult> => {
     const reason = body.reason?.trim() || undefined;
     const outcome = await executeCommand<ResponsePurchaseTrackingPoEtaResultDTO>({
         poSlug,
         itemLinesOnly: true,
         actor,
         idempotencyKey: body.idempotency_key,
-        hash: hashRequest({ action: "PO_ETA_SET", po_slug: poSlug, expected_version: body.expected_version, eta_date: body.eta_date, reason: reason ?? null }),
+        hash: hashRequest({ action: "PO_ETA_SET", po_slug: poSlug, expected_version: body.expected_version, lead_time_days: body.lead_time_days, reason: reason ?? null }),
         parse: (stored) => ResponsePurchaseTrackingPoEtaResultSchema.parse(stored),
         run: async (tx, po, identity) => {
             // A draft or a PO that waits for approval is not in PO Tracking (404); BR22 closes the rest.
@@ -1917,9 +1928,9 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
             if (!isPoEtaRevisable(po.status, Number(unshipped.toFixed(2)))) throw etaNotRevisable("ETA PO tidak dapat diubah: semua kuantitas sudah dikirim.");
             const existing = await tx.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id } });
             if (body.expected_version !== (existing?.version ?? 0)) throw staleRevision();
-            const next = dayOfText(body.eta_date);
-            if (next.getTime() < po.po_date.getTime()) throw fieldRefused([{ path: ["eta_date"], message: "ETA tidak boleh sebelum tanggal PO" }]);
-            if (existing && sameDay(existing.eta_date, next)) throw fieldRefused([{ path: ["eta_date"], message: "ETA sama dengan ETA PO saat ini" }]);
+            // shipment-eta-list BR7: the server computes the date from the PO date in calendar days (both are UTC midnight).
+            const next = new Date(po.po_date.getTime() + body.lead_time_days * MS_PER_DAY);
+            if (existing && sameDay(existing.eta_date, next)) throw fieldRefused([{ path: ["lead_time_days"], message: "ETA sama dengan ETA PO saat ini" }]);
             if (existing && !reason) throw fieldRefused([{ path: ["reason"], message: "Alasan wajib diisi" }]);
             // The PO lock above serializes writers; the version guard keeps the update atomic (D12, D14).
             let row: { initial_eta_date: Date; eta_date: Date; version: number };
@@ -1937,7 +1948,7 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
             return {
                 result: {
                     eta: buildPoEtaBlock({
-                        status: po.status, expectedDeliveryDate: po.expected_delivery_date, row, unshippedQty: unshipped,
+                        status: po.status, poDate: po.po_date, expectedDeliveryDate: po.expected_delivery_date, row, unshippedQty: unshipped,
                         earliestOpenShipmentEta: openEta._min.eta_date, canWrite: true,
                     }),
                 },
@@ -1947,7 +1958,7 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
                     operation: existing ? "UPDATE" : "SET",
                     reason,
                     before: existing ? { eta_date: dayText(existing.eta_date) } : null,
-                    after: { eta_date: body.eta_date },
+                    after: { eta_date: dayText(next) },
                 },
             };
         },
@@ -1955,7 +1966,7 @@ const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEta
     return { eta: outcome.result.eta, replayed: outcome.replayed };
 };
 
-export const revisePoEta = (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> =>
+export const revisePoEta = (poSlug: string, body: RequestPurchaseTrackingPoEtaDaysDTO, actor: Actor): Promise<PoEtaResult> =>
     runRevisePoEta(poSlug, body, actor);
 
 export const listEtaHistory = async (

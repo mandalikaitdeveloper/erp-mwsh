@@ -71,8 +71,8 @@ PO Tracking @primary
 [Cari nomor PO / No. Referensi / BL] (Kategori PO: (•) Impor ( ) Lokal ( ) Fragrance) [Reset]
 [Total PO Terbuka 3] [Menunggu Pengiriman 0] [Dalam Perjalanan 1] [ETA Mendekati 1] [Terlambat 1] [Diterima Sebagian 1] [Selesai 1] @kpi
 PO Terbuka · Terlambat | 1 hasil
-Nomor PO | Supplier | Sumber | Prioritas | Tanggal PO | ETA Terbaru | Total Item | Dipesan | Dikirim | Diterima | Outstanding | Progres Pengiriman | Status Tracking | Indikator | Keterangan | Tindakan @table
-PO-Y | Supplier B | Forecast | Prioritas | 02/01/2027 | 18/01/2027 | 1 | 10.000 pcs | 9.000 pcs | 5.000 pcs | 5.000 pcs | ▓▓▓▓▓░ Dalam perjalanan 4.000 · Belum dikirim 1.000 | Diterima Sebagian | [Terlambat 2 hari] [Menunggu QC] | Supplier minta DP… | [Follow-up Supplier]
+Nomor PO | Supplier | Sumber | Prioritas | Tanggal PO | ETA 1 | ETA 2 | ETA 3 | Total Item | Dipesan | Dikirim | Diterima | Outstanding | Progres Pengiriman | Status Tracking | Indikator | Keterangan | Tindakan @table
+PO-Y | Supplier B | Forecast | Prioritas | 02/01/2027 | 18/01/2027 Tiba 18/01/2027 | Belum dikirim 18/01/2027 | - | 1 | 10.000 pcs | 9.000 pcs | 5.000 pcs | 5.000 pcs | ▓▓▓▓▓░ Dalam perjalanan 4.000 · Belum dikirim 1.000 | Diterima Sebagian | [Terlambat 2 hari] [Menunggu QC] | Supplier minta DP… | [Follow-up Supplier]
 (sentinel: the next 50 rows load on scroll)
 ```
 
@@ -86,8 +86,8 @@ card filter (design choice D1).
 Columns. `Nomor PO` is the first column, bold, and opens the tracking detail (DS-G02). Numbers align
 right (DS-G03). A PO with two units shows one line per unit in each quantity cell (tracking BR8).
 `Sumber` and `Prioritas` show the PU1 fields; until the PU1 contract lock, `Sumber` shows the
-existing PO source and `Prioritas` shows "-" (README → Dependencies). `ETA Terbaru` shows "-" when
-the PO has no ETA.
+existing PO source and `Prioritas` shows "-" (README → Dependencies). `ETA 1`–`ETA 3` show the ETA per shipment (changed by [shipment-eta-list](../shipment-eta-list/README.md) BR1–BR6; cell rules in its
+`ui.md`). A column without a shipment and without the PO ETA of the `Belum dikirim` quantity shows "-".
 
 Status pill colors: `Ordered` neutral, `Menunggu Pengiriman` info, `Dalam Perjalanan` info,
 `Diterima Sebagian` warning, `Diterima Seluruhnya` success. Indicator pills (BR6), in this order:
@@ -116,7 +116,7 @@ two columns (request §13.4).
 | `Nomor PO`, `Supplier`, `Tanggal PO` | `po_number`, `supplier.name`, `po_date`; `Nomor PO` opens `/purchase/tracking/$poSlug` | `GET /:poSlug` | same | AC1 |
 | `Sumber`, `Prioritas` | `source`, `priority` (PU1) | - | same | AC35 (headers; values after PU1) |
 | Column headers (whole table) | the 16 headers in the order of the wireframe | - | same | AC35 |
-| `ETA Terbaru` | `latest_eta_date` | - | same | AC10, AC12 |
+| `ETA 1`, `ETA 2`, `ETA 3` | `shipment_etas[]`, `shipment_count`, `unshipped_eta` (changed by [shipment-eta-list](../shipment-eta-list/README.md); `latest_eta_date` still drives the indicators) | - | same | AC10, AC12; shipment-eta-list AC1–AC6 |
 | `Total Item`, `Dipesan`, `Dikirim`, `Diterima`, `Outstanding` | `item_count`, `totals[]` (`unit`, `ordered_qty`, `shipped_qty`, `received_qty`, `supplier_open_qty`) | - | same | AC1 |
 | `Progres Pengiriman` | bar and text from `totals[].in_transit_qty`, `totals[].remaining_to_ship_qty`, `totals[].received_qty` | - | same | AC1, AC7 |
 | `Status Tracking` | `tracking_status` label | - | same | AC4–AC7, AC29 |
@@ -223,13 +223,12 @@ Batal | Simpan @primary
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | `ETA saat ini` | `eta.po_eta_date` from the detail read; "Belum ada" when null | `GET /api/app/purchase/tracking/:poSlug` (read only) | `purchase:tracking:read` + category read (the panel itself opens only with `purchase:tracking:write`) | AC11 |
-| `ETA PO baru` | sends `eta_date` (business date, `DatePickerForm`) | `PUT /api/app/purchase/tracking/:poSlug/eta` | `purchase:tracking:write` + tracking read + category read | AC11, AC27 |
+| `Lead time (hari)` | sends `lead_time_days` (integer 0–365; the panel shows `ETA PO baru: <PO date + days>`; changed by [shipment-eta-list](../shipment-eta-list/README.md) BR7, BR8) | `PUT /api/app/purchase/tracking/:poSlug/eta` | `purchase:tracking:write` + tracking read + category read | AC11, AC27 |
 | `Alasan` | sends `reason` (1–500); required unless `eta.po_eta_date` is null (first set, BR8, BR19) | same | same | AC13 |
 | Hidden | sends `idempotency_key` (new per panel open, kept for `Kirim Ulang`), `expected_version` (`eta.version`, 0 when no ETA row) | same | same | AB2 |
 | `Simpan` | toast `ETA PO diubah.` (DS-W03), closes the panel, refetches the detail and the ETA history | same | same | AC11 |
 
-Field messages: `Isi alasan perubahan ETA.` (missing reason, 422 at `reason`); `ETA baru sama dengan
-ETA saat ini.` (422 at `eta_date`). A 409 `ETA_NOT_REVISABLE` shows the server message in an `Alert`
+Field messages: `Isi alasan perubahan ETA.` (missing reason, 422 at `reason`); the 422 messages at `lead_time_days` of [shipment-eta-list](../shipment-eta-list/README.md) `ui.md`. A 409 `ETA_NOT_REVISABLE` shows the server message in an `Alert`
 at the top of the panel and keeps the fields (BR22). A 409 `STALE_VERSION` shows `ETA sudah diubah
 pengguna lain. Muat ulang untuk melihat ETA terbaru.` with `Muat Ulang`. A lost answer uses DS-M07
 (`Status penyimpanan belum pasti`, `Kirim Ulang` with the first key). A changed panel asks
@@ -324,7 +323,7 @@ every check; it does not change this matrix.
 
 | Form | Schema | Fields | Server errors |
 |---|---|---|---|
-| `Ubah ETA` | `RequestPurchaseTrackingPoEtaSchema` (`@erp/shared`), form-only extension none | `eta_date`, `reason`, hidden `idempotency_key`, `expected_version` | 422 `reason`, `eta_date`; 409 `ETA_NOT_REVISABLE`, `STALE_VERSION`, `IDEMPOTENCY_CONFLICT` |
+| `Ubah ETA` | `RequestPurchaseTrackingPoEtaDaysSchema` (`@erp/shared`; shipment-eta-list BR7) | `lead_time_days`, `reason`, hidden `idempotency_key`, `expected_version` | 422 `reason`, `lead_time_days`; 409 `ETA_NOT_REVISABLE`, `STALE_VERSION`, `IDEMPOTENCY_CONFLICT` |
 | Shipment sheet | existing create and update schemas | drops `delivery_note_number`, `delivery_note_date`, the SJ kind | 422 `documents` (new path) |
 
 ## States

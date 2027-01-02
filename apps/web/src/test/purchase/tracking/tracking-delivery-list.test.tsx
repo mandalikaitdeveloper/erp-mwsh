@@ -318,6 +318,38 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
     });
 });
 
+describe("PO Delivery: shipment number (shipment-eta-list BR5)", () => {
+    test("AC10: on tab Semua the second shipment row shows Kirim 2 dari 3, outside the PO link", () => {
+        feed = feedOf(parseList([
+            delivery({ slug: "ship-a", shipment_no: 1, shipment_count: 3 }),
+            delivery({ slug: "ship-b", reference: "BL-779", shipment_no: 2, shipment_count: 3 }),
+        ]));
+        renderList({ tab: "all" });
+        expect(cellsOfRow(2)[0]?.textContent).toBe("PO-202611-0001Kirim 2 dari 3");
+        const links = screen.getAllByRole("link", { name: "PO-202611-0001" });
+        expect(links[1]?.textContent).toBe("PO-202611-0001");
+    });
+
+    test("AC10: on Dalam Perjalanan with only shipment 3, its row shows Kirim 3 dari 3", () => {
+        feed = feedOf(parseList([delivery({ shipment_no: 3, shipment_count: 3 })]));
+        renderList({ tab: "in_transit" });
+        expect(cellsOfRow(1)[0]?.textContent).toBe("PO-202611-0001Kirim 3 dari 3");
+    });
+
+    test("a phone card shows the number under the PO number", () => {
+        vi.stubGlobal("innerWidth", 390);
+        feed = feedOf(parseList([delivery({ shipment_no: 2, shipment_count: 2 })]));
+        renderList({ tab: "all" });
+        expect(within(screen.getByRole("article")).getByText("Kirim 2 dari 2")).toBeTruthy();
+    });
+
+    test("a row of an old response shows no shipment number", () => {
+        renderList({ tab: "all" });
+        expect(screen.queryByText(/^Kirim \d/)).toBeNull();
+        expect(cellsOfRow(1)[0]?.textContent).toBe("PO-202611-0001");
+    });
+});
+
 describe("PO Delivery: infinite loading (BR28)", () => {
     test("the sentinel loads the next page without a click, and there is no pager", () => {
         feed = { ...feedOf(parseList([delivery()], { total: 120 })), hasNextPage: true };

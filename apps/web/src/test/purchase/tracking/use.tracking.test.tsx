@@ -1249,7 +1249,7 @@ describe("PU4 read hooks (open feed, ETA history)", () => {
 });
 
 describe("useFormTrackingPoEta (PU4 BR8, AB2, FS12)", () => {
-    const body = { expected_version: 2, eta_date: "2027-01-18", reason: "Keterlambatan pengiriman" };
+    const body = { expected_version: 2, lead_time_days: 95, reason: "Keterlambatan pengiriman" };
     const vars = { poSlug: "po-a", body };
     const saved = { eta: { initial_eta_date: null, po_eta_date: null, latest_eta_date: null, initial_delay_days: null, version: 3, can_revise: true } };
     const useEta = () => {

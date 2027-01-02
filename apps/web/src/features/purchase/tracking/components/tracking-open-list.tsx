@@ -13,6 +13,7 @@ import { RemarkCell } from "./tracking-history-list";
 import { TrackingNextAction } from "./tracking-next-action";
 import { TrackingOpenCards, type TrackingOpenCardsProps } from "./tracking-open-cards";
 import { TrackingResults, TrackingCardLink } from "./tracking-results";
+import { TrackingShipmentEtaCell, TrackingShipmentEtaPairs } from "./tracking-shipment-eta-cell";
 import { TrackingIndicatorBadges, TrackingStatusPill } from "./tracking-status-pills";
 
 const NUMBER_COLUMN = { headerClassName: "[&_div]:justify-end", getCellClassName: () => "text-right" };
@@ -110,7 +111,11 @@ export function TrackingOpenList({ search, onSelectCard, controls }: TrackingOpe
                 ),
             },
             { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="block max-w-44 whitespace-normal font-medium [overflow-wrap:anywhere]">{row.original.supplier.name}</span> },
-            { id: "latest_eta", header: "ETA Terbaru", cell: ({ row }) => <span className="text-xs tabular-nums">{dateCell(row.original.latest_eta_date)}</span> },
+            ...([0, 1, 2] as const).map((index): ColumnDef<ResponsePurchaseTrackingRowDTO> => ({
+                id: `eta_${index + 1}`,
+                header: `ETA ${index + 1}`,
+                cell: ({ row }) => <TrackingShipmentEtaCell row={row.original} index={index} category={search.category} />,
+            })),
             { id: "tracking_status", header: "Status Tracking", cell: ({ row }) => <TrackingStatusPill status={row.original.tracking_status} /> },
             { id: "indicators", header: "Indikator", cell: ({ row }) => <TrackingIndicatorBadges indicators={row.original.indicators} overdueDays={row.original.overdue_days} /> },
             { id: "ordered", header: "Dipesan", meta: NUMBER_COLUMN, cell: ({ row }) => <QuantityLines totals={row.original.totals} pick={(item) => item.ordered_qty} /> },
@@ -159,8 +164,10 @@ function OpenOrderCard({ row, search }: { row: ResponsePurchaseTrackingRowDTO; s
                 <TrackingStatusPill status={row.tracking_status} />
                 <TrackingIndicatorBadges indicators={row.indicators} overdueDays={row.overdue_days} />
             </div>
-            <dl className="my-3 grid grid-cols-2 gap-2 border-y py-3 text-right font-bold sm:grid-cols-4 [&_dt]:mb-0.5 [&_dt]:text-[11px] [&_dt]:font-medium [&_dt]:text-muted-foreground">
-                <div className="text-left"><dt>ETA terbaru</dt><dd>{dateCell(row.latest_eta_date)}</dd></div>
+            <dl className="mt-3 grid grid-cols-2 gap-2 border-t pt-3 font-bold sm:grid-cols-3 [&_dt]:mb-0.5 [&_dt]:text-[11px] [&_dt]:font-medium [&_dt]:text-muted-foreground">
+                <TrackingShipmentEtaPairs row={row} category={search.category} />
+            </dl>
+            <dl className="my-3 grid grid-cols-2 gap-2 border-b pb-3 text-right font-bold sm:grid-cols-3 [&_dt]:mb-0.5 [&_dt]:text-[11px] [&_dt]:font-medium [&_dt]:text-muted-foreground">
                 <div><dt>Dipesan</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.ordered_qty} /></dd></div>
                 <div className="max-sm:text-left"><dt>Dikirim</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.shipped_qty} /></dd></div>
                 <div><dt>Diterima</dt><dd><QuantityLines totals={row.totals} pick={(item) => item.received_qty} /></dd></div>

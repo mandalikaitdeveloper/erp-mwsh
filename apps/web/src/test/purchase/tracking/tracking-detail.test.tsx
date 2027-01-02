@@ -1347,6 +1347,15 @@ describe("TrackingDetail PU4 header and ETA section (AC4-AC7, AC11, AC27)", () =
         expect(screen.getByRole("button", { name: "Ubah ETA" })).toBeTruthy();
     });
 
+    test("AC17: the panel opens with po_eta_lead_days and the PO date of the detail", async () => {
+        detailState = ok(parseDetail({ po_date: "2026-04-21T00:00:00.000Z", eta: { ...ETA, po_eta_date: "2026-07-25T00:00:00.000Z", po_eta_lead_days: 95 } }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah ETA" }));
+        const dialog = within(await screen.findByRole("dialog", { name: /Ubah ETA/ }));
+        expect((dialog.getByLabelText(/^Lead time \(hari\)/) as HTMLInputElement).value).toBe("95");
+        expect(dialog.getByText("ETA saat ini: 25/07/2026 (95 hari dari tanggal PO 21/04/2026)")).toBeTruthy();
+    });
+
     test("AC27: Ubah ETA is hidden when can_revise is false", () => {
         detailState = ok(parseDetail({ eta: { ...ETA, can_revise: false } }));
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
