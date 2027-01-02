@@ -25,12 +25,13 @@ Modules: `-` (test code only: `apps/api/src/test/`, `apps/web/src/test/`)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2027-01-02 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- be executor: PENDING
-- fe executor: PENDING
+- be executor: claude:sonnet-5-6 (Orca worker, this worktree)
+- fe executor: claude:sonnet-5-6 (Orca worker, worktree `../ERP-FLAMBOYAN-flaky-races-focus-fe`, branch `bugfix/flaky-races-focus-fe`)
+- GitHub tracking: no
 - Code reviewer: codex:gpt-6-luna high
 - Review cap: 5
 - Finish: push + PR to staging + CI, merge when the Manual merge rule holds (user: "bantu sampai merge semuanya", flake fix "mulai sekarang")
