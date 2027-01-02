@@ -143,6 +143,16 @@ describe.each([["summary", keepSummary], ["Lihat Rincian", wide]] as const)("PO 
         expect(allStrips()).toHaveLength(0);
     });
 
+    test("F1: aria-controls names only mounted strips", () => {
+        show(buildPo(AC15));
+        expect(toggle().hasAttribute("aria-controls")).toBe(false);
+        fireEvent.click(toggle());
+        const ids = toggle().getAttribute("aria-controls")!.split(" ");
+        for (const id of ids) expect(document.getElementById(id)).not.toBeNull();
+        fireEvent.click(toggle());
+        expect(toggle().hasAttribute("aria-controls")).toBe(false);
+    });
+
     test("a line without arrival_segments has no toggle and no strip", () => {
         renderDetail(buildPo(null));
         open();
