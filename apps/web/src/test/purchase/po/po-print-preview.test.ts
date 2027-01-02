@@ -131,7 +131,7 @@ const printModel = (over: { notes?: string; itemName?: string; supplierName?: st
     payment_terms: [{ percent_of_total: 100, due_date: "2027-01-30", amount: 10000 }],
 });
 
-describe("PO print item detail text (po-eta-lead-time BR9, AC18, AC19)", () => {
+describe("PO print item detail text (po-eta-lead-time BR9, AC18, AC19, AC26)", () => {
     beforeEach(() => {
         host.printHtmlInHost.mockClear();
         for (const name of ["NAME", "ADDRESS", "PHONE", "EMAIL"]) vi.stubEnv(`VITE_PO_PRINT_${name}`, "");
@@ -155,27 +155,51 @@ describe("PO print item detail text (po-eta-lead-time BR9, AC18, AC19)", () => {
         return html();
     };
 
-    test("AC18: the text under the item name reads the global date, the lead time, and the detailed date, with no segment name", async () => {
+    test("AC18: the text under the item name reads the detailed date only, with no LT text and no segment name", async () => {
         const out = await printed(withArrival(45, segments("2027-02-23T00:00:00.000Z")));
-        expect(out).toContain("<small>19 Feb 2027 · LT 45 hari · Rinci 23 Feb 2027</small>");
-        for (const name of ["Approval", "Menunggu Pembayaran", "Produksi", "Pengiriman", "Histori", "Batas Ordered"]) expect(out).not.toContain(name);
+        expect(out).toContain("<small>23 Feb 2027</small>");
+        expect(out).not.toContain("LT ");
+        for (const name of ["Approval", "Menunggu Pembayaran", "Produksi", "Pengiriman", "Histori", "Batas Ordered", "Rinci"]) expect(out).not.toContain(name);
     });
 
-    test("AC18: the header Estimated Arrival Date keeps the global date", async () => {
-        const out = await printed(withArrival(45, segments("2027-02-23T00:00:00.000Z")));
-        expect(out).toContain("<dt>Estimated Arrival Date</dt><dd>19 Februari 2027</dd>");
-    });
-
-    test("AC19: without a detailed date the text holds the global date and the lead time only", async () => {
+    test("AC19: without a detailed date the text holds the global date and the lead time", async () => {
         const out = await printed(withArrival(45, segments(null)));
         expect(out).toContain("<small>19 Feb 2027 · LT 45 hari</small>");
-        expect(out).not.toContain("Rinci");
+        expect(out).toContain("<dt>Estimated Arrival Date</dt><dd>19 Februari 2027</dd>");
     });
 
     test("a line without master lead time and without segments prints the global date only", async () => {
         const out = await printed(withArrival(null, null));
         expect(out).toContain("<small>19 Feb 2027</small>");
         expect(out).not.toContain("LT ");
+    });
+
+    test("a line without any arrival date prints no date part", async () => {
+        const po = withArrival(null, segments(null));
+        const out = await printed({ ...po, items: po.items?.map((item) => ({ ...item, estimated_arrival_date: null })) });
+        expect(out).not.toMatch(/<small>\d{2} \w{3} \d{4}/);
+        expect(out).toContain("<dt>Estimated Arrival Date</dt><dd></dd>");
+    });
+
+    test("AC26: the header date is the one date of all lines, else blank", async () => {
+        const po = withArrival(45, segments("2027-02-23T00:00:00.000Z"));
+        const [first] = po.items ?? [];
+        const both = (second: PurchaseOrderArrivalSegmentsDTO) => ({ ...po, items: [first!, { ...first!, slug: "poi-2", arrival_segments: second }] });
+
+        expect(await printed(both(segments(null)))).toContain("<dt>Estimated Arrival Date</dt><dd></dd>");
+        expect(await printed(both(segments("2027-02-23T00:00:00.000Z")))).toContain("<dt>Estimated Arrival Date</dt><dd>23 Februari 2027</dd>");
+    });
+
+    test.each([
+        ["the detailed date", "2027-02-23T00:00:00.000Z", "<small>23 Feb 2027</small>", "23 Februari 2027"],
+        ["the global date with its lead time", null, "<small>19 Feb 2027 · LT 45 hari</small>", "19 Februari 2027"],
+    ] as const)("AC18: the revision print shows %s of the current line", async (_name, arrival, detail, header) => {
+        const po = withArrival(45, segments(arrival));
+        await printProposedPurchaseOrder({ ...po, items: po.items?.map((item) => ({ ...item, slug: "poi-1" })) }, { proposed: printModel(), split: null });
+
+        const out = await html();
+        expect(out).toContain(detail);
+        expect(out).toContain(`<dt>Estimated Arrival Date</dt><dd>${header}</dd>`);
     });
 });
 
