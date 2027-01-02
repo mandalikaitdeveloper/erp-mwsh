@@ -33,7 +33,7 @@ Every new response field is optional in `@erp/shared`, so a deployed client stil
 
 ## Changed request
 
-### `PUT /:poSlug/eta` (`RequestPurchaseTrackingPoEtaSchema`, strict)
+### `PUT /:poSlug/eta` (`RequestPurchaseTrackingPoEtaDaysSchema`, strict; it replaces the date schema `RequestPurchaseTrackingPoEtaSchema`, which plan T19 removes)
 
 | Field | Before | After |
 | --- | --- | --- |
