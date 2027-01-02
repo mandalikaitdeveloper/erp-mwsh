@@ -145,6 +145,7 @@ export async function holdRows(
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const locked = new Promise<void>((resolve) => { ready = resolve; });
     let pid = 0;
+    // The holder transaction outlives the longest test that uses it (M74-4).
     const done = prisma.$transaction(async (tx) => {
         // The backend of the holder, so a test can wait for a lock that THIS connection blocks (A3-R2-F2).
         [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
@@ -152,7 +153,7 @@ export async function holdRows(
         ready();
         await gate;
         await change(tx);
-    }, { timeout: 30_000, maxWait: 10_000 });
+    }, { timeout: 180_000, maxWait: 10_000 });
     await Promise.race([locked, done]);
     return { release, done, pid };
 }

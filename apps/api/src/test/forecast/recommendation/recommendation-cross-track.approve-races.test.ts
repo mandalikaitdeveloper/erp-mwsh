@@ -166,7 +166,7 @@ function holdUnitWhenGranted(unit: SignOffUnit) {
         await lockUnits(tx, [unit], "EXCLUSIVE");
         acquired();
         await gate;
-    }, { timeout: 60_000, maxWait: 10_000 });
+    }, { timeout: 180_000, maxWait: 10_000 });
     holders.push(holder);
     return holder;
 }
