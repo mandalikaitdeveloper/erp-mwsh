@@ -1335,7 +1335,7 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
     expect(numberField().getAttribute("aria-describedby")).toBe("internal_batch_number-error");
     expect(document.getElementById("internal_batch_number-error")?.textContent).toBe("Nomor SJ-2612-IMP-001 sudah dipakai");
-    expect(document.activeElement).toBe(numberField());
+    await waitFor(() => expect(document.activeElement).toBe(numberField()));
     expect(receiveMock).toHaveBeenCalledTimes(1);
     expect(suggestMock).toHaveBeenCalledTimes(2);
     expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
@@ -1400,7 +1400,7 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     expect(sentBody().items).toEqual([expect.objectContaining({ supplier_batch_absent: true, confirm_over_tolerance: true })]);
     expect(dialog().getByText("Nomor SJ-2612-IMP-001 sudah dipakai")).toBeDefined();
     await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
-    expect(document.activeElement).toBe(numberField());
+    await waitFor(() => expect(document.activeElement).toBe(numberField()));
   });
 
   it("\"Batal\" of the 110% question gives the focus back to \"Terima ke Gudang QC\"", async () => {

@@ -60,7 +60,7 @@ describe("the first check of a lot with a plan", () => {
     await openDecision(pcs());
     click(SAVE);
     await waitFor(() => expect(total().getAttribute("aria-invalid")).toBe("true"));
-    expect(document.activeElement).toBe(total());
+    await waitFor(() => expect(document.activeElement).toBe(total()));
     expect(decideMock).not.toHaveBeenCalled();
   });
 
@@ -100,7 +100,7 @@ describe("the first check of a lot with a plan", () => {
     await fillDefect(1, "1", " ");
     click(SAVE);
     await waitFor(() => expect(field(/^Keterangan/, line(1)).getAttribute("aria-invalid")).toBe("true"));
-    expect(document.activeElement).toBe(field(/^Keterangan/, line(1)));
+    await waitFor(() => expect(document.activeElement).toBe(field(/^Keterangan/, line(1))));
     expect(screen.getByText("Pilih cek ulang, release, atau hold").getAttribute("role")).toBe("alert");
     expect(decideMock).not.toHaveBeenCalled();
   });

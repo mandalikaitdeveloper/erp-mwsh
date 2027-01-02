@@ -116,7 +116,7 @@ it("AC14 does not cut a pasted text of 2.001 characters: the save shows its mess
   press("Simpan");
   await waitFor(() => expect(describedBy("Tindakan Perbaikan")).toContain("Maksimal 2.000 karakter"));
   expect(field("Tindakan Perbaikan").getAttribute("aria-invalid")).toBe("true");
-  expect(document.activeElement).toBe(field("Tindakan Perbaikan"));
+  await waitFor(() => expect(document.activeElement).toBe(field("Tindakan Perbaikan")));
   expect(field("Akar Permasalahan").getAttribute("aria-invalid")).not.toBe("true");
   expect(decisionSend).not.toHaveBeenCalled();
   type("Tindakan Perbaikan", "x".repeat(2000));
@@ -129,7 +129,7 @@ it("AC14 a 422 of the server lands at its field, and the corrected text saves", 
   type("Tindakan Pencegahan", "Cek segel");
   press("Simpan");
   await waitFor(() => expect(describedBy("Tindakan Pencegahan")).toContain("Teks tidak boleh berisi karakter NUL"));
-  expect(document.activeElement).toBe(field("Tindakan Pencegahan"));
+  await waitFor(() => expect(document.activeElement).toBe(field("Tindakan Pencegahan")));
   expect(readOnly()).toEqual([false, false, false, false]);
   type("Tindakan Pencegahan", "Cek segel box");
   press("Simpan");
@@ -472,7 +472,7 @@ describe("B4 the focus after a refused save", () => {
     act(() => field("Kesimpulan").focus());
     await act(async () => read.reject(new ApiClientError(503, "x")));
     await dialog().findByRole("button", { name: "Muat Ulang" });
-    expect(document.activeElement).toBe(field("Kesimpulan"));
+    await waitFor(() => expect(document.activeElement).toBe(field("Kesimpulan")));
   });
 });
 
@@ -493,11 +493,11 @@ describe("B5 the message of a corrected Hold or receipt", () => {
     await waitFor(() => expect(readPage).toHaveBeenCalledTimes(2));
     return read;
   };
-  const expectEnded = () => {
+  const expectEnded = async () => {
     expect(readOnly()).toEqual([true, true, true, true]);
     expect(field("Akar Permasalahan").value).toBe("Segel rusak");
     expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
-    expect(document.activeElement).toBe(dialog().getByRole("alert"));
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("alert")));
   };
 
   it.each([
@@ -509,13 +509,13 @@ describe("B5 the message of a corrected Hold or receipt", () => {
     const read = await refuse(before);
     await act(async () => read.resolve(after));
     await waitFor(() => expect(dialog().getByRole("alert").textContent).toBe(message));
-    expectEnded();
+    await expectEnded();
   });
 
   it("a failed read keeps the message of the server", async () => {
     const read = await refuse(qualityHold(7));
     await act(async () => read.reject(new ApiClientError(503, "x")));
     expect(dialog().getByRole("alert").textContent).toBe(SERVER_CORRECTED);
-    expectEnded();
+    await expectEnded();
   });
 });
