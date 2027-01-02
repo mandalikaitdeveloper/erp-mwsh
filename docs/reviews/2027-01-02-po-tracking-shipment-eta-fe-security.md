@@ -6,7 +6,7 @@ Scope: apps/web/src/features/purchase/tracking, range 34dd3e04c..7b7732892
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: first pass, no security fix; `security-quality: PASS (32 changed files, 1 security scope(s))`
+Re-review: first pass, no security fix; integration scan on f09a5fae0: security-quality: PASS (49 changed files, 2 security scope(s))
 Status: PASS
 
 ## Entry points reviewed: 5
