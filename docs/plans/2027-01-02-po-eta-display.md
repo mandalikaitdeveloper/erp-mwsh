@@ -1,0 +1,106 @@
+# Plan: PO arrival estimate display revision
+
+Date: 2027-01-02 · Branch: `feature/po-eta-display` (flow §2.0) · Tier: Standard
+Modules: [purchase/po-eta-lead-time](../modules/purchase/po-eta-lead-time/README.md)
+
+## Change brief
+
+The PO detail item row shows two arrival estimates that disagree. The `Estimasi Tiba` cell shows the global date, and the
+always-open strip shows `Total —` and `Belum lengkap`. The strip also doubles every row. This revision makes `Estimasi Tiba`
+one date. It is the global estimate until the segment chain is complete, then the detailed date. The global estimate becomes
+a comparison. The strip opens per item and is closed by default. The print follows the same date.
+
+- Module docs delta: README `### Revision 2027-01-02`, BR1, BR7, BR9 (revised), BR11–BR13, AC9, AC16, AC18–AC27,
+  `### Session 2027-01-02`; `ui.md` Screen design decisions, Screen flow, Elements, States (commits b0c2c6bf5, c84845730,
+  3fc997d08).
+- Codebase findings: README → Codebase findings, the lines marked "revision". The detail read already returns
+  `arrival_segments.total_days` and `arrival_segments.estimated_arrival_date` as `null` for an incomplete chain, next to the
+  global `estimated_arrival_date` and `lead_time_days` (`packages/shared/src/purchase/po/po.schema.ts:573`).
+- Inspected model: no Prisma or `@erp/shared` change. The revision picks between two values that the backend already sends
+  (flow §6.2 step 1). No contract lock.
+- Non-goals: README non-goals 6–9 (segment rules, backend and contract, the list view date source, the manual
+  `expected_delivery_date`).
+
+## Per position
+
+Hand-off order: SA → ARC → FE → ARC (records) → QA (`docs/team.md` → Hand-offs). BE is `n/a`: no backend change.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan.99 | T1–T3 | Ready stop passed; SA hand-off note (3fc997d08) | ARC (mikaeladityan.99) |
+| ARC | mikaeladityan.99 | T4–T5, T11–T12 | Start bundle approved, `self-review ARC` row, approved plan commit as the Fork SHA. Records: module docs `implemented`, PRD row | FE (mikaeladityan.99); after T12: QA (mikaeladityan.99) |
+| FE | mikaeladityan.99 | T6–T10 | `fe` tasks in the ledger, affected tests and web type check green, security self-review, track merged into `feature/po-eta-display` | ARC (mikaeladityan.99) for records |
+| QA | mikaeladityan.99 | T13–T16 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/po-eta-lead-time/README.md`, `docs/modules/purchase/po-eta-lead-time/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (b0c2c6bf5) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in the README (3fc997d08), next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `references/plan-checks.md` | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit = Fork SHA; next FE (mikaeladityan.99). ARC stops until T10 | T4 |
+| T6 | fe | FE | api-client | `apps/web/src/features/purchase/po/po-arrival-estimate.ts` (new), `apps/web/src/features/purchase/po/po-arrival-segment-text.ts`, `apps/web/src/test/purchase/po/po-arrival-estimate.test.ts` (new), `apps/web/src/test/purchase/po/po-arrival-segment-text.test.ts` | `frontend-api-client`, `frontend-testing` | FA01, FA10, FT02, FD08 | see N1. `bun run --cwd apps/web test:logic src/test/purchase/po` (the new cases for AC20–AC24 fail first); `bun run --cwd apps/web typecheck` | T5 |
+| T7 | fe | FE | ui | `apps/web/src/features/purchase/po/components/po-arrival-segments.tsx`, `apps/web/src/features/purchase/po/components/po-detail-items.tsx`, `apps/web/src/features/purchase/po/components/po-lines-table.tsx`, `apps/web/src/test/purchase/po/components/po-arrival-segments.test.tsx`, `apps/web/src/test/purchase/po/components/po-detail-items.test.tsx`, `apps/web/src/test/purchase/po/components/po-lines-table.test.tsx`, `docs/DESIGN.md` (Known Deviations: the `po-lines-table.tsx` entry) | `frontend-design`, `frontend-ui`, `frontend-testing` | FU01, FU02, FU05, FU08, FU10, FT05, FT06, FT08, DS-B01, DS-C08, DS-N02 | see N2, N3. `bun run --cwd apps/web test:ui src/test/purchase/po` (AC20–AC25 cases fail first); `bun run --cwd apps/web typecheck`; visual: PO detail with a closed strip, an open incomplete strip, and an open complete strip on desktop and at 390 px | T6 |
+| T8 | fe | FE | ui | `apps/web/src/features/purchase/po/components/po-item-view-table.tsx`, `apps/web/src/test/purchase/po/components/po-item-view-table.test.tsx`, `docs/DESIGN.md` (Known Deviations: the `po-item-view-table.tsx` entry) | `frontend-ui`, `frontend-testing` | FU01, FU05, FU08, DS-N02 | AC27 case fails first; `bun run --cwd apps/web test:ui src/test/purchase/po`; `bun run --cwd apps/web typecheck`; visual: PO list view `Item PO` | T6 |
+| T9 | fe | FE | ui (print) | `apps/web/src/features/purchase/po/components/po-print.ts`, `apps/web/src/test/purchase/po/components/po-print.test.ts`, `apps/web/src/test/purchase/po/po-print-preview.test.ts` | `print-report`, `frontend-testing` | FS03, FU08, DS-P01 | AC18, AC19, AC26 and the revision print case fail first; `bun run --cwd apps/web test:logic src/test/purchase/po`; `bun run --cwd apps/web typecheck`; visual: the printed PO | T6 |
+| T10 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2027-01-02-po-eta-display-fe-security.md`; ledger row `self-review FE`; each `ui.md` `Elements` row and state checked against the components (L230). Then hand-off: merge `feature/po-eta-display-fe` into `feature/po-eta-display`, next ARC | T7, T8, T9 |
+| T11 | docs | ARC | docs | `docs/modules/purchase/po-eta-lead-time/README.md`, `docs/modules/purchase/po-eta-lead-time/ui.md`, `docs/prd/README.md` | `module-documentation` | – | revision items `implemented` with the plan link; PRD row `qa`, `Next: QA`; links resolve; committed before the CODE branch review | T10 |
+| T12 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA (mikaeladityan.99). ARC stops | T11 |
+| T13 | qa | QA | black box | `docs/qa/2027-01-02-po-eta-display.md` → Black box | `frontend-testing` | – | One BB case per AC9, AC16, AC18–AC27 on a dev database with sample POs (complete chain, incomplete chain, partial chain, no master lead time), desktop and 390 px; before and after screenshots outside the repo for the PR description (AGENTS.md → Testing policy) | T12 |
+| T14 | qa | QA | white box | `docs/qa/2027-01-02-po-eta-display.md` → White box, Security review | `frontend-security-review`, `frontend-code-review` | – | One WB row per BR1, BR7, BR9, BR11–BR13 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T12 |
+| T15 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T13, T14 |
+| T16 | qa | QA | hand-off | `docs/qa/2027-01-02-po-eta-display.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, PR to staging, CI, merge per `POLICY.md` → Manual merge rule | T15 |
+
+Notes:
+- N1 (T6): `po-detail-items.tsx:96-97` and `po-lines-table.tsx:148-149` show `estimated_arrival_date` today. T6 adds one
+  pure helper that returns, for an item line: the date, the basis (`DETAIL` or `GLOBAL`, or none), the days (`total_days` or
+  `lead_time_days`), and the comparison (global date and `lead_time_days`, only with the `DETAIL` basis). It selects between
+  backend values by `null`; it computes no date and no sum, so FA10 holds. Labels: `Rinci`, `LT global`. Callers: T7, T8, T9.
+- N2 (T7): the toggle `Tahapan` follows the `Lihat Rincian` toggle of `po-detail-items.tsx:154-157` (`Button` ghost,
+  `aria-expanded`, `aria-controls`). The open item slugs are component state of each table (FT05: no effect). The strip row
+  renders only for an open item. Accessible name: "Tahapan estimasi tiba <item>".
+- N3 (T7): `po-lines-table.tsx` moves from raw `<table>` elements to the `Table*` primitives of
+  `apps/web/src/components/ui/table.tsx` with the same classes and the same DOM order, so its existing tests keep their
+  queries. Remove its entry from `docs/DESIGN.md` → Known Deviations (DS-N02 raw table row).
+- N4 (T8): `po-item-view-table.tsx` replaces its `title` attribute with `Tooltip`; remove its entry from the DS-N02 `title`
+  row of Known Deviations.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| fe | claude:sonnet-5-6 (FE holder mikaeladityan.99) | `../ERP-FLAMBOYAN-po-eta-display-fe`, `feature/po-eta-display-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/`, `docs/DESIGN.md` (the two Known Deviations entries only), `docs/reviews/2027-01-02-po-eta-display-fe-security.md` | `apps/api/`, `packages/`, `docs/modules/`, the plan |
+| docs | plan owner (ARC, this session) | `feature/po-eta-display` | `docs/modules/purchase/po-eta-lead-time/`, `docs/prd/README.md`, the plan | `apps/*/src/`, `packages/` |
+| qa | QA holder (this session) | `feature/po-eta-display`, after the records commit | `docs/qa/2027-01-02-po-eta-display.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: 1 (Full execution) — user 2027-01-02: "lanjut semuanya sampai selesai dan merge"
+- Transport: orca
+- Orchestrator: claude:opus-5-5 (this session)
+- Doc author: claude:opus-5-5 (this session)
+- Doc reviewer: codex:gpt-6-luna high (Orca), one combined DESIGN+PLAN review
+- Main executor: none (no contract track)
+- Parallel executors: `be = none; fe = claude:sonnet-5-6 (Orca)`
+- Per-position fields: `SA executor = claude:opus-5-5; Contract executor = none; be run shape = n/a; fe run shape = one Orca worker, worktree per track; Code reviewer (branch) = codex:gpt-6-luna high (Orca); QA final reviewer = codex:gpt-6-luna high (Orca)`
+- Code reviewer: codex:gpt-6-luna high (Orca)
+- Review cap: 5
+- Finish: push + PR to staging + CI + merge per `POLICY.md` → Manual merge rule (user 2027-01-02)
+- GitHub tracking: no
+- Team mode: team
+- Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=n/a; FE=mikaeladityan.99; QA=mikaeladityan.99`
+- QA report: `docs/qa/2027-01-02-po-eta-display.md` (README QA scope, revision 2027-01-02: black box AC9, AC16, AC18–AC27; white box BR1, BR7, BR9, BR11–BR13)
+- Contract SHA: n/a
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: aff8dd79f (origin/staging)
+- Environment per track: fe — no database; web test suites only (`test:logic`, `test:ui`); QA live check: dev database of the main checkout read-only, API and Vite ports chosen at T13
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5-5 (SA) | 3fc997d08 | SA hand-off note | 0 | part A PASS: every 2027-01-02 answer in the README and `ui.md`; 0 ASSUMPTION; AC20–AC27 testable; Screen design decisions before the `Elements` tables |
