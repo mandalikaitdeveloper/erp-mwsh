@@ -62,7 +62,7 @@ const WRITES: Write[] = [
         // PU4 T13: the PO ETA revision has the same byte bound and guard order.
         method: "PUT",
         path: (po) => `/${po.po_slug}/eta`,
-        body: (_po, filler) => ({ idempotency_key: key(), expected_version: 0, eta_date: "2027-01-15", reason: filler.slice(0, 500) }),
+        body: (_po, filler) => ({ idempotency_key: key(), expected_version: 0, lead_time_days: 45, reason: filler.slice(0, 500) }),
     },
     {
         method: "POST",

@@ -141,6 +141,66 @@ describe("rows (BR25: AC33)", () => {
     });
 });
 
+describe("shipment number in the PO (shipment-eta-list BR5: AC10)", () => {
+    /** Entry order 1, 2, 3 by `created_at`, inserted in reverse. Shipment 2 is overdue; only shipment 3 is in transit otherwise. */
+    const seedThree = async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const at = (minute: number) => new Date(Date.UTC(2027, 0, 2, 0, minute));
+        const third = await seedShipment(po, { reference: "BL-THIRD", shipped_on: day("2027-03-30"), eta_date: day("2027-04-20"), created_at: at(3), items: [{ index: 0, qty: 10 }] });
+        const second = await seedShipment(po, { reference: "BL-SECOND", shipped_on: day("2027-03-01"), eta_date: day("2027-03-20"), arrived_on: day("2027-03-22"), created_at: at(2), items: [{ index: 0, qty: 10 }] });
+        const first = await seedShipment(po, { reference: "BL-FIRST", shipped_on: day("2027-03-01"), eta_date: day("2027-03-15"), arrived_on: day("2027-03-15"), created_at: at(1), items: [{ index: 0, qty: 10 }] });
+        return { po, first, second, third };
+    };
+    const numbers = (rows: Awaited<ReturnType<typeof itemsOf>>) =>
+        Object.fromEntries(rows.map((row) => [row.slug, [row.shipment_no, row.shipment_count]]));
+
+    test("tab all gives each shipment its entry number and the count of all shipments of its PO", async () => {
+        const { first, second, third } = await seedThree();
+
+        expect(numbers(await itemsOf({ tab: "all" }))).toEqual({ [first.slug]: [1, 3], [second.slug]: [2, 3], [third.slug]: [3, 3] });
+    });
+
+    test("tab in_transit with only shipment 3 in transit still says 3 of 3", async () => {
+        const { third } = await seedThree();
+
+        expect(numbers(await itemsOf({ tab: "in_transit" }))).toEqual({ [third.slug]: [3, 3] });
+    });
+
+    test("a search and a later page keep the number", async () => {
+        const { first, second } = await seedThree();
+
+        expect(numbers(await itemsOf({ tab: "all", search: "BL-SECOND" }))).toEqual({ [second.slug]: [2, 3] });
+        // Tab all lists the newest first, so the last page holds shipment 1.
+        expect(numbers(await itemsOf({ tab: "all", page: 3, take: 1 }))).toEqual({ [first.slug]: [1, 3] });
+    });
+
+    test("each PO counts only its own shipments, and the route body keeps both fields", async () => {
+        const { po } = await seedThree();
+        const other = await seedTrackingPo({ quantities: [100] });
+        const only = await seedShipment(other, { shipped_on: day("2027-03-30"), items: [{ index: 0, qty: 10 }] });
+
+        const body = ResponsePurchaseTrackingDeliveryListSchema.parse((await (await get(tokens.reader, "?tab=all")).json() as { data: unknown }).data);
+
+        expect(body.items.find((row) => row.slug === only.slug)).toMatchObject({ shipment_no: 1, shipment_count: 1 });
+        expect(body.items.filter((row) => row.po.slug === po.po_slug).map((row) => row.shipment_count)).toEqual([3, 3, 3]);
+    });
+
+    test("AC11, AC12: the order stays with an overdue shipment 2, and a hidden category adds no row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const first = await seedShipment(po, { shipped_on: day("2027-03-01"), eta_date: day("2027-04-20"), created_at: new Date("2027-01-01T00:00:00Z"), items: [{ index: 0, qty: 10 }] });
+        const overdue = await seedShipment(po, { shipped_on: day("2027-03-01"), eta_date: day("2027-03-20"), created_at: new Date("2027-02-01T00:00:00Z"), items: [{ index: 0, qty: 10 }] });
+        const imported = await seedTrackingPo({ quantities: [100], category: "IMPORT" });
+        await seedShipment(imported, { shipped_on: day("2027-03-01"), eta_date: day("2027-03-10"), items: [{ index: 0, qty: 10 }] });
+
+        const rows = await itemsOf({ tab: "in_transit" }, LOCAL_READER);
+
+        expect(rows.map((row) => [row.slug, row.shipment_no, row.shipment_count, row.late_days])).toEqual([
+            [overdue.slug, 2, 2, 13],
+            [first.slug, 1, 2, 0],
+        ]);
+    });
+});
+
 describe("arrival status (BR34: AC47, AC48)", () => {
     test("AC47: ETA 2027-04-05 with ATA 2027-04-03 is EARLY -2, 2027-04-08 is LATE 3, 2027-04-05 is ON_TIME", async () => {
         const po = await seedTrackingPo({ quantities: [100] });

@@ -49,7 +49,8 @@ const putEta = (poSlug: string, payload: Record<string, unknown>) =>
         headers: { Authorization: `Bearer ${tokens.writer}`, "content-type": "application/json" },
         body: JSON.stringify(payload),
     });
-const etaBody = (over: Record<string, unknown> = {}) => ({ idempotency_key: key(), expected_version: 1, eta_date: "2027-01-15", reason: "Kendala produksi", ...over });
+// The seeded PO date is 2026-12-01: 45 days = 2027-01-15, 48 = 01-18, 52 = 01-22.
+const etaBody = (over: Record<string, unknown> = {}) => ({ idempotency_key: key(), expected_version: 1, lead_time_days: 45, reason: "Kendala produksi", ...over });
 const historyOf = async (poSlug: string) => {
     const response = await app.request(`${BASE}/${poSlug}/eta-history`, { headers: { Authorization: `Bearer ${tokens.writer}` } });
     return ResponsePurchaseTrackingEtaHistoryListSchema.parse((await response.json() as { data: unknown }).data).items;
@@ -74,8 +75,8 @@ describe("AC11 → AC12: a PO ETA revision reaches the list, the cards, and the 
     test("two revisions (01-15, 01-18) put the PO in Overdue 2 days on 01-20; shipments of 9,000 and 1,000 then move the latest ETA", async () => {
         const po = await seedWithEta();
 
-        const first = await putEta(po.po_slug, etaBody({ expected_version: 1, eta_date: "2027-01-15", reason: "Kendala produksi" }));
-        const second = await putEta(po.po_slug, etaBody({ expected_version: 2, eta_date: "2027-01-18", reason: "Keterlambatan pengiriman" }));
+        const first = await putEta(po.po_slug, etaBody({ expected_version: 1, lead_time_days: 45, reason: "Kendala produksi" }));
+        const second = await putEta(po.po_slug, etaBody({ expected_version: 2, lead_time_days: 48, reason: "Keterlambatan pengiriman" }));
 
         expect([first.status, second.status]).toEqual([200, 200]);
         const history = await historyOf(po.po_slug);
@@ -138,7 +139,7 @@ describe("AC27: can_revise of the detail equals the answer of the PUT", () => {
             const po = await state.seed();
 
             const canRevise = (await detailOf(po, JAN_20, SHIPPER)).eta?.can_revise;
-            const response = await putEta(po.po_slug, etaBody({ eta_date: "2027-01-22", reason: "Sisa menunggu produksi" }));
+            const response = await putEta(po.po_slug, etaBody({ lead_time_days: 52, reason: "Sisa menunggu produksi" }));
 
             expect(canRevise).toBe(state.revisable);
             expect(response.status === 200).toBe(canRevise as boolean);

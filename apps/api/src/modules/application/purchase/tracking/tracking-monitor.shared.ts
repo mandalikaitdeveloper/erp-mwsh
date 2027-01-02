@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { escapeLike } from "../../../../lib/sql-like.js";
+import type { ShipmentOrderRow } from "./tracking-shipment-order.shared.js";
+import { poEtaLeadDays } from "./tracking-eta-history.shared.js";
 import {
     PURCHASE_TRACKING_INDICATOR,
     PURCHASE_TRACKING_PO_ACTIVE_STATUS,
@@ -49,6 +51,10 @@ export type MonitorRow = {
     next_action: NonNullable<ResponsePurchaseTrackingRowDTO["next_action"]>;
     has_pending_reject_followup: boolean;
     references: string[];
+    /** shipment-eta-list BR3: the PO is open and "Belum dikirim" is above 0. */
+    has_unshipped: boolean;
+    /** The latest PO ETA (BR23 PO part): `purchase_tracking_po_etas.eta_date`, else the PO `expected_delivery_date`. */
+    po_eta_date: Date | null;
 };
 
 export type MonitorResult = { rows: MonitorRow[]; total: number; cards: ResponsePurchaseTrackingCardsDTO };
@@ -199,6 +205,7 @@ const monitorCtes = (filter: MonitorFilter): Prisma.Sql => {
         ),
         monitor AS (
             SELECT fl.po_id, fl.po_date, fl.po_status, fl.tracking_status, fl.latest_eta, fl.pending_followup, fl.overdue, fl.upcoming,
+                   (fl.is_open AND fl.unshipped_qty > 0) AS has_unshipped, fl.po_eta_date,
                    CASE WHEN fl.overdue THEN (${today} - fl.latest_eta) END AS overdue_days,
                    -- BR6: ON_SCHEDULE never comes with OVERDUE or UPCOMING_ETA. A history PO has no indicator.
                    array_remove(ARRAY[
@@ -262,6 +269,8 @@ type MonitorSqlRow = {
     next_action: MonitorRow["next_action"] | null;
     pending_followup: boolean | null;
     shipment_references: string[] | null;
+    has_unshipped: boolean | null;
+    po_eta_date: Date | null;
 };
 
 /**
@@ -284,6 +293,7 @@ export const readTrackingMonitor = async (db: Db, filter: MonitorFilter, window:
         )
         SELECT c.total, c.open, c.waiting_shipment, c.in_transit, c.upcoming_eta, c.overdue, c.partially_received, c.completed,
                p.po_id, p.tracking_status, p.latest_eta, p.overdue_days, p.indicators, p.next_action, p.pending_followup,
+               p.has_unshipped, p.po_eta_date,
                CASE WHEN p.po_id IS NULL THEN NULL ELSE ARRAY(
                    SELECT ref.reference
                    FROM (SELECT DISTINCT sr.reference FROM purchase_tracking_shipments sr WHERE sr.po_id = p.po_id AND sr.reference IS NOT NULL) ref
@@ -291,7 +301,8 @@ export const readTrackingMonitor = async (db: Db, filter: MonitorFilter, window:
                ) END AS shipment_references
         FROM cards c
         LEFT JOIN LATERAL (
-            SELECT m.po_id, m.po_date, m.tracking_status, m.latest_eta, m.overdue_days, m.indicators, m.next_action, m.pending_followup
+            SELECT m.po_id, m.po_date, m.tracking_status, m.latest_eta, m.overdue_days, m.indicators, m.next_action, m.pending_followup,
+                   m.has_unshipped, m.po_eta_date
             FROM monitor m
             WHERE ${filterSql(filter)}
             ORDER BY ${orderSql(filter.tab, "m")}
@@ -320,6 +331,8 @@ export const readTrackingMonitor = async (db: Db, filter: MonitorFilter, window:
             next_action: row.next_action,
             has_pending_reject_followup: row.pending_followup ?? false,
             references: row.shipment_references ?? [],
+            has_unshipped: row.has_unshipped ?? false,
+            po_eta_date: row.po_eta_date,
         }]),
     };
 };
@@ -431,6 +444,7 @@ const MS_PER_DAY = 86_400_000;
 /** api.md → Response (GET /:poSlug): the `eta` block. Without an ETA row the PO ETA is both the first and the latest PO ETA. */
 export const buildEtaBlock = (input: {
     row: { initial_eta_date: Date; eta_date: Date; version: number } | null;
+    po_date: Date;
     expected_delivery_date: Date | null;
     latest_eta_date: Date | null;
     canRevise: boolean;
@@ -447,6 +461,7 @@ export const buildEtaBlock = (input: {
             : null,
         version: input.row?.version ?? 0,
         can_revise: input.canRevise,
+        po_eta_lead_days: poEtaLeadDays(poEta, input.po_date),
     };
 };
 
@@ -466,6 +481,8 @@ export const toMonitorRow = (
     monitor: MonitorRow,
     po: MonitorPo,
     inTransit: ReadonlyMap<string, Prisma.Decimal>,
+    /** The first three shipments of the PO (`loadShipmentOrder` with `firstN` 3); each carries the count of all. */
+    shipments: readonly ShipmentOrderRow[],
 ): ResponsePurchaseTrackingRowDTO => {
     const open = monitor.tracking_status !== "COMPLETED" && monitor.tracking_status !== "CANCELLED";
     const inTransitOf = (unit: string | null): Prisma.Decimal =>
@@ -485,5 +502,8 @@ export const toMonitorRow = (
         references: monitor.references,
         source: po.source,
         priority: null,
+        shipment_etas: shipments.map(({ no, eta_date, arrived_on }) => ({ no, eta_date, arrived_on })),
+        shipment_count: shipments[0]?.count ?? 0,
+        unshipped_eta: monitor.has_unshipped ? { eta_date: monitor.po_eta_date } : null,
     };
 };
