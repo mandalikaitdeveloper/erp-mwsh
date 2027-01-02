@@ -44,6 +44,12 @@ function DeliveryLink({ row, origin }: { row: DeliveryRow; origin: TrackingDeliv
     );
 }
 
+/** `Kirim n dari N` under the PO number, outside its link (shipment-eta-list BR5). An old response shows nothing. */
+function ShipmentNumber({ row }: { row: DeliveryRow }) {
+    if (row.shipment_no === undefined || row.shipment_count === undefined) return null;
+    return <p className="whitespace-nowrap text-xs text-muted-foreground">{`Kirim ${row.shipment_no} dari ${row.shipment_count}`}</p>;
+}
+
 function DeliveryStatus({ row }: { row: DeliveryRow }) {
     const { label, tone } = TRACKING_DELIVERY_STATUS[row.status];
     return <span className={PILL + " " + TRACKING_STATUS_PILL_CLASSES[tone]}>{label}</span>;
@@ -53,6 +59,7 @@ function DeliveryCard({ row, origin }: { row: DeliveryRow; origin: TrackingDeliv
     return (
         <>
             <DeliveryLink row={row} origin={origin} />
+            <ShipmentNumber row={row} />
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold">{row.po.supplier.name}</span>
                 <DeliveryStatus row={row} />
@@ -78,7 +85,12 @@ const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseT
         header: "Nomor PO",
         enableHiding: false,
         enablePinning: false,
-        cell: ({ row }) => <DeliveryLink row={row.original} origin={origin} />,
+        cell: ({ row }) => (
+            <>
+                <DeliveryLink row={row.original} origin={origin} />
+                <ShipmentNumber row={row.original} />
+            </>
+        ),
     },
     { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="block min-w-28 max-w-44 whitespace-normal font-medium [overflow-wrap:anywhere]">{row.original.po.supplier.name}</span> },
     { id: "reference", header: "No. Referensi / BL", cell: ({ row }) => <span className="block max-w-36 whitespace-normal [overflow-wrap:anywhere]">{row.original.reference ?? EMPTY_CELL}</span> },
