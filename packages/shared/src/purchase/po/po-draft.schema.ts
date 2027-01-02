@@ -68,6 +68,7 @@ const ChangeReasonSchema = z.string().nullable().optional()
 // Unrefined bases (L397): derive `.pick`, `.omit`, or `.partial` from these objects.
 const draftFields = {
   supplier_slug: z.string().trim().min(1, "Supplier wajib diisi").max(255),
+  // Deprecated (po-date-lock BR1, BR2): accepted and ignored by the draft create and replace; the server sets the PO date.
   po_date: zDate.optional(),
   expected_delivery_date: zDate.nullable().optional(),
   currency: z.enum(SupplierCurrency).optional(),

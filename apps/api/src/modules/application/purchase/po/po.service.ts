@@ -7,6 +7,7 @@ import { lockOrderedPurchaseOrders, type PendingRevisionRow, readPendingRevision
 import { PURCHASE_SIGNED_DOCUMENT_MIME_TYPES } from "@erp/shared/purchase/po/signed-document/signed-document.schema";
 import { storeDecisionRequest, type DecisionRequestKey } from "../internal/purchase-request-replay.shared.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
+import { businessDayOf } from "@erp/shared/purchase/po/po-date-rule";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
 import { Prisma, type PurchaseOrderRevisionType, type POWorkOrderAllocation, type RecommendationSignOffScope, type RmPlanningGroup, type RMWorkOrderPriority } from "@prisma/client";
@@ -18,7 +19,7 @@ import { PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
-import type { PurchaseOrderListTabDTO, QueryPurchaseOrderDTO,QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderArrivalSegmentsDTO, PurchaseOrderListTabDTO, QueryPurchaseOrderDTO,QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { randomUUID } from "node:crypto";
 import { createItemsAndAllocationsBatch, createItemsAndAllocationsForPos, type ValidatedDraftAllocation } from "../internal/purchase-order-lines.shared.js";
@@ -32,7 +33,7 @@ import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, sum
 import { fetchReservedByWorkOrder } from "../../../../lib/purchase-coverage/work-order-reserved.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { chunk } from "../../../../lib/utils/chunk.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, deriveActiveLineQty, applyPartialAllocationCancel, planCloseAllocationSplit, assertManualCancelWithinCapacity, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, deriveActiveLineQty, applyPartialAllocationCancel, planCloseAllocationSplit, assertManualCancelWithinCapacity, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
@@ -43,6 +44,8 @@ import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draf
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 import { loadSignedDocumentNames } from "../internal/purchase-order-signed-document-name.shared.js";
 import { withSplittableQty } from "./revision/split-ab.movable.shared.js";
+import { arrivalSegmentsOf } from "../internal/po-arrival-segments.shared.js";
+import { productionHistoryDaysByItem, shippingHistoryDaysBySupplier } from "../internal/tracking-history.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -281,12 +284,63 @@ async function readSupplierChanges(
     return result;
 }
 
+/**
+ * po-eta-lead-time (BR3–BR8, D09): the segment chain of each line of one PO, keyed by line id. Four grouped reads for all
+ * lines: the production rows, the shipment items with their shipments, and the two supplier histories.
+ */
+async function arrivalSegmentsByLine(
+    db: Prisma.TransactionClient,
+    po: {
+        id: string;
+        supplier_id: number;
+        created_at: Date;
+        ordered_at: Date | null;
+        items: ReadonlyArray<{ id: string; item_id: string | null }>;
+        payment_terms: ReadonlyArray<{ due_date: Date }>;
+    },
+): Promise<Map<string, PurchaseOrderArrivalSegmentsDTO>> {
+    const [productions, shipmentItems, productionHistory, shippingHistory] = await Promise.all([
+        db.purchaseTrackingProduction.findMany({
+            where: { po_id: po.id },
+            select: { po_item_id: true, actual_start_date: true, actual_finish_date: true, production_days: true },
+        }),
+        db.purchaseTrackingShipmentItem.findMany({
+            where: { po_id: po.id },
+            select: { po_item_id: true, shipment: { select: { shipped_on: true, eta_date: true, arrived_on: true } } },
+        }),
+        productionHistoryDaysByItem(db, po.supplier_id, [...new Set(po.items.flatMap((item) => (item.item_id === null ? [] : [item.item_id])))]),
+        shippingHistoryDaysBySupplier(db, po.supplier_id),
+    ]);
+    const productionByLineId = new Map(productions.map((row) => [row.po_item_id, row]));
+    const shipmentsByLineId = new Map<string, Array<(typeof shipmentItems)[number]["shipment"]>>();
+    for (const row of shipmentItems) {
+        const shipments = shipmentsByLineId.get(row.po_item_id);
+        if (shipments) shipments.push(row.shipment);
+        else shipmentsByLineId.set(row.po_item_id, [row.shipment]);
+    }
+    // `payment_terms` is in `sort_order`: the first one is the first term (BR4).
+    const firstDueDate = po.payment_terms[0]?.due_date ?? null;
+    return new Map(po.items.map((item) => [item.id, arrivalSegmentsOf({
+        created_at: po.created_at,
+        ordered_at: po.ordered_at,
+        first_due_date: firstDueDate,
+        production: productionByLineId.get(item.id) ?? null,
+        shipments: shipmentsByLineId.get(item.id) ?? [],
+        production_history_days: item.item_id === null ? null : productionHistory.get(item.item_id) ?? null,
+        shipping_history_days: shippingHistory,
+    })]));
+}
+
+type ArrivalSegmentsMode = "include" | "omit";
+
 export async function resolveDetail(
     slug: string,
     actor: RequestUser,
     enforceRead = true,
     // A transaction client reads the uncommitted state (the decision replay stores it, data.md).
     db: Prisma.TransactionClient = prisma,
+    // po-eta-lead-time (api.md): only `GET /:slug` adds the lead time segments; action responses and replay snapshots do not.
+    arrivalSegments: ArrivalSegmentsMode = "omit",
 ): Promise<ResponsePurchaseOrderDTO> {
     const po = await db.purchaseOrder.findUnique({
         where: { slug },
@@ -380,6 +434,7 @@ export async function resolveDetail(
     const woOpenQty = woOpenQtyByItem(allocationRows, workOrderRows, reserved);
     const coverageRows = await loadSupplierCoverage(db, [po.id]);
     const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
+    const segmentsByLineId = arrivalSegments === "include" ? await arrivalSegmentsByLine(db, po) : null;
     const detailItems: PurchaseOrderItemPayload[] = po.items.map((item) => {
         const coverage = coverageByItemId.get(item.id);
         // supplier_received = net receipts + net count corrections; missing keeps the legacy settled meaning.
@@ -411,6 +466,10 @@ export async function resolveDetail(
             unit_price_idr: item.unit_price_idr ?? fallback.unit_price_idr,
             expected_delivery_date: item.expected_delivery_date,
             lead_time: leadTimeByItemId.get(item.item.id) ?? null,
+            ...(segmentsByLineId === null ? {} : {
+                lead_time_days: leadTimeByItemId.get(item.item.id) ?? null,
+                arrival_segments: segmentsByLineId.get(item.id),
+            }),
             notes: item.notes,
             override_reason: item.override_reason,
             manual_reason: item.manual_reason,
@@ -564,7 +623,7 @@ export async function resolveDetail(
         recommendation_lines: await recommendationLinesOf(db, po.items, po.status),
         supplier_changes: await readSupplierChanges(db, po.changes, new Map(detailItems.map((line) => [line.slug, line.item.name] as const)), po.currency),
         number_change_block: numberChangeBlock,
-        po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
+        po_date_rule: purchaseOrderDateRule(),
         retired_po_numbers: retiredNumbers.map((row) => row.po_number),
         // po-number-format (flow.md → Detail read): from the supplier already loaded, no extra query (D09).
         number_series: purchaseOrderNumberSeries(po.supplier),
@@ -664,6 +723,9 @@ function viewerCanDecide(
     return true;
 }
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
+    resolveDetail(slug, actor, true, prisma, "include");
+// The answer of an action that reads with the permission check: no lead time segments (po-eta-lead-time, api.md).
+const detailOfAction = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
     resolveDetail(slug, actor);
 // Internal use only: fetches PO detail for a write-flow caller that already validated
 // a stronger permission (write/order/delete) on this supplier — skips the redundant read check.
@@ -2323,12 +2385,10 @@ export type DraftCoreLine = Omit<RequestLineInput, "ordered_qty" | "manual_qty" 
     priority?: RMWorkOrderPriority | null;
     allocations?: ReadonlyArray<{ work_order_id: number; allocated_qty: number | string }>;
 };
-// BR8: `po_date` is optional; a create takes today and a replace keeps the stored date.
+// po-date-lock BR1, BR2: the HTTP handlers send no `po_date`, so a create takes the business day and a replace keeps the
+// stored date. A direct caller (a test) may set it.
 export type DraftCoreBody = Omit<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "items">>, "items"> & { items: DraftCoreLine[] }
     & Pick<z.output<typeof RequestPurchaseOrderSchema>, "po_date" | "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;
-/** The business date of a create without `po_date`: today in UTC, the day of the clock (the date column has no time). */
-const todayUtc = (): Date => new Date(new Date().toISOString().slice(0, 10));
-
 /** One Draft PO for the prepare step: its body, its locked supplier, and the locked price rows of that supplier. */
 export type DraftPoRequest = {
     slug: string;
@@ -2349,6 +2409,7 @@ export type PreparedDraftPo = {
     exchangeRate: Prisma.Decimal;
     exchangeRateDate: Date | null;
     poDate: Date;
+    createdAt: Date;
     expectedDeliveryDate: Date | null;
     notes: string | null;
     choices: ChargeChoices;
@@ -2363,6 +2424,8 @@ export type DraftPrepareShared = {
     itemsById: ReadonlyMap<string, PurchasableItem>;
     unitNamesById: ReadonlyMap<number, string>;
     lockedWorkOrders: readonly LockedWorkOrderRow[];
+    /** One clock value of the write: `created_at` and the PO date of a new draft come from it (po-date-lock BR1). */
+    now: Date;
 };
 
 /** Σ (allocated − cancelled) per WO over every PO except CANCELLED, one query per chunk of 1000 ids (R18, D09). */
@@ -2406,7 +2469,7 @@ export const prepareDraftPos = async (
         );
         // A create has no stored allocation, so a Priority on a line with an allocation is never the read Priority (BR5, AC34).
         assertWorkOrderLinePriority(validated);
-        const poDate = body.po_date ?? todayUtc();
+        const poDate = body.po_date ?? businessDayOf(shared.now);
         const source = derivePurchaseOrderSource(
             validated.map((item) => ({
                 // The allocation is in the item unit, so the source compares in the item unit (BR8).
@@ -2418,11 +2481,6 @@ export const prepareDraftPos = async (
                     )
                     .toFixed(),
             })),
-        );
-        // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
-        assertPurchaseOrderDateAllowed(
-            [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
-            poDate,
         );
         if (options.checkActivePoLines && source !== "MANUAL") {
             await assertNoActivePoLineForItem(
@@ -2464,6 +2522,7 @@ export const prepareDraftPos = async (
         prepared.push({
             id: randomUUID(), slug, supplierId: supplier.id, source, currency: poCurrency, exchangeRate, exchangeRateDate,
             poDate: new Date(poDate),
+            createdAt: shared.now,
             expectedDeliveryDate: body.expected_delivery_date ? new Date(body.expected_delivery_date) : null,
             notes: body.notes ?? null, choices, totals, terms, lines: validated, createdBy,
         });
@@ -2490,6 +2549,7 @@ export const writeDraftPos = async (tx: Prisma.TransactionClient, prepared: read
                 exchange_rate_date: po.exchangeRateDate,
                 version: 1,
                 po_date: po.poDate,
+                created_at: po.createdAt,
                 expected_delivery_date: po.expectedDeliveryDate,
                 notes: po.notes,
                 total_amount: po.totals.totalAmount,
@@ -2541,7 +2601,7 @@ export const createDraft = async (
         const [prepared] = await prepareDraftPos(
             tx,
             [{ slug: poSlug, body, supplier: lockedSupplier, itemSuppliersByItemId, createdBy: actorEmail }],
-            { itemsById, unitNamesById, lockedWorkOrders },
+            { itemsById, unitNamesById, lockedWorkOrders, now: new Date() },
             { checkActivePoLines: true },
         ) as [PreparedDraftPo];
         await syncMasterPrices(tx, prepared.lines, prepared.currency);
@@ -2573,7 +2633,7 @@ export const createManualDraft = async (
             // Read committed: after the lock, this statement sees the key row of a request that held the lock before.
             const replay = await findDraftRequest(lockTx, key);
             // BR8: a replay reads the PO through the read-permission check.
-            if (replay) return { data: await detail(replay.slug, actor), replayed: true };
+            if (replay) return { data: await detailOfAction(replay.slug, actor), replayed: true };
             const data = await createDraft(payload, actor, {
                 assert: async () => undefined,
                 afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),
@@ -3042,11 +3102,6 @@ export const replaceDraft = async (
                         )
                         .toFixed(),
                 })),
-            );
-            // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
-            assertPurchaseOrderDateAllowed(
-                [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
-                poDate,
             );
             if (source !== "MANUAL") {
                 // BR26: the lines that hold a Recommendation allocation are outside the one-active-PO rule.

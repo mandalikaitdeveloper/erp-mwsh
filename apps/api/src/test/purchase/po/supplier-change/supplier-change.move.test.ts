@@ -620,49 +620,54 @@ describe("T22 gaps: the master rate of a non-IDR supplier and the LEGACY_LINE ca
 });
 
 describe("T23 follow-up: BR19 PO date rule on every result draft", () => {
-    test("a new draft whose WO month differs from the PO date is refused and names the draft; nothing changes", async () => {
+    test("po-date-lock AC10, BR4: a new draft whose WO month differs from the PO date is accepted", async () => {
         const scene = await seedScene();
         const previous = shiftMonth(CURRENT_YEAR, CURRENT_MONTH, -1);
         await prisma.purchaseOrder.update({ where: { id: scene.poId }, data: { po_date: monthStart(previous.year, previous.month) } });
-        const before = await snapshotOfCounts(scene);
 
         const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug])));
 
-        expect(error).toMatchObject({ statusCode: 422 });
-        expect(error!.message).toContain("Draft baru");
-        expect(error!.message).toContain("Tanggal PO harus di bulan WO");
-        expect(await snapshotOfCounts(scene)).toEqual(before);
-        expect(await prisma.purchaseOrder.count({ where: { supplier: { code: { startsWith: `${PREFIX}S-` } } } })).toBe(1);
+        expect(error).toBeNull();
+        expect(await prisma.purchaseOrder.count({ where: { supplier: { code: { startsWith: `${PREFIX}S-` } } } })).toBe(2);
     });
 
-    test("AC5 path: an existing target that receives a WO line outside its PO date month is refused and names the target", async () => {
+    test("po-date-lock AC10, BR4: a whole-draft supplier change with a WO month mismatch is accepted", async () => {
+        const scene = await seedScene();
+        await fixture.linkSupplier(scene.botol.id, scene.sinar.id, 80);
+        await fixture.linkSupplier(scene.tutup.id, scene.sinar.id, 40);
+        const poDate = new Date("2027-01-05T00:00:00.000Z");
+        await prisma.rMWorkOrder.update({ where: { id: scene.woId }, data: { month: 12, year: 2026 } });
+        await prisma.purchaseOrder.update({ where: { id: scene.poId }, data: { po_date: poDate } });
+
+        const result = await run(scene, { ...moveBody(scene.sinar.slug, []), line_slugs: null as never });
+
+        expect(result).toMatchObject({ origin: { slug: scene.slug, line_count: 3 }, target: null });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: scene.poId } });
+        expect(po.supplier_id).toBe(scene.sinar.id);
+        expect(po.po_date).toEqual(poDate);
+    });
+
+    test("po-date-lock AC10, BR4: an existing target that receives a WO line outside its PO date month is accepted", async () => {
         const scene = await seedScene();
         const target = await seedTarget(scene);
         const previous = shiftMonth(CURRENT_YEAR, CURRENT_MONTH, -1);
         await prisma.purchaseOrder.update({ where: { id: target.poId }, data: { po_date: monthStart(previous.year, previous.month) } });
-        const before = await snapshotOfCounts(scene);
 
         const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug], existing(target.slug))));
 
-        expect(error).toMatchObject({ statusCode: 422 });
-        expect(error!.message).toContain(target.slug);
-        expect(error!.message).toContain("Tanggal PO harus di bulan WO");
-        expect(await snapshotOfCounts(scene)).toEqual(before);
+        expect(error).toBeNull();
     });
 
-    test("the origin is checked too: it loses the WO line and keeps a PO date after the current month", async () => {
+    test("po-date-lock BR4, BR7: a legacy draft dated in a later month can still move its WO line", async () => {
         const scene = await seedScene();
         const next = shiftMonth(CURRENT_YEAR, CURRENT_MONTH, 1);
         await prisma.rMWorkOrder.update({ where: { id: scene.woId }, data: { month: next.month, year: next.year } });
         await prisma.purchaseOrder.update({ where: { id: scene.poId }, data: { po_date: monthStart(next.year, next.month) } });
-        const before = await snapshotOfCounts(scene);
 
         const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug])));
 
-        expect(error).toMatchObject({ statusCode: 422 });
-        expect(error!.message).toContain(scene.slug);
-        expect(error!.message).toContain("Tanggal PO tidak boleh di bulan setelah bulan berjalan");
-        expect(await snapshotOfCounts(scene)).toEqual(before);
+        expect(error).toBeNull();
+        expect(await prisma.purchaseOrder.count({ where: { supplier: { code: { startsWith: `${PREFIX}S-` } } } })).toBe(2);
     });
 });
 

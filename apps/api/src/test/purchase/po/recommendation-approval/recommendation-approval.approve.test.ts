@@ -1,7 +1,6 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { RecommendationApproveEntryDTO } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
-import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import { businessDayOf } from "@erp/shared/purchase/po/po-date-rule";
 import prisma from "../../../../config/prisma.js";
 import {
     approveInTransaction, approveRecommendation,
@@ -192,7 +191,28 @@ describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
         expect(pos.map((po) => po.items.length).sort((left, right) => left - right)).toEqual([30, 100]);
     }, 180_000);
 
-    test("AC11, AC42: Given ready units of two months with one supplier and Merge, then one Draft PO holds the lines of both; a draft of one month takes the WO month date, a draft of two months the business today", async () => {
+    test("po-date-lock AC1, AC2, BR1: Given a WO of December 2026 and a WO of February 2027, when approved on 2027-01-05 10:00 WIB, then each Draft PO has PO date 2027-01-05", async () => {
+        const now = new Date("2027-01-05T03:00:00.000Z");
+        setSystemTime(now);
+        try {
+            const past = await createSupplier("a", "LOCAL");
+            const future = await createSupplier("b", "LOCAL");
+            const december = await waitingUnit(discontinueUnit(12, 2026), [{ suffix: "D1", quantity: 5, supplierId: past.id }]);
+            const february = await waitingUnit(discontinueUnit(2, 2027), [{ suffix: "F1", quantity: 5, supplierId: future.id }]);
+
+            await approve([december.entry, february.entry], "MERGE");
+
+            for (const supplierId of [past.id, future.id]) {
+                const po = only(await draftPosOf(supplierId));
+                expect(po.po_date.toISOString().slice(0, 10)).toBe("2027-01-05");
+                expect(po.created_at).toEqual(now);
+            }
+        } finally {
+            setSystemTime();
+        }
+    });
+
+    test("AC11, AC42: Given ready units of two months with one supplier and Merge, then one Draft PO holds the lines of both; every draft takes the business today (po-date-lock BR1)", async () => {
         const a = await createSupplier("a", "LOCAL");
         const january = discontinueUnit(6, YEAR);
         const february = discontinueUnit(7, YEAR);
@@ -203,8 +223,7 @@ describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
 
         const po = only(await draftPosOf(a.id));
         expect(po.items).toHaveLength(3);
-        const now = new Date();
-        expect(po.po_date.toISOString().slice(0, 10)).toBe(addToPoDefaultDate(currentPeriodMonth(now), now).toISOString().slice(0, 10));
+        expect(po.po_date.toISOString().slice(0, 10)).toBe(businessDayOf(po.created_at).toISOString().slice(0, 10));
         // The events: one DRAFT_PO_CREATED per Draft PO and unit (2 units, 1 draft), with the slug and the supplier name.
         const events = await prisma.recommendationUnitEvent.findMany({ where: { actor_email: ACTOR.email }, orderBy: { month: "asc" } });
         expect(events.map((event) => [event.event_type, event.month, event.po_slug, event.supplier_name, event.po_number, event.work_order_id])).toEqual([
@@ -216,7 +235,8 @@ describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
         const august = discontinueUnit(8, YEAR);
         const third = await waitingUnit(august, [{ suffix: "M1", quantity: 5, supplierId: b.id }]);
         await approve([third.entry], "MERGE");
-        expect(only(await draftPosOf(b.id)).po_date.toISOString().slice(0, 10)).toBe(`${YEAR}-08-01`);
+        const august71 = only(await draftPosOf(b.id));
+        expect(august71.po_date.toISOString().slice(0, 10)).toBe(businessDayOf(august71.created_at).toISOString().slice(0, 10));
     });
 
     test("AC11: Given a group unit and a Discontinue unit of one month with the same supplier, then Merge stores one Draft PO with the lines of both units", async () => {

@@ -17,7 +17,6 @@ const text = (value: unknown): string => (value === null || value === undefined 
 const yesNo = (value: unknown): string => (value ? "Ya" : "Tidak");
 
 const HEADER_FIELDS = [
-    ["po_date", "Tanggal PO"],
     ["expected_delivery_date", "Perkiraan Pengiriman"],
     ["currency", "Mata Uang"],
     ["exchange_rate", "Kurs"],
