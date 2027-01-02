@@ -116,6 +116,18 @@ describe("PurchaseOrderItemViewTable", () => {
         expect(screen.getByText("17/09/2026")).toBeTruthy();
     });
 
+    test("AC27: the Estimasi Tiba column shows the global date with LT global, and no label without a date", () => {
+        const withEta = line(poA, "a1", "Alcohol");
+        withEta.line.estimated_arrival_date = new Date("2027-02-19T00:00:00.000Z");
+        const without = line(poB, "b1", "Cap");
+        renderTable([withEta, without]);
+
+        const dated = screen.getByText("19/02/2027");
+        expect(dated.parentElement!.textContent).toBe("19/02/2027LT global");
+        expect(screen.getAllByText("LT global")).toHaveLength(1);
+        expect(screen.queryByRole("button", { name: /^Tahapan/ })).toBeNull();
+    });
+
     // AC19 (PO line list): SKU, then Nama with the type chip, then Satuan with the item-unit equivalent; no "Material" column.
     test("AC19: shows the SKU, the name with the type chip, the line unit, and the item-unit quantity", () => {
         const roll = line(poA, "a1", "Sachet Shrink 10");

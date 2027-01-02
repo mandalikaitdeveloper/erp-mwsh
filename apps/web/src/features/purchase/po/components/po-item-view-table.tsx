@@ -17,6 +17,7 @@ import { cn, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity
 import { PO_LINES_PAGE_SIZE } from "../po.queries";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { formatPoNumberLabel } from "../po-number-label";
+import { ARRIVAL_BASIS_LABELS } from "../po-arrival-segment-text";
 import { getPurchaseOrderLineGroups } from "../po-line-groups";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { PoItemTypeChip } from "./po-item-type-chip";
@@ -73,7 +74,13 @@ function amount({ line, po }: Row) {
     );
 }
 
-const eta = ({ line }: Row) => line.estimated_arrival_date ? formatCalendarDate(new Date(line.estimated_arrival_date)) : "—";
+// po-eta-lead-time BR13: the list read computes no segments, so the date is the global estimate.
+const eta = ({ line }: Row) => line.estimated_arrival_date ? (
+    <div>
+        <span className="block">{formatCalendarDate(new Date(line.estimated_arrival_date))}</span>
+        <span className="block text-[11px] text-muted-foreground">{ARRIVAL_BASIS_LABELS.GLOBAL}</span>
+    </div>
+) : "—";
 
 // The table and cards show the same supplier and QC quantities.
 const quantities = [
