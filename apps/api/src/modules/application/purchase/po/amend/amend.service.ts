@@ -15,7 +15,7 @@ import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from ".
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, isPurchaseOrderNumberHeld, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseOrderNumberSequence, manualNumberTakenError, reallocatePurchaseOrderTerms, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput, type LockedPurchaseOrderRow } from "../../internal/purchase-order.shared.js";
 import { planAmendLineQuantity, replanUnpaidTermInputs, resolveAmendPaymentTerms, type AmendQtyPlan, type AmendTermInput, type ResolvedAmendTerm } from "./amend.utils.js";
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../../../../lib/purchase-coverage/coverage.js";
-import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
 import { amendRequestKey, storeDecisionRequest, type DecisionRequestKey } from "../../internal/purchase-request-replay.shared.js";
 import { assertSameRequest } from "../../../../../lib/idempotency.js";
@@ -328,13 +328,9 @@ const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, n
             if (numberChange?.mode === "AUTOMATIC" && poDateChanged) {
                 throw numberChangeError("Format baru hanya bisa dipilih tanpa mengubah Tanggal PO");
             }
-            // BR2, BR3: the date rule runs whenever this section runs, so a number-only change cannot
+            // po-date-lock BR5: the date rule runs whenever this section runs, so a number-only change cannot
             // skip it on legacy data (CODE be r1 F3).
-            const woMonths = (await tx.pOWorkOrderAllocation.findMany({
-                where: { po_item: { po_id: po.id } },
-                select: { work_order: { select: { month: true, year: true } } },
-            })).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
-            assertPurchaseOrderDateAllowed(woMonths, nextPoDate);
+            assertPurchaseOrderDateAllowed(nextPoDate);
             if (purchasePeriodKey(nextPoDate) !== purchasePeriodKey(po.po_date) && po.source !== "MANUAL") {
                 // BR11 (AC11): a moved free PO still passes the one-active-PO rule of the new month, per item. The check runs after the
                 // quantity plan, on the allocations that stay (BR26, A3-R1-F2); the item rows are locked here already, before any WO row (D14).

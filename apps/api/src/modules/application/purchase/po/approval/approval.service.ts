@@ -10,7 +10,7 @@ import type { RequestUser } from "../../../../../types/index.js";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { PURCHASE_ORDER_BULK_CODE, type PurchaseOrderBulkCodeDTO, type RequestPurchaseOrderBulkSubmitDTO, type ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { bulkRequestHash, bulkRequestScope, claimBulkRequest, storeBulkResponse, type StoredBulkResponse } from "./bulk-submit.shared.js";
-import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, isNumberTakenError, lockPurchaseOrder, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, isNumberTakenError, lockPurchaseOrder, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
 import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
@@ -80,8 +80,6 @@ async function publishLockedPurchaseOrder(
             recommendation_sign_off: { select: { id: true, seq: true, scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true } },
         },
     });
-    // BR2, BR3 (T7): approve and the flag-off submit check the date rule before the number is allocated.
-    assertPurchaseOrderDateAllowed(allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)), po.po_date);
     // po-number-format BR1–BR6, BR8 (flow.md → Allocation): the number of the PO series on the PO date.
     // The sequence row is the last row lock of the approve and the flag-off submit (D14).
     const poNumber = await allocatePurchaseOrderNumber(tx, purchaseOrderNumberSeries(supplierFromLockedPo(po)), po.po_date);
@@ -264,10 +262,7 @@ async function submitInTransaction(
         if (!publishNow && document !== undefined) throw documentNotExpected();
 
         const items = await lockPurchaseOrderItems(tx, po.id);
-        const { allocations, lockedWorkOrders } = await runPublishChecks(tx, po, items);
-        // BR2, BR3 (T7): the stored date must still fit the WO months, after the gate (AC29).
-        assertPurchaseOrderDateAllowed(lockedWorkOrders.map((row) => workOrderMonthKey(row.month, row.year)), po.po_date);
-
+        const { allocations } = await runPublishChecks(tx, po, items);
         const allocatedByItem = new Map<string, Prisma.Decimal>();
         for (const allocation of allocations) {
             allocatedByItem.set(

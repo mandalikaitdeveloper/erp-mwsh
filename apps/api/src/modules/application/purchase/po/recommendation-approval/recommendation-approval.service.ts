@@ -219,16 +219,18 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
         priceRows.set(row.supplier_id, byItem);
     }
     const itemsById = locked.itemsById;
+    // po-date-lock BR1: one clock value for `created_at` and the PO date of every draft of the approve.
+    const now = new Date();
     const requests = draftPoRequestsOf(slots, {
         suppliers: locked.suppliersById,
         priceRowsBySupplier: priceRows,
         unitIdOfItem: new Map([...itemsById].map(([id, item]) => [id, item.unit.id])),
         rateOf: (currency) => (rateRow ? snapshotRateOf(rateRow, currency) : null),
         rateDate: rate?.fetched_at ?? null,
-    }, slugs);
+    }, slugs, now);
     const prepared = await prepareDraftPos(
         tx, requests,
-        { itemsById, unitNamesById: new Map([...itemsById.values()].map((item) => [item.unit.id, item.unit.name])), lockedWorkOrders: approvedWorkOrders },
+        { itemsById, unitNamesById: new Map([...itemsById.values()].map((item) => [item.unit.id, item.unit.name])), lockedWorkOrders: approvedWorkOrders, now },
         { checkActivePoLines: false },
     );
     // Each allocation links the APPROVER row of its unit and keeps the Priority of the WO at this moment (BR11, BR12).

@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { prisma } from "../../../../../config/prisma.js";
 import { NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { assertPurchaseOrderDateAllowed, makeSlug, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { linePriority, prioritySummary } from "../../internal/purchase-order-priority.shared.js";
 import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable, assertNoActivePoLineForItem } from "../po.service.js";
 import { poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
@@ -202,8 +202,9 @@ const applySegments = async (
 };
 
 /**
- * BR19: every resulting draft passes the PO date rule and the S4-1 BR11 rule (one active PO per item per month; the lines with a
+ * BR19: every resulting draft passes the S4-1 BR11 rule (one active PO per item per month; the lines with a
  * Recommendation allocation are outside it, BR26). A refusal names the rule and the draft, and the transaction rolls back.
+ * No PO date rule applies here (po-date-lock BR4, BR5).
  * The plan already refused a conflict between the result drafts (`dividedItemRefusal`), so the PO of a message here exists.
  */
 const checkSaveRules = async (tx: Prisma.TransactionClient, draft: { id: string; source: string }): Promise<Refusal[]> => {
@@ -211,11 +212,9 @@ const checkSaveRules = async (tx: Prisma.TransactionClient, draft: { id: string;
         where: { id: draft.id },
         select: {
             po_date: true,
-            items: { select: { slug: true, item_id: true, rm_name_snapshot: true, allocations: { select: { recommendation_sign_off_id: true, work_order: { select: { month: true, year: true } } } } } },
+            items: { select: { slug: true, item_id: true, rm_name_snapshot: true, allocations: { select: { recommendation_sign_off_id: true } } } },
         },
     });
-    const months = po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)));
-    assertPurchaseOrderDateAllowed(months, po.po_date);
     if (draft.source === "MANUAL") return [];
     const itemIds = po.items.flatMap((item) => (item.item_id !== null && item.allocations.every((allocation) => allocation.recommendation_sign_off_id === null) ? [item.item_id] : []));
     try {

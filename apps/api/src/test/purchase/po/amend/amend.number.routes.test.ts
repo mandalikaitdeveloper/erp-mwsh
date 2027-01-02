@@ -537,7 +537,8 @@ describe("PATCH /:slug/amend — races", () => {
 
         expect(res.status).toBe(200);
         const stored = await storedOf(draft.slug);
-        expect([stored.po_number, dayOf(stored.po_date)]).toEqual([null, "2026-12-04"]);
+        // po-date-lock BR2: the replace keeps the stored PO date and ignores the `po_date` of the body.
+        expect([stored.po_number, dayOf(stored.po_date)]).toEqual([null, "2026-12-03"]);
         expect(await prisma.purchaseOrderNumber.count({ where: { po_number: "POL20261204099" } })).toBe(0);
     });
 });

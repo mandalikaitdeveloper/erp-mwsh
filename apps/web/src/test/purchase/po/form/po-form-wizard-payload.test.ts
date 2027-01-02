@@ -31,6 +31,11 @@ describe("a wizard save keeps the stored charges, terms, and flags", () => {
         expect(body.items?.[0]?.ordered_qty).toBe(200);
     });
 
+    test.each([["a create", undefined], ["a replace", 3]] as const)("%s payload carries no po_date (po-date-lock BR1, BR2)", (_label, version) => {
+        const body = toPurchaseOrderRequest(buildDefaultValues(version === undefined ? undefined : draft("MANUAL")), version);
+        expect(body).not.toHaveProperty("po_date");
+    });
+
     test("a new manual draft sends no charge, no term, and no flag (AC2)", () => {
         const values = buildDefaultValues();
         values.supplier_slug = "sup-a";

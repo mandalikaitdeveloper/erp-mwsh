@@ -2,8 +2,16 @@ import type { SupplierCurrencyDTO } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatRatio, quantityInItemUnit, type RatioText } from "@erp/shared/lib/unit-ratio";
 import { formatQuantity } from "@/lib/utils";
-import { localDay } from "@/lib/utils/local-day";
+import { businessDayOf } from "@erp/shared/purchase/po/po-date-rule";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
+
+// The PO date the page shows (po-date-lock BR1, BR2): the stored date, or the Asia/Jakarta today of a new draft.
+// The form holds no PO date; the server sets it.
+export const draftPoDate = (po: ResponsePurchaseOrderDTO | undefined): string => {
+    const day = po ? new Date(po.po_date) : businessDayOf(new Date());
+    // An unreadable date shows as "—" (poDetailDate); it never breaks the page.
+    return Number.isNaN(day.getTime()) ? "" : day.toISOString().slice(0, 10);
+};
 
 // The master price of an item at the PO supplier (`item_suppliers`), as the item options give it: per item unit (BR12).
 type MasterLink = { unit_price: number; currency: SupplierCurrencyDTO };
@@ -71,7 +79,6 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     if (initial) {
         return {
             supplier_slug: initial.supplier.slug,
-            po_date: new Date(initial.po_date).toISOString().slice(0, 10),
             expected_delivery_date: initial.expected_delivery_date
                 ? new Date(initial.expected_delivery_date).toISOString().slice(0, 10)
                 : undefined,
@@ -118,7 +125,6 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     }
     return {
         supplier_slug: "",
-        po_date: localDay(new Date()),
         notes: null,
         no_additional_charges: false,
         vat_exempt: false,

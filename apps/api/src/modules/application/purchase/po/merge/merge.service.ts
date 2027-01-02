@@ -6,9 +6,7 @@ import prisma from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
-    assertPurchaseOrderDateAllowed,
     assertPurchaseOrderPermission,
-    workOrderMonthKey,
     calculatePurchaseOrderPaymentTerms,
     calculatePurchaseOrderTotals,
     chargeInputsFromRows,
@@ -356,9 +354,8 @@ const runMergeAction = async (tx: Prisma.TransactionClient, body: MergeRequest, 
 
     // BR8: totals, supplier payable, and term amounts follow the main draft; the version bumps once (D12).
     const recomputed = await recomputeDraft(tx, { poId: main.row.id, actorEmail });
-    // BR19: the PO date rule of the result, before the one-active-PO rule (as in the split). A refusal rolls the transaction back.
+    // BR19: the one-active-PO rule of the result (as in the split). A refusal rolls the transaction back. No PO date rule (po-date-lock BR4).
     const resultLines = groups.map((group) => group.merged as MergeLine);
-    assertPurchaseOrderDateAllowed(resultLines.flatMap((line) => line.allocations.map((allocation) => workOrderMonthKey(allocation.month, allocation.year))), main.row.po_date);
     await assertOneActivePoPerItem(tx, main, recomputed.source, resultLines);
 
     // BR15, BR16: the history row of the main draft and one unit event per removed draft and unit.
