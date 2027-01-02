@@ -330,6 +330,161 @@ Footer: Batal @muted | Kembali | Lanjut
 | Tambah (create) | item fields plus `recipe` | `POST /api/app/item/fg` | `item:fg:write`; with `recipe`: `production:recipe:write`; with a new line: `item:rm:write` | AC54, AC55, AC72, AC109–AC113, AC116, AC119 |
 | Simpan (edit) | item fields, `version`, `recipe` only when the step changed | `PUT /api/app/item/fg/:id` | as Tambah | AC45, AC72, AC74, AC75, AC110, AC115, AC117 |
 
+## P0b delta — recipe data for production (SA, 2026-12-22)
+
+Requirements: README BR56–BR77; AC120–AC145; AB28–AB33. Status of every row: planned.
+
+Only the changes are here. Each screen keeps its current floorplan, states, and rules. Where the table says "ARC", ARC names the endpoint.
+
+### Screen flow
+
+```mermaid
+flowchart LR
+  menu(["Produksi → Resep (BOM)"]) --> list["/production/recipe"]
+  list -->|"Ubah"| edit{{"Edit sheet"}}
+  edit -->|"Simpan"| list
+  list -->|"expand a row"| lines["Lines and options"]
+  list -->|"Lebih Isi"| fill{{"Lebih isi sheet"}}
+  fill -->|"Simpan"| list
+  fgmenu(["Item → FG"]) --> builder["FG Builder, step Resep"]
+  rmmenu(["Item → RM"]) --> rmform{{"RM form"}}
+```
+
+### Screens
+
+| Route | Change | Read | Write |
+|---|---|---|---|
+| `/production/recipe`, edit sheet | Alternate sets | `production:recipe:read` | `production:recipe:write` |
+| `/production/recipe`, expanded row | Shows the sets | `production:recipe:read` | - |
+| `/production/recipe`, "Lebih Isi" sheet | New | `production:recipe:read` | `production:recipe:write` |
+| `/production/recipe/materials/$item_id` | Marks a component that is only a replacement | `production:recipe:read` | - |
+| `/production/recipe/import` | Columns for the sets | `production:recipe:read` | `production:recipe:write` |
+| FG Builder, step "Resep" | The same line editor as the edit sheet | `production:recipe:read` | `production:recipe:write` |
+| RM list and RM form | "Tidak dilacak stok" | `item:rm:read` | `item:rm:write` |
+
+### Screen design decisions
+
+| Screen | Decision | Source |
+|---|---|---|
+| Edit sheet | Ordinary lines stay in the table "Bahan". Each set is one block below it, because its lines belong together. | BR60 |
+| Edit sheet | A set shows "Opsi utama" first, then "Pengganti 1", "Pengganti 2". The order is the order of choice. | BR63 |
+| Edit sheet | "Tambah Pengganti" on an ordinary line starts a set. That line becomes the main option. | BR60; proposed |
+| Edit sheet | "Jadikan Utama" on a replacement swaps it with the main option. | BR64; proposed |
+| Edit sheet | When a set has only the main option left, its lines go back to the table "Bahan". The user does not see an error. | BR64; proposed |
+| Edit sheet | "Size-Calc" stays as it is. When the size has a lebih isi, the sheet shows "Dihitung untuk 122 ml (120 + 2)". | BR58 |
+| "Lebih Isi" sheet | It lists every FG size with its value and the number of recipes that use it. | BR56, BR73 |
+| "Lebih Isi" sheet | Before the save, it states the effect: "Berlaku untuk 46 resep ukuran 120 ml, di produksi dan perencanaan pembelian." | BR59; user concern about reach |
+| RM form | "Tidak dilacak stok" is a checkbox next to "Others", with the help text "Kebutuhan tetap tampil di permintaan produksi. Stok tidak dicatat." | BR68, BR69 |
+| FG Builder | The step "Resep" uses the same line editor. Without it, a Builder save could remove the sets. | BR52, BR74 |
+
+### Elements
+
+#### Edit sheet
+
+```wireframe
+Resep — GORGEOUS TUBEROSE 2ML (V2E-GOR)
+Bahan (3) | Tambah Bahan
+FO-GOR — FRAGRANCE OIL GORGEOUS TUBEROSE | 0,35 | ML | on | ⋯
+FO-ALK — ALKOHOL SOLVEN (Tidak dilacak stok) | 0,65 | ML | on | ⋯
+PB2E-GOR — KERTAS VIAL 2ML | 1 | Pcs | off | ⋯
+Pilihan bahan 1
+Opsi utama
+GB-2GOREXT — BOTOL 2ML MANDALIKA GORGEOUS | 1 | Pcs | off | ⋯
+Pengganti 1 | Jadikan Utama | Hapus
+GB-2L — BOTOL 2ML POLOS LOCAL | 1 | Pcs | off | ⋯
+TS2E-GOR — TRANS STICKER 2ML GORGEOUS | 1 | Pcs | off | ⋯
+Tambah Bahan ke Pengganti 1 | Tambah Pengganti
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown or sent | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Sheet load | ordinary lines, sets, options, main option, order | open → `GET /api/app/production/recipe/:item_id` | `production:recipe:read` | AC130 |
+| Line menu, "Tambah Pengganti" | the line becomes the main option of a new set | in the form | `production:recipe:write` | AC127 |
+| "Tambah Bahan" in an option | component, quantity, unit, size flag | lookup → `GET /api/app/production/recipe/lookup/components` | `production:recipe:write` | AC128, AC132 |
+| "Jadikan Utama" | the main option | in the form | `production:recipe:write` | AC127 |
+| "Hapus" on an option | the option and its lines | in the form | `production:recipe:write` | AC131 |
+| Line count | all lines of all options, "98 dari 100 baris" from 90 lines up | - | `production:recipe:read` | AC133 |
+| Pill "Tidak dilacak stok" | the flag of the component | - | `production:recipe:read` | AC137 |
+| "Simpan" | description, lines, sets, item `version` | `PUT /api/app/production/recipe/:item_id` | `production:recipe:write` | AC127–AC133 |
+
+#### Expanded row in the list
+
+| Element | Data shown | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Ordinary lines | as today | in the list response | `production:recipe:read` | - |
+| Set | "Pilihan bahan 1", then each option with its lines. Replacement lines are muted | in the list response | `production:recipe:read` | AC130 |
+
+#### "Lebih Isi" sheet
+
+```wireframe
+Lebih Isi per Ukuran
+Ukuran | Lebih isi (ml) | Resep
+2 ml | 0 | 47
+10 ml | 0,5 | 26
+120 ml | 2 | 46
+Berlaku untuk 46 resep ukuran 120 ml, di produksi dan perencanaan pembelian.
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown or sent | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Button "Lebih Isi" in the list toolbar | - | opens the sheet | `production:recipe:read` | AC120 |
+| Size rows | size, overfill, number of recipes | load → ARC | `production:recipe:read` | AC120, AC122 |
+| "Lebih isi (ml)" | the overfill, 0 or more, at most 2 decimals | - | `production:recipe:write`; read only without it | AC121, AC141 |
+| Effect line | number of recipes of the changed sizes | - | `production:recipe:write` | - |
+| "Simpan" | the changed sizes | save → ARC | `production:recipe:write` | AC120, AC141 |
+
+#### Component detail
+
+| Element | Data shown | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Allocation table | An FG that has the component only as a replacement shows the pill "Pengganti" and no quantity | as today | `production:recipe:read` | AC129 |
+
+#### Import and export
+
+| Element | Data shown or sent | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Import preview | the set, the option, and the main option of each row | as today | `production:recipe:write` | AC134, AC135 |
+| Row error | "Pilihan bahan 1 pada V2E-GOR belum punya opsi utama." | as today | `production:recipe:write` | AB30 |
+| CSV and print | columns for the set and the option, names by ARC | as today | `production:recipe:read` | AC134 |
+
+#### RM list and RM form
+
+| Element | Data shown or sent | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Checkbox "Tidak dilacak stok" | the flag | save of the RM form, as today | `item:rm:write`; with stock left also `warehouse:item-stock:rm:write` (BR76) | AC136, AC138, AC144 |
+| Confirmation when stock is left | "FO-ALK masih punya stok 500 ML di Gudang Produksi. Stok akan dikeluarkan menjadi 0 dan tercatat di riwayat." Buttons: "Batal", "Keluarkan dan Simpan" | - | as the checkbox | AC138 |
+| Refusal | "FO-ALK masih ada di transfer yang belum selesai. Selesaikan atau batalkan dulu." | - | `item:rm:write` | AC143 |
+| RM list pill and filter | "Tidak dilacak stok" | as the filter "Others" | `item:rm:read` | - |
+
+#### FG Builder, steps "Resep" and "Tinjau"
+
+| Element | Data shown or sent | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Line editor with sets | the same elements as the edit sheet | in the form | `production:recipe:write` | AC127–AC133 |
+| "Tinjau", recipe section | each set with its options and its main option | - | `production:recipe:write` | AC142 |
+| "Simpan" | the recipe only when the step changed (BR50) | save of the FG Builder, as today | `item:fg:write` and `production:recipe:write` | AC142 |
+
+#### Screens without a change
+
+RM Recommendation, Forecast Discontinue, and Prodev get no new element. They do not list an untracked item (BR72, AC140), and they count only the main option (BR62, AC129).
+
+### Forms and states
+
+| Form | Fields | Server refusals to show |
+|---|---|---|
+| Edit sheet | sets and options | no main option, component not valid, more than 100 lines, stale version |
+| "Lebih Isi" | size, overfill | negative value, more than 2 decimals, no permission |
+| RM form | "Tidak dilacak stok" | reservation, open document, or no permission to adjust stock |
+
+- **No set:** the edit sheet looks the same as today.
+- **Main option not valid:** the block shows the pill "Tidak valid" on the line. The set does not change its main option by itself.
+- **All values 0 in "Lebih Isi":** the sheet shows the sizes with 0. It is not an empty state.
+- **Loading, error, and no permission:** as the current recipe screens.
+
+The "Lebih Isi" sheet shows all FG sizes at once, because there are few of them. It is not a list screen.
+
 ## Permission matrix
 
 | Action (permission) | Recipe editor (`production:recipe:*`) | Recipe viewer (`production:recipe:read`) | Item editor (`item:fg:*`, `item:rm:*`) | Item editor and recipe viewer | Item editor and recipe editor | No recipe key |
@@ -348,6 +503,10 @@ Footer: Batal @muted | Kembali | Lanjut
 | Tick "Hapus juga Resep (BOM)" and send `delete_recipe` (`item:fg:delete` and `production:recipe:write`) | deny | deny | deny | deny | allow | deny |
 | (F2) See and use the Builder step "Resep", send `recipe` (`item:fg:write` and `production:recipe:write`) | deny | deny | deny | deny | allow | deny |
 | (F2) "Tambah Bahan Baru" in the step, send a new line (`item:fg:write`, `production:recipe:write`, and `item:rm:write`) | deny | deny | deny | deny | allow when the item editor holds `item:rm:write` | deny |
+| (P0b) See alternate sets and "Lebih Isi" (`production:recipe:read`) | allow | allow | deny | allow | allow | deny |
+| (P0b) Change alternate sets and "Lebih Isi" (`production:recipe:write`) | allow | deny | deny | deny | allow | deny |
+| (P0b) Change "Tidak dilacak stok", no stock left (`item:rm:write`) | deny | deny | allow | allow | allow | deny |
+| (P0b) Change "Tidak dilacak stok", stock left (`item:rm:write` and `warehouse:item-stock:rm:write`) | deny | deny | allow with both keys | allow with both keys | allow with both keys | deny |
 
 A user holds several keys at once; each action checks its own key. A system position passes every check; do not use it to show a 403 or a hidden control.
 
