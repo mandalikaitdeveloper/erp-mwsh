@@ -123,10 +123,10 @@ Notes:
 - Team mode: team
 - Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
 - QA report: `docs/qa/2027-01-02-po-tracking-shipment-eta.md` (README QA scope: black box AC1–AC18; white box BR1–BR9)
-- Contract SHA: PENDING (T6)
-- Fork SHA: PENDING (= Contract SHA)
+- Contract SHA: 34dd3e04c
+- Fork SHA: 34dd3e04c (= Contract SHA)
 - Base commit: 4852d367f (origin/staging)
-- Environment per track: PENDING (O3: one `_test` database and one `REDIS_DB` index for `be`; `fe` web suites only)
+- Environment per track: be — dev DB `flamboyan_pse_be` (REDIS_DB 12), test DB `flamboyan_pse_be_test` (REDIS_DB 10), scoped API test runs only; fe — no database, web suites only
 
 ## Ledger
 
@@ -137,3 +137,5 @@ Notes:
 | PLAN review r1 | codex:gpt-6-luna high (Orca ctx_625989f3ef40) | REVISE at 4db2f580b | F1 medium (UI cases AC2, AC5) accepted → T14 Verification; F2 medium (legacy stored replay) accepted in part: a legacy key returns 409 before the parse (`tracking.service.ts:765`), so api.md states that and T10 tests it instead of a parse case. [docs/reviews/2027-01-02-po-tracking-shipment-eta-plan-r1.md](../reviews/2027-01-02-po-tracking-shipment-eta-plan-r1.md). no lesson: plan coverage slips found by review |
 | PLAN review r2 | codex:gpt-6-luna high (Orca ctx_5a4ab6ce6c25) | APPROVED at 0ee0967fe | delta only; no finding. [record](../reviews/2027-01-02-po-tracking-shipment-eta-plan-r2.md) |
 | start bundle | user | approved 2027-01-02 | design + plan, mode 1, executors claude:sonnet-5-6 (Orca) for contract, be, fe |
+| T6 contract | claude:sonnet-5-6 (Orca ctx_15e39190ccc8) | 34779a080 → 34dd3e04c | RED 154/6 then 160/0; shared gate 3671/0; api+web typecheck 0 errors with NODE_OPTIONS 8192 (first run OOM exit 137, L067 known; no lesson). Orchestrator rerun: shared tracking 160/0 |
+| T7 hand-off ARC | ARC (claude:opus-5-5) | this commit | Contract SHA 34dd3e04c = Fork SHA; PRD `contract-locked`, Next: BE, FE |
