@@ -37,7 +37,7 @@ export function PurchaseOrderArrivalDate({ estimate }: { estimate: ArrivalEstima
 
 export function PurchaseOrderArrivalToggle({ itemName, open, controls, onToggle }: { itemName: string; open: boolean; controls: string; onToggle: () => void }) {
     return (
-        <Button type="button" variant="ghost" size="sm" aria-label={itemStripName(itemName)} aria-expanded={open} aria-controls={controls}
+        <Button type="button" variant="ghost" size="sm" aria-label={itemStripName(itemName)} aria-expanded={open} aria-controls={open ? controls : undefined}
             className="h-9 gap-1 px-0 font-sans text-xs text-primary hover:bg-transparent hover:underline" onClick={onToggle}>
             Tahapan <ChevronDown aria-hidden className={open ? "rotate-180" : ""} />
         </Button>
