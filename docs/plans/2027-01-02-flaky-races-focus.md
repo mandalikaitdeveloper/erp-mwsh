@@ -58,6 +58,7 @@ its hand-off.
 | lessons | – | claude:opus | 6c6641320 | `lessons.ts new` L711; L153 owner line in `backend-testing/references/integrity.md` names the new guard; `frontend-testing` flaky row | 0 | `lessons.ts check` ok (fold warning: 150 active) |
 | security | T1–T3 | claude:opus | 6c6641320 | `check:security` from e831016f7 | 0 | PASS (12 changed files, 0 security scope(s)); test files only, no production source |
 | review CODE r1 | T1–T3 | codex:gpt-6-luna high (Orca ctx_4b7ade549518) | f13c0a924 | whole branch from e831016f7; the CLI reviewer failed first (`~/.codex` login revoked, exit 1), the user chose Orca | 0 | REVISE: F1 medium (T3 guard passes on `current_database()` in a comment), F2 low (focus assert counts). Both accepted; F2 fixed in this commit. Record `docs/reviews/2027-01-02-flaky-races-focus-code-branch-r1.md`. No lesson for F2 (count slip); F1 gets its lesson with the fix |
+| fix dispatch | T3 | claude:sonnet-5-6 (Orca ctx_c2527f62d066) | 7dc1d3d75 → d3c2a49ba | CODE r1 F1: strip `--` and `/* */` comments; count `current_database()` only in a `datname =` comparison; 3 unscoped and 1 scoped controls added | 0 | guard 2 pass; RED 7 on 79058e7a3, 0 on HEAD; api typecheck 0; check:conventions 0 errors. Orchestrator rerun 2/0. Lesson: L296 owner line (`docs/conventions/architecture-tests.md`) now covers SQL text in strings |
 
 ## Record
 
@@ -68,7 +69,7 @@ Test: M74-3 with a foreign holder — 7/1 before, 8/0 after; the guard flags 7 o
 Verification: T1 six paths 555 pass, 0 fail; api typecheck 0; T3 2 pass; check:conventions 0 errors; web typecheck 0; `check:security` PASS (0 security scope). The full gate follows in `branch-finish` §2.
 Security: none — checked: test code and skill docs only; no production source, route, query of the app, or secret changes; the new test reads files under `src/test/` only.
 Review: PENDING
-Related risks: a bare focus assert stays right when the focus moves in a click handler or must stay; the web side has no machine check (L711 names why).
+Related risks: the T3 guard reads SQL as text; it does not prove that a `datname` predicate binds the `pg_locks` relation itself (worker note after F1). A bare focus assert stays right when the focus moves in a click handler or must stay; the web side has no machine check (L711 names why).
 QA report: n/a — test code only; no endpoint, screen, or form change.
 
 Lessons: L711 (new); L153 owner line updated with the T3 guard.
